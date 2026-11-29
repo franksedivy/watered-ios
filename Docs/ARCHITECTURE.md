@@ -81,7 +81,12 @@ Production resolution refuses preview, XCTest/Swift Testing and isolated UI-test
 launches. Tests inject disposable directories; gallery previews use unavailable
 entries without resolving the container. The extension compiles only its shell,
 summary/codec, reader and LiquidUnit. It has no writer, SwiftData or Health worker.
-Primary store location, schema, protection and export state are unchanged.
+`PrimaryStoreConfiguration` explicitly disables SwiftData group-container discovery
+and CloudKit for the existing unnamed app-sandbox store; adding an App Group must
+not cause SwiftData's automatic relocation. The schema and export ownership remain
+unchanged. App tests/previews use an in-memory container. Opening failures stop
+initialization without deleting or replacing the store. Physical upgrade preservation
+still requires #193 evidence.
 
 The app and extension share `group.com.franksedivy.wateredapp-ios`; the extension ID
 is `com.franksedivy.wateredapp-ios.widget`, on the app's device team `A5EYYY25C3`.

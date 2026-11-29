@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import Testing
 @testable import Watered
 
@@ -140,6 +141,19 @@ struct WidgetSummaryStorageTests {
                 #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == [WidgetSummaryContainer.fileName])
             }
         }
+    }
+
+    @Test func primaryStoreRemainsInAppSandbox() throws {
+        // Configuration inspection does not open or modify the production store.
+        let configuration = PrimaryStoreConfiguration.configuration(inMemory: false)
+        let applicationSupport = try FileManager.default.url(for: .applicationSupportDirectory,
+                                                             in: .userDomainMask,
+                                                             appropriateFor: nil, create: false)
+        #expect(configuration.url.standardizedFileURL == applicationSupport.appendingPathComponent("default.store").standardizedFileURL)
+        #expect(configuration.groupAppContainerIdentifier == nil)
+        #expect(configuration.cloudKitContainerIdentifier == nil)
+        #expect(!configuration.isStoredInMemoryOnly)
+        #expect(PrimaryStoreConfiguration.configuration(inMemory: true).isStoredInMemoryOnly)
     }
 
     @Test func productionAccessIsDisabledInTestsAndPreviewLaunches() {
