@@ -19,7 +19,20 @@ final class WidgetSummaryWriter {
     }
 
     static func production() -> WidgetSummaryWriter {
-        WidgetSummaryWriter(directory: WidgetSummaryContainer.productionDirectory)
+        #if DEBUG && targetEnvironment(simulator)
+        // The simulator does not reliably report iOS Data Protection attributes.
+        // Let file I/O errors propagate while allowing live widget development.
+        return WidgetSummaryWriter(directory: WidgetSummaryContainer.productionDirectory,
+                                   verifyProtection: { url in
+            do {
+                try verifyFileProtection(url)
+            } catch Failure.protectionMismatch {
+                // Physical devices and Release builds must verify the expected class.
+            }
+        })
+        #else
+        return WidgetSummaryWriter(directory: WidgetSummaryContainer.productionDirectory)
+        #endif
     }
 
     /// Stage and verify protected bytes before atomic rename, preserving the prior cache on failure.

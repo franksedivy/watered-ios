@@ -18,7 +18,7 @@ private let wateredDebugLogger = Logger(
 
 /// Writes a public message to the local unified log in Debug; Release discards it.
 /// Callers must supply non-personal diagnostics because the message is not redacted.
-func wateredLog(_ message: String) {
+nonisolated func wateredLog(_ message: String) {
     #if DEBUG
     wateredDebugLogger.debug("\(message, privacy: .public)")
     #endif

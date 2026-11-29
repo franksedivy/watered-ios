@@ -12,6 +12,7 @@ import SwiftData
 struct WateredApp: App {
     
     @Environment(\.scenePhase) private var scenePhase
+    @State private var widgetPublication = WidgetPublicationCoordinator.production()
     @State private var healthExport: HealthExportCoordinator
     @State private var healthAuthorization: HealthAuthorizationController
 
@@ -97,6 +98,7 @@ struct WateredApp: App {
                 WateredRootView(analytics: analytics, catalogueResult: catalogueResult)
                 #endif
             }
+            .environment(widgetPublication)
             .environment(healthExport)
             .environment(healthAuthorization)
             .onChange(of: scenePhase, initial: true) { _, phase in

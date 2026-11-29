@@ -29,14 +29,23 @@ nonisolated struct WidgetSummaryReader {
     static func production() -> Self { Self(directory: WidgetSummaryContainer.productionDirectory) }
 
     func read(at now: Date, calendar: Calendar) -> WidgetSummaryReadResult {
-        guard let directory = directory() else { return .unavailable }
+        guard let directory = directory() else {
+            wateredLog("Widget summary read skipped: shared container unavailable.")
+            return .unavailable
+        }
         do {
             let handle = try FileHandle(forReadingFrom: directory.appendingPathComponent(WidgetSummaryContainer.fileName))
             defer { try? handle.close() }
             // One extra byte detects oversized files without loading them into memory.
             let data = try handle.read(upToCount: WidgetSummaryCodec.maximumPayloadBytes + 1)
-            return WidgetSummaryCodec.decode(data, at: now, calendar: calendar)
+            let result = WidgetSummaryCodec.decode(data, at: now, calendar: calendar)
+            switch result {
+            case .available: wateredLog("Widget summary read: current cache accepted.")
+            case .unavailable: wateredLog("Widget summary read: cache invalid or outside the current local day.")
+            }
+            return result
         } catch {
+            wateredLog("Widget summary read: cache missing or unreadable.")
             return .unavailable
         }
     }

@@ -30,7 +30,7 @@ struct WidgetSummaryStorageTests {
     @Test func roundTripReplacementAndProtection() throws {
         try withDirectory { directory in
             // Simulator filesystems do not establish device protection. Capture verification calls;
-            // production uses strict attribute read-back; policy failures are tested below.
+            // strict attribute validation is tested separately below.
             var verified: [URL] = []
             let writer = WidgetSummaryWriter(directory: { directory }, verifyProtection: { verified.append($0) })
             let reader = WidgetSummaryReader(directory: { directory })

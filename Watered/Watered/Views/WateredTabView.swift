@@ -85,6 +85,7 @@ struct WateredTabView: View {
     /// The app-supplied context used for drink and settings persistence.
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(WidgetPublicationCoordinator.self) private var widgetPublication: WidgetPublicationCoordinator?
     @Environment(HealthExportCoordinator.self) private var healthExport: HealthExportCoordinator?
     
     /// Observes non-deleted rows for loading and refreshing the in-memory store.
@@ -205,10 +206,17 @@ struct WateredTabView: View {
             .onAppear {
                 loadPersistedDrinkEntries()
                 loadPersistedAppSettings()
+                widgetPublication?.reconcile(in: modelContext.container)
             }
             .onChange(of: scenePhase, initial: true) { _, phase in
                 healthExport?.attach(to: modelContext.container)
                 healthExport?.setActive(phase == .active)
+                if phase == .active {
+                    refreshActiveCalendarDay()
+                    widgetPublication?.reconcile(in: modelContext.container)
+                } else {
+                    widgetPublication?.flushReload()
+                }
             }
             .onChange(of: persistentDrinkEntries) {
                 loadPersistedDrinkEntries()
@@ -219,6 +227,7 @@ struct WateredTabView: View {
                 )
             ) { _ in
                 refreshActiveCalendarDay()
+                widgetPublication?.reconcile(in: modelContext.container)
             }
 
             AddDrinkActionButton(
@@ -392,12 +401,14 @@ struct WateredTabView: View {
                 in: modelContext
             )
             
-            let didChange = try AppSettingsPersistence.saveGoal(
-                profileDraftGoal,
-                source: .manual,
-                settings: settings,
-                in: modelContext
-            )
+            let didChange = try publishingCommittedChange {
+                try AppSettingsPersistence.saveGoal(
+                    profileDraftGoal,
+                    source: .manual,
+                    settings: settings,
+                    in: modelContext
+                )
+            }
             
             dailyHydrationGoal = profileDraftGoal
             
@@ -438,11 +449,13 @@ struct WateredTabView: View {
     private func deleteDrinkEntries(
         _ entriesToDelete: [PersistentDrinkEntry]
     ) throws {
-        let deletedIDs = try DrinkEntryPersistence.delete(
-            entriesToDelete,
-            in: modelContext,
-            tracksHealthExports: healthExport != nil
-        )
+        let deletedIDs = try publishingCommittedChange {
+            try DrinkEntryPersistence.delete(
+                entriesToDelete,
+                in: modelContext,
+                tracksHealthExports: healthExport != nil
+            )
+        }
         
         guard deletedIDs.isEmpty == false else {
             return
@@ -515,12 +528,14 @@ struct WateredTabView: View {
     ///   failures after insertion roll back the new transaction, preserving earlier commits.
     /// - Important: Store updates, analytics, and presentation are handled by the caller.
     private func persistDrinkEntry(_ entry: DrinkEntry) throws {
-        try DrinkEntryPersistence.save(
-            entry,
-            in: modelContext,
-            healthClient: healthExport?.client,
-            beforeSave: beforeDrinkSave
-        )
+        try publishingCommittedChange {
+            try DrinkEntryPersistence.save(
+                entry,
+                in: modelContext,
+                healthClient: healthExport?.client,
+                beforeSave: beforeDrinkSave
+            )
+        }
     }
 
     /// Starts a goal-editing session and presents the shared Profile sheet.
@@ -544,12 +559,14 @@ struct WateredTabView: View {
                 in: modelContext
             )
             
-            let didChange = try AppSettingsPersistence.saveDisplayUnit(
-                unit,
-                settings: settings,
-                in: modelContext,
-                beforeSave: beforeDisplayUnitSave
-            )
+            let didChange = try publishingCommittedChange {
+                try AppSettingsPersistence.saveDisplayUnit(
+                    unit,
+                    settings: settings,
+                    in: modelContext,
+                    beforeSave: beforeDisplayUnitSave
+                )
+            }
             
             displayUnit = unit
             
@@ -562,6 +579,14 @@ struct WateredTabView: View {
         }
     }
     
+    /// Preview shells omit the app-owned coordinator; live actions share one publication boundary.
+    private func publishingCommittedChange<Value>(_ action: () throws -> Value) rethrows -> Value {
+        if let widgetPublication {
+            return try widgetPublication.committing(in: modelContext.container, action)
+        }
+        return try action()
+    }
+
     /// Refreshes Today’s date after a significant system time change without changing history.
     private func refreshActiveCalendarDay() {
         activeCalendarDay.refresh()
