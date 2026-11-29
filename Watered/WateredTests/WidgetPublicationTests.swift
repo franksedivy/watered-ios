@@ -212,6 +212,31 @@ struct WidgetPublicationTests {
         #expect(cache.reloads == 1)
     }
 
+    @Test func unrestorableRowsDoNotBlockVisibleTodayEntries() throws {
+        let container = try container()
+        let context = ModelContext(container)
+        _ = try AppSettingsPersistence.loadOrCreate(defaults: settings, in: context, at: now)
+        let validDrink = entry()
+        try DrinkEntryPersistence.save(validDrink, in: context)
+
+        let yesterday = try #require(calendar.date(byAdding: .day, value: -1, to: now))
+        for date in [yesterday, now] {
+            let legacy = PersistentDrinkEntry(drinkEntry: entry())
+            legacy.loggedAt = date
+            legacy.catalogueVersion = nil
+            context.insert(legacy)
+        }
+        try context.save()
+
+        let cache = Cache()
+        let coordinator = cache.coordinator(now: now, calendar: calendar)
+        coordinator.reconcile(in: container)
+
+        #expect(cache.value?.hydrationMillilitres == 250)
+        #expect(cache.scheduled.count == 1)
+        #expect(try ModelContext(container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 3)
+    }
+
     @Test func rolloverAndTimeZoneReconciliationRecalculateWithoutChangingTimestamps() throws {
         let container = try container()
         let context = ModelContext(container)

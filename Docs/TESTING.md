@@ -577,7 +577,8 @@ publication failure preserving local success/events, foreground and next-commit
 retry, unsaved context/draft isolation, applied goals/units, failed deletion,
 single deletion and explicit synthetic reset, retained cleanup tombstones,
 launch/crash-gap and missing-cache repair, rapid commits and delayed reconciliation,
-coalesced reload requests, day/time-zone recalculation without timestamp changes.
+coalesced reload requests, day/time-zone recalculation without timestamp changes,
+and Today parity when older or current-day rows cannot be restored.
 `WidgetTimelineTests` checks app-closed fallback entries on 23/24/25-hour days,
 no same-day expiry, missing/wrong-day/time-zone/future-clock rejection and isolated
 placeholder/preview paths. Existing codec/storage tests own malformed payloads,

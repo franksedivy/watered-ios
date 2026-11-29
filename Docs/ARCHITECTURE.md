@@ -113,10 +113,11 @@ state rendering, not visual acceptance.
 wraps successful form/Recents saves, deletion/explicit Debug reset and goal/unit
 commits; launch, active foreground and significant-time changes reconcile as well.
 It reads visible committed rows and saved settings through a fresh, non-autosaving
-context, never Profile drafts or the UI query. Unmappable rows fail closed. Reads,
-derivation and atomic publication are synchronous, so delayed triggers cannot
-publish captured older state. Publication failure is contained outside the primary
-transaction; the local action and its analytics retain normal success.
+context, never Profile drafts or the UI query. Like Today, it only counts restorable,
+visible entries from the current day. Reads, derivation and atomic publication are
+synchronous, so delayed triggers cannot publish captured older state. Publication
+failure is contained outside the primary transaction; the local action and its
+analytics retain normal success.
 
 A valid same-day cache with identical content is retained without age expiry.
 Missing/invalid or different content is republished; failures retry at the next

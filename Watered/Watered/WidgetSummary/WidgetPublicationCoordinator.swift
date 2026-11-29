@@ -57,28 +57,52 @@ final class WidgetPublicationCoordinator {
             let context = ModelContext(container)
             context.autosaveEnabled = false
             guard let settings = try context.fetch(FetchDescriptor<PersistentAppSettings>()).first?.appSettings() else {
-                diagnostic()
+                wateredLog("Widget publication skipped: committed settings unavailable.")
                 return
             }
-            let rows = try context.fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.deletedAt == nil }))
-            let entries = rows.compactMap { $0.drinkEntry() }
-            // Do not publish a false empty/partial total when a committed row cannot be restored.
-            guard entries.count == rows.count else { diagnostic(); return }
             let now = clock()
             let calendar = calendar()
+            guard let day = calendar.dateInterval(of: .day, for: now) else {
+                wateredLog("Widget publication skipped: current day unavailable.")
+                return
+            }
+            let start = day.start
+            let end = day.end
+            let todayRows = try context.fetch(FetchDescriptor<PersistentDrinkEntry>(
+                predicate: #Predicate { $0.deletedAt == nil && $0.loggedAt >= start && $0.loggedAt < end },
+                sortBy: [SortDescriptor(\.loggedAt)]
+            ))
+            // Match Today: rows that cannot be restored are outside its visible history.
+            let entries = todayRows.compactMap { $0.drinkEntry() }
+            if entries.count != todayRows.count {
+                wateredLog("Widget summary skipped unreadable entries, matching Today.")
+            }
             guard case .available(let summary) = WidgetSummaryDerivation.derive(
                 committedEntries: entries, appliedSettings: settings, at: now, calendar: calendar
-            ) else { diagnostic(); return }
+            ) else {
+                wateredLog("Widget publication skipped: derived summary invalid.")
+                return
+            }
             if case .available(let previous) = read(now, calendar),
-               previous.isValid(at: now, calendar: calendar), previous.hasSameContent(as: summary) { return }
+               previous.isValid(at: now, calendar: calendar), previous.hasSameContent(as: summary) {
+                wateredLog("Widget publication skipped: current summary unchanged.")
+                return
+            }
             try write(summary, now, calendar)
+            wateredLog("Widget summary published.")
             guard !reloadPending else { return }
             reloadPending = true
             schedule { [weak self] in
                 self?.flushReload()
             }
+        } catch WidgetSummaryWriter.Failure.containerUnavailable {
+            wateredLog("Widget publication failed: shared container unavailable.")
+        } catch WidgetSummaryWriter.Failure.protectionMismatch {
+            wateredLog("Widget publication failed: file protection verification failed.")
+        } catch WidgetSummaryWriter.Failure.replacementFailed {
+            wateredLog("Widget publication failed: atomic replacement failed.")
         } catch {
-            diagnostic()
+            wateredLog("Widget publication failed: read or write unsuccessful.")
         }
     }
 
@@ -87,11 +111,6 @@ final class WidgetPublicationCoordinator {
         guard reloadPending else { return }
         reloadPending = false
         reload()
-    }
-
-    private func diagnostic() {
-        #if DEBUG
-        wateredLog("Widget publication unavailable.")
-        #endif
+        wateredLog("Widget timeline reload requested.")
     }
 }

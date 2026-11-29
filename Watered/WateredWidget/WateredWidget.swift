@@ -5,17 +5,20 @@ extension WidgetTimelinePolicy.Entry: TimelineEntry {}
 
 private struct SummaryProvider: TimelineProvider {
     func placeholder(in context: Context) -> WidgetTimelinePolicy.Entry {
-        WidgetTimelinePolicy.placeholder(at: .now)
+        wateredLog("Widget provider: system placeholder requested.")
+        return WidgetTimelinePolicy.placeholder(at: .now)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (WidgetTimelinePolicy.Entry) -> Void) {
         let now = Date.now
+        wateredLog(context.isPreview ? "Widget provider: gallery snapshot requested." : "Widget provider: live snapshot requested.")
         completion(context.isPreview ? WidgetTimelinePolicy.preview(at: now, calendar: .current)
                    : entries(at: now)[0])
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WidgetTimelinePolicy.Entry>) -> Void) {
         let now = Date.now
+        wateredLog("Widget provider: timeline requested.")
         if context.isPreview {
             completion(Timeline(entries: [WidgetTimelinePolicy.preview(at: now, calendar: .current)], policy: .never))
         } else {
