@@ -33,6 +33,8 @@ struct WateredApp: App {
 
     /// Determines storage and test behaviour from this launch's arguments.
     private let launchConfiguration: AppLaunchConfiguration
+    /// Owns the unchanged app-sandbox store independently of the widget App Group.
+    private let persistenceContainer: ModelContainer
 
     /// The bundled catalogue is loaded once; a failure must not prevent history access.
     private let catalogueResult: Result<DrinkCatalogue, Error>
@@ -48,10 +50,18 @@ struct WateredApp: App {
         let configuration = AppLaunchConfiguration(
             arguments: ProcessInfo.processInfo.arguments
         )
-        let usesFakeHealth = configuration.usesInMemoryStorage
+        let usesIsolatedStorage = configuration.usesInMemoryStorage
             || ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
             || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-        var healthClient: any HealthExportClient = usesFakeHealth ? FakeHealthKitClient() : AppleHealthKitClient()
+        do {
+            let storeConfiguration = PrimaryStoreConfiguration.configuration(inMemory: usesIsolatedStorage)
+            persistenceContainer = try ModelContainer(for: PrimaryStoreConfiguration.schema,
+                                                      configurations: [storeConfiguration])
+        } catch {
+            // Preserve the existing store on failure; never recover by deleting personal data.
+            fatalError("Unable to open Watered's persistent store. No data has been reset.")
+        }
+        var healthClient: any HealthExportClient = usesIsolatedStorage ? FakeHealthKitClient() : AppleHealthKitClient()
         var beforeHealthSave: () throws -> Void = {}
         #if DEBUG
         if configuration.usesInMemoryStorage, let scenario = configuration.healthTestScenario {
@@ -93,15 +103,6 @@ struct WateredApp: App {
                 if phase == .active { healthAuthorization.refreshAuthorization() }
             }
         }
-        .modelContainer(
-            for: [
-                PersistentDrinkEntry.self,
-                PersistentAppSettings.self,
-                PersistentHydrationGoalChange.self,
-                PersistentHealthExport.self,
-                PersistentHealthSyncPreference.self
-            ],
-            inMemory: launchConfiguration.usesInMemoryStorage
-        )
+        .modelContainer(persistenceContainer)
     }
 }

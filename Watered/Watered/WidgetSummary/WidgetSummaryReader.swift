@@ -1,0 +1,43 @@
+import Foundation
+
+/// Resolves only the regenerable cache, never the app's database. Tests and previews fail closed.
+nonisolated enum WidgetSummaryContainer {
+    static let groupIdentifier = "group.com.franksedivy.wateredapp-ios"
+    static let fileName = "widget-summary-v1.json"
+
+    static func isIsolated(environment: [String: String], arguments: [String]) -> Bool {
+        environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
+            || environment.keys.contains(where: { $0.hasPrefix("XCTest") || $0.hasPrefix("SWIFT_TESTING") })
+            || arguments.contains("-uiTestingInMemory")
+            || NSClassFromString("XCTestCase") != nil
+    }
+
+    static func productionDirectory() -> URL? {
+        guard !isIsolated(environment: ProcessInfo.processInfo.environment,
+                          arguments: ProcessInfo.processInfo.arguments) else { return nil }
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupIdentifier)?
+            .appendingPathComponent("widget-summary", isDirectory: true)
+    }
+}
+
+/// Read-only bounded I/O. Opening once keeps a reader on one complete inode during replacement.
+nonisolated struct WidgetSummaryReader {
+    private let directory: () -> URL?
+
+    init(directory: @escaping () -> URL?) { self.directory = directory }
+
+    static func production() -> Self { Self(directory: WidgetSummaryContainer.productionDirectory) }
+
+    func read(at now: Date, calendar: Calendar) -> WidgetSummaryReadResult {
+        guard let directory = directory() else { return .unavailable }
+        do {
+            let handle = try FileHandle(forReadingFrom: directory.appendingPathComponent(WidgetSummaryContainer.fileName))
+            defer { try? handle.close() }
+            // One extra byte detects oversized files without loading them into memory.
+            let data = try handle.read(upToCount: WidgetSummaryCodec.maximumPayloadBytes + 1)
+            return WidgetSummaryCodec.decode(data, at: now, calendar: calendar)
+        } catch {
+            return .unavailable
+        }
+    }
+}
