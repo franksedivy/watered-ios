@@ -22,7 +22,7 @@ Release checklist agreed on 6 November 2026. Signing/upload automation and the d
 ## Prepare and approve
 
 - [ ] Agree the version, build number and tag convention. Inspect the app target's settings rather than confusing test-target versions with the product version.
-- [ ] Set the marketing version deliberately in the app target, then verify the final candidate. Builds increment automatically as described below; neither a version change nor a build authorizes publication.
+- [ ] Set the shared marketing version deliberately in the project settings, then verify the final candidate. Builds increment automatically as described below; neither a version change nor a build authorizes publication.
 - [ ] Draft release notes from completed, verified changes. Link related issues/PRs and describe known limitations.
 - [ ] Update README status and affected docs to reflect the candidate accurately.
 - [ ] Obtain explicit agreement for the merge and for the intended publication/distribution action. Review approval alone does not imply both.
@@ -54,7 +54,7 @@ runs the **Build Version → Allocate build number** Xcode script. It increments
 the repository's `BuildNumber.txt`, initially `0`, so the first build is `1`.
 Include the updated counter in your next commit: another checkout continues
 from that committed number. Routine builds change this small file, not the
-tracked Xcode project. Marketing version remains a deliberate target setting.
+tracked Xcode project. Marketing version remains a deliberate project setting shared by app and widget.
 
 The script writes a generated header in DerivedData. Xcode preprocesses the
 app's Info.plist with that number before signing; it never patches a signed
@@ -72,9 +72,8 @@ Separate machines, branches and fresh CI checkouts can reuse numbers until an
 updated counter is committed and shared. CI uses the same script but does not
 push counter changes. Resolve counter conflicts by retaining the highest used
 number. Global uniqueness/distribution numbering is deferred until closer to
-release. The widget does not exist yet: when #190 adds it, make it depend on
-**Build Version** and consume the same generated header and marketing version,
-rather than adding a second allocator.
+release. The widget target also depends on **Build Version** and consumes the same generated
+header and project marketing version. There is only one allocator per build.
 
 Testers can find **Version … (build …)** at the bottom of Profile. Record it
 alongside source revision (and any uncommitted changes), Debug/Release,

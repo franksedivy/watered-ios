@@ -56,9 +56,41 @@ remain unclamped. Arithmetic uses absolute/relative tolerance `1e-9`; remaining 
 nonnegative. Validation requires the current Calendar day and time zone, generation
 within that day and no later than the read clock. There is no same-day age expiry.
 Unsupported schemas, extra/missing fields, malformed values and payloads over 64 KiB
-are unavailable. Future storage readers must also bound file reads before allocation.
-The payload excludes history, liquid totals and Health data. There is no WidgetKit,
-App Group I/O, publication or rendering integration in this boundary.
+are unavailable. The file reader also bounds I/O before decoding.
+The payload excludes history, liquid totals and Health data. Derivation and validation remain independent of WidgetKit, storage I/O and rendering.
+
+### Shared cache and extension (#190)
+
+`WidgetSummaryReader` opens one file handle and reads at most 64 KiB plus one
+oversize sentinel byte. Missing containers, inaccessible files and invalid payloads
+return unavailable. `WidgetSummaryWriter` is app-only and MainActor-serialized;
+publication callers must supply fresh committed state in order. It stages atomic
+Data writes with after-first-unlock protection, verifies protection before rename
+and on the final file, and atomically renames within the dedicated App Group cache
+directory. Failed staging/replacement preserves the prior summary. Orphan staging
+files from an interrupted process are removed on the next publication. The directory
+has matching protection and is excluded from backup. There are no payload logs.
+
+Production resolution refuses preview, XCTest/Swift Testing and isolated UI-test
+launches. Tests inject disposable directories; gallery previews use unavailable
+entries without resolving the container. The extension compiles only its shell,
+summary/codec, reader and LiquidUnit. It has no writer, SwiftData or Health worker.
+Primary store location, schema, protection and export state are unchanged.
+
+The app and extension share `group.com.franksedivy.wateredapp-ios`; the extension ID
+is `com.franksedivy.wateredapp-ios.widget`, on the app's device team `A5EYYY25C3`.
+Only the extension declares the after-first-unlock default-protection entitlement.
+Existing app signing remains manual; extension signing is automatic and requires
+provisioning at integration. Local profiles inspected for #190 do not yet grant
+the App Group. Unsigned builds do not establish signed group access.
+
+The WidgetKit shell supports small/medium Home Screen and circular Lock Screen.
+StandBy/CarPlay are disfavored for small, and iPhone widgets on Mac for small/medium.
+[Disfavoring](https://developer.apple.com/documentation/swiftui/widgetconfiguration/disfavoredlocations(_:for:))
+is not exclusion; Today View is also incidental. Dedicated incidental-placement
+coverage is deferred, and CarPlay cannot open Watered. System privacy/redaction
+controls take precedence before first unlock. The shell displays a static drop;
+finished UI, timelines and publication triggers remain #191, navigation #192.
 
 ## Settings and goal history
 
