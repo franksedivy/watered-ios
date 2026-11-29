@@ -34,6 +34,9 @@ nonisolated enum AnalyticsEvent: Equatable {
     nonisolated enum DrinkLoggingMethod: String {
         /// The user submitted the Add Drink form.
         case form
+
+        /// The user saved a form originally started by the widget Add Drink link.
+        case widget
         
         /// The user tapped a recent drink to add it immediately.
         case recent

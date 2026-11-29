@@ -33,45 +33,11 @@ private struct SummaryProvider: TimelineProvider {
     }
 }
 
-/// Minimal state rendering for the timeline integration; finished layouts and links are #192.
-private struct SummaryStateView: View {
-    @Environment(\.widgetFamily) private var family
-    let entry: WidgetTimelinePolicy.Entry
-
-    var body: some View {
-        Group {
-            switch entry.currentSummary(at: .now, calendar: .current) {
-            case .unavailable:
-                VStack {
-                    Image("WidgetWaterDrop")
-                        .renderingMode(family == .accessoryCircular ? .template : .original)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: 56, maxHeight: 56)
-                    if family != .accessoryCircular { Text("Open Watered to update") }
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Open Watered to update")
-            case .available(let summary):
-                if let progress = summary.progressFraction {
-                    Text(max(0, progress), format: .percent.precision(.fractionLength(0)))
-                        .privacySensitive()
-                } else {
-                    Text("—")
-                        .accessibilityLabel("Hydration progress unknown")
-                        .privacySensitive()
-                }
-            }
-        }
-        .containerBackground(for: .widget) { Color.clear }
-    }
-}
-
 @main
 struct WateredWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: WidgetTimelinePolicy.kind, provider: SummaryProvider()) { entry in
-            SummaryStateView(entry: entry)
+            WidgetSummaryView(presentation: WidgetPresentation(entry.currentSummary(at: .now, calendar: .current)))
         }
         .configurationDisplayName("Watered")
         .description("Your daily hydration progress.")

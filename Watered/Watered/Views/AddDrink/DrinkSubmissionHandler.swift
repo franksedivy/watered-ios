@@ -44,6 +44,8 @@ struct DrinkSubmissionHandler {
         switch method {
         case .form:
             analytics.track(.drinkAdded(method: .form))
+        case .widget:
+            analytics.track(.drinkAdded(method: .widget))
         case .recent:
             analytics.track(.drinkAdded(method: .recent))
         }

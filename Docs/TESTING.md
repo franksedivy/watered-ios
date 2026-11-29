@@ -588,3 +588,22 @@ These tests count reload requests, not actual widget rendering. Finished layouts
 links and visual review belong to #192. Physical-device midnight, time-zone,
 protected-data, privacy redaction and delayed-refresh observations belong to #193.
 No local simulator suite is required or authorized by these tests; use hosted unit CI.
+
+## Widget layouts and navigation (#192)
+
+`WidgetPresentationTests` covers reviewed values, clamping, unknown/unavailable
+separation, saved units, locale and stale/time-zone fallback. `WidgetNavigationTests`
+covers fresh and warm navigation state, open/dismissed drafts and original attribution,
+Profile dismissal ordering, malformed URLs, cancellation, failed-save retry and exactly
+one post-persistence success event. These are deterministic model/action checks, not
+proof of OS URL delivery or real widget interaction.
+
+The three WidgetKit previews each include in-progress, exceeded, unknown, empty,
+negative and unavailable states. Review on Home Screen and Lock Screen in light/dark,
+tinted/accented and increased-contrast appearances, plus the smallest supported iPhone
+size and large text. Confirm VoiceOver reads progress/goal/remaining before Add Drink,
+that no essential value clips, and that privacy redaction is honoured. Main taps must
+select Today from cold launch and Stats; with an open form, Today must stay underneath
+without changing selections. Medium Add Drink must resume an existing form, including
+a failed save, without changing its original attribution. Check unavailable/unknown
+links too. Broader device, unlock, placement and integration evidence belongs to #193.

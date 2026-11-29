@@ -78,7 +78,7 @@ struct DrinkSubmissionHandlerTests {
     
     // GIVEN an existing drink, when saving a new submission fails,
     // THEN the error is propagated, existing state is preserved, and no event is recorded.
-    @Test(arguments: [AddDrinkSubmissionMethod.form, .recent])
+    @Test(arguments: [AddDrinkSubmissionMethod.form, .recent, .widget])
     func failedSubmissionPreservesStoreAndRecordsNoEvent(
         method: AddDrinkSubmissionMethod
     ) {
