@@ -55,6 +55,7 @@ struct WidgetSummaryView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(presentation.homeAccessibilityLabel)
         .accessibilityHint("Opens Today")
+        .privacySensitive(presentation.isAvailable)
     }
 
     private var medium: some View {
