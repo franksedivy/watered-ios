@@ -8,11 +8,14 @@ final class WidgetSummaryWriter {
     enum Failure: Error, Equatable { case containerUnavailable, protectionMismatch, replacementFailed }
     private let directory: () -> URL?
     private let replace: (URL, URL) throws -> Void
+    private let verifyProtection: (URL) throws -> Void
 
     init(directory: @escaping () -> URL?,
-         replace: @escaping (URL, URL) throws -> Void = WidgetSummaryWriter.atomicReplace) {
+         replace: @escaping (URL, URL) throws -> Void = WidgetSummaryWriter.atomicReplace,
+         verifyProtection: @escaping (URL) throws -> Void = WidgetSummaryWriter.verifyFileProtection) {
         self.directory = directory
         self.replace = replace
+        self.verifyProtection = verifyProtection
     }
 
     static func production() -> WidgetSummaryWriter {
@@ -31,7 +34,7 @@ final class WidgetSummaryWriter {
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try directory.setResourceValues(values)
-        try Self.verifyProtection(directory)
+        try verifyProtection(directory)
 
         // A previous process may have terminated before rename. Only the app writer owns these files.
         for name in try manager.contentsOfDirectory(atPath: directory.path) where name.hasPrefix(".publication-") {
@@ -40,19 +43,23 @@ final class WidgetSummaryWriter {
         let staged = directory.appendingPathComponent(".publication-\(UUID().uuidString)")
         defer { try? manager.removeItem(at: staged) }
         try data.write(to: staged, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        try Self.verifyProtection(staged)
+        try verifyProtection(staged)
         let destination = directory.appendingPathComponent(WidgetSummaryContainer.fileName)
         try replace(staged, destination)
-        try Self.verifyProtection(destination)
+        try verifyProtection(destination)
     }
 
     nonisolated private static func atomicReplace(_ source: URL, _ destination: URL) throws {
         guard rename(source.path, destination.path) == 0 else { throw Failure.replacementFailed }
     }
 
-    private static func verifyProtection(_ url: URL) throws {
+    nonisolated private static func verifyFileProtection(_ url: URL) throws {
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-        guard attributes[.protectionKey] as? FileProtectionType == .completeUntilFirstUserAuthentication else {
+        try validateProtection(attributes[.protectionKey] as? FileProtectionType)
+    }
+
+    nonisolated static func validateProtection(_ protection: FileProtectionType?) throws {
+        guard protection == .completeUntilFirstUserAuthentication else {
             throw Failure.protectionMismatch
         }
     }

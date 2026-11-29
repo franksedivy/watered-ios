@@ -28,7 +28,10 @@ struct WidgetSummaryStorageTests {
 
     @Test func roundTripReplacementAndProtection() throws {
         try withDirectory { directory in
-            let writer = WidgetSummaryWriter(directory: { directory })
+            // Simulator filesystems do not establish device protection. Capture verification calls;
+            // production uses strict attribute read-back; policy failures are tested below.
+            var verified: [URL] = []
+            let writer = WidgetSummaryWriter(directory: { directory }, verifyProtection: { verified.append($0) })
             let reader = WidgetSummaryReader(directory: { directory })
             let first = try summary()
             try writer.write(first, at: now, calendar: calendar)
@@ -43,10 +46,13 @@ struct WidgetSummaryStorageTests {
                 try writer.write(second, at: now.addingTimeInterval(-1), calendar: calendar)
             }
             #expect(reader.read(at: now, calendar: calendar) == .available(second))
-            for url in [directory, directory.appendingPathComponent(WidgetSummaryContainer.fileName)] {
-                let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-                #expect(attributes[.protectionKey] as? FileProtectionType == .completeUntilFirstUserAuthentication)
-            }
+            #expect(verified.count == 6)
+            #expect(verified[0] == directory)
+            #expect(verified[1].lastPathComponent.hasPrefix(".publication-"))
+            #expect(verified[2] == directory.appendingPathComponent(WidgetSummaryContainer.fileName))
+            #expect(verified[3] == directory)
+            #expect(verified[4].lastPathComponent.hasPrefix(".publication-"))
+            #expect(verified[5] == directory.appendingPathComponent(WidgetSummaryContainer.fileName))
             #expect(try directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
             #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == [WidgetSummaryContainer.fileName])
         }
@@ -55,13 +61,13 @@ struct WidgetSummaryStorageTests {
     @Test func failedReplacementPreservesOldPayloadAndCleansStaging() throws {
         try withDirectory { directory in
             let first = try summary()
-            try WidgetSummaryWriter(directory: { directory }).write(first, at: now, calendar: calendar)
+            try WidgetSummaryWriter(directory: { directory }, verifyProtection: { _ in }).write(first, at: now, calendar: calendar)
             let reader = WidgetSummaryReader(directory: { directory })
             let failing = WidgetSummaryWriter(directory: { directory }, replace: { staged, _ in
                 #expect(FileManager.default.fileExists(atPath: staged.path))
                 #expect(reader.read(at: now, calendar: calendar) == .available(first))
                 throw CocoaError(.fileWriteOutOfSpace)
-            })
+            }, verifyProtection: { _ in })
             #expect(throws: (any Error).self) { try failing.write(try summary(goal: 3000), at: now, calendar: calendar) }
             #expect(reader.read(at: now, calendar: calendar) == .available(first))
             #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == [WidgetSummaryContainer.fileName])
@@ -81,13 +87,13 @@ struct WidgetSummaryStorageTests {
                           try JSONSerialization.data(withJSONObject: unsupported)] {
                 try bytes.write(to: file)
                 #expect(reader.read(at: now, calendar: calendar) == .unavailable)
-                try WidgetSummaryWriter(directory: { directory }).write(value, at: now, calendar: calendar)
+                try WidgetSummaryWriter(directory: { directory }, verifyProtection: { _ in }).write(value, at: now, calendar: calendar)
                 #expect(reader.read(at: now, calendar: calendar) == .available(value))
             }
             // A terminated writer's private staging file is never a published summary.
             try Data("partial".utf8).write(to: directory.appendingPathComponent(".publication-interrupted"))
             #expect(reader.read(at: now, calendar: calendar) == .available(value))
-            try WidgetSummaryWriter(directory: { directory }).write(value, at: now, calendar: calendar)
+            try WidgetSummaryWriter(directory: { directory }, verifyProtection: { _ in }).write(value, at: now, calendar: calendar)
             #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == [WidgetSummaryContainer.fileName])
             #expect(reader.read(at: now.addingTimeInterval(86400), calendar: calendar) == .unavailable)
         }
@@ -103,9 +109,36 @@ struct WidgetSummaryStorageTests {
             try Data().write(to: directory)
             #expect(WidgetSummaryReader(directory: { directory }).read(at: now, calendar: calendar) == .unavailable)
             #expect(throws: (any Error).self) {
-                try WidgetSummaryWriter(directory: { directory }).write(try summary(), at: now, calendar: calendar)
+                try WidgetSummaryWriter(directory: { directory }, verifyProtection: { _ in }).write(try summary(), at: now, calendar: calendar)
             }
             #expect(try Data(contentsOf: directory).isEmpty)
+        }
+    }
+
+    @Test func protectionValidationRejectsMissingOrDifferentAttributes() throws {
+        try WidgetSummaryWriter.validateProtection(.completeUntilFirstUserAuthentication)
+        for value in [nil, FileProtectionType.none, .complete, .completeUnlessOpen] {
+            #expect(throws: WidgetSummaryWriter.Failure.protectionMismatch) {
+                try WidgetSummaryWriter.validateProtection(value)
+            }
+        }
+        try withDirectory { directory in
+            let first = try summary()
+            try WidgetSummaryWriter(directory: { directory }, verifyProtection: { _ in })
+                .write(first, at: now, calendar: calendar)
+            let reader = WidgetSummaryReader(directory: { directory })
+            for failOn in [1, 2] {
+                var call = 0
+                let writer = WidgetSummaryWriter(directory: { directory }, verifyProtection: { _ in
+                    call += 1
+                    if call == failOn { throw WidgetSummaryWriter.Failure.protectionMismatch }
+                })
+                #expect(throws: WidgetSummaryWriter.Failure.protectionMismatch) {
+                    try writer.write(try summary(goal: 3000), at: now, calendar: calendar)
+                }
+                #expect(reader.read(at: now, calendar: calendar) == .available(first))
+                #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == [WidgetSummaryContainer.fileName])
+            }
         }
     }
 

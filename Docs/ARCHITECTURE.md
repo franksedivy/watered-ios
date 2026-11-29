@@ -70,6 +70,12 @@ and on the final file, and atomically renames within the dedicated App Group cac
 directory. Failed staging/replacement preserves the prior summary. Orphan staging
 files from an interrupted process are removed on the next publication. The directory
 has matching protection and is excluded from backup. There are no payload logs.
+Simulator storage tests inject protection read-back while exercising real file I/O;
+the hosted filesystem did not return the required protection class. Policy checks
+reject missing/different classes and verify failure-before-replacement behavior.
+The production writer fails closed on a protection mismatch, including on a
+simulator without those attributes. Actual attribute read-back and locked-device
+access remain device checks in #193.
 
 Production resolution refuses preview, XCTest/Swift Testing and isolated UI-test
 launches. Tests inject disposable directories; gallery previews use unavailable
