@@ -11,6 +11,10 @@ struct WidgetPublicationTests {
         value.timeZone = TimeZone(identifier: "Europe/Madrid")!
         return value
     }
+    private var settings: AppSettings {
+        AppSettings(displayUnit: .milliliters,
+                    dailyHydrationGoal: HydrationGoal(amount: DrinkAmount(value: 2000, unit: .milliliters)))
+    }
     private enum Failure: Error { case injected }
 
     private func container() throws -> ModelContainer {
@@ -62,7 +66,7 @@ struct WidgetPublicationTests {
     func saveFailureAndPublicationFailureHaveIndependentOutcomes(method: AddDrinkSubmissionMethod) throws {
         let container = try container()
         let context = ModelContext(container)
-        _ = try AppSettingsPersistence.loadOrCreate(defaults: .defaults(), in: context, at: now)
+        _ = try AppSettingsPersistence.loadOrCreate(defaults: self.settings, in: context, at: now)
         let cache = Cache()
         let coordinator = cache.coordinator(now: now, calendar: calendar)
         coordinator.reconcile(in: container)
@@ -104,7 +108,7 @@ struct WidgetPublicationTests {
         let container = try container()
         let context = ModelContext(container)
         context.autosaveEnabled = false
-        let settings = try AppSettingsPersistence.loadOrCreate(defaults: .defaults(), in: context, at: now)
+        let settings = try AppSettingsPersistence.loadOrCreate(defaults: self.settings, in: context, at: now)
         let cache = Cache()
         let coordinator = cache.coordinator(now: now, calendar: calendar)
         coordinator.reconcile(in: container)
@@ -126,7 +130,7 @@ struct WidgetPublicationTests {
                                                            beforeSave: { throw Failure.injected })
             }
         }
-        #expect(cache.value?.displayUnit == AppSettings.defaults().displayUnit.persistenceIdentifier)
+        #expect(cache.value?.displayUnit == LiquidUnit.milliliters.persistenceIdentifier)
         try coordinator.committing(in: container) {
             try AppSettingsPersistence.saveDisplayUnit(.imperialFluidOunces, settings: savedSettings, in: context)
         }
@@ -161,7 +165,7 @@ struct WidgetPublicationTests {
     @Test func launchCrashGapMissingCacheAndLateReconciliationUseLatestCommit() throws {
         let container = try container()
         let context = ModelContext(container)
-        _ = try AppSettingsPersistence.loadOrCreate(defaults: .defaults(), in: context, at: now)
+        _ = try AppSettingsPersistence.loadOrCreate(defaults: self.settings, in: context, at: now)
         try DrinkEntryPersistence.save(entry(), in: context) // simulated termination before publication
         let cache = Cache()
         let coordinator = cache.coordinator(now: now, calendar: calendar)
@@ -187,7 +191,7 @@ struct WidgetPublicationTests {
     @Test func nextCommitRetriesAndRetainedDeletedRowsNeverContribute() throws {
         let container = try container()
         let context = ModelContext(container)
-        _ = try AppSettingsPersistence.loadOrCreate(defaults: .defaults(), in: context, at: now)
+        _ = try AppSettingsPersistence.loadOrCreate(defaults: self.settings, in: context, at: now)
         let cache = Cache()
         let coordinator = cache.coordinator(now: now, calendar: calendar)
         cache.fails = true
@@ -211,7 +215,7 @@ struct WidgetPublicationTests {
     @Test func rolloverAndTimeZoneReconciliationRecalculateWithoutChangingTimestamps() throws {
         let container = try container()
         let context = ModelContext(container)
-        _ = try AppSettingsPersistence.loadOrCreate(defaults: .defaults(), in: context, at: now)
+        _ = try AppSettingsPersistence.loadOrCreate(defaults: self.settings, in: context, at: now)
         let drink = entry()
         try DrinkEntryPersistence.save(drink, in: context)
         let cache = Cache()
