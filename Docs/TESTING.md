@@ -568,3 +568,22 @@ arithmetic tolerance, invalid numbers and the inclusive 64 KiB boundary.
 The boundary is pure: callers provide committed visible entries and applied settings.
 Failed-save/deletion publication and bounded file I/O require later integration tests;
 these tests do not establish widget rendering, App Group protection or device behaviour.
+
+## Widget publication and timelines (#191)
+
+`WidgetPublicationTests` exercises the same coordinator transaction wrapper used by
+the app shell with isolated in-memory SwiftData: form/Recents failure and success,
+publication failure preserving local success/events, foreground and next-commit
+retry, unsaved context/draft isolation, applied goals/units, failed deletion,
+single deletion and explicit synthetic reset, retained cleanup tombstones,
+launch/crash-gap and missing-cache repair, rapid commits and delayed reconciliation,
+coalesced reload requests, day/time-zone recalculation without timestamp changes.
+`WidgetTimelineTests` checks app-closed fallback entries on 23/24/25-hour days,
+no same-day expiry, missing/wrong-day/time-zone/future-clock rejection and isolated
+placeholder/preview paths. Existing codec/storage tests own malformed payloads,
+atomic replacement and protection-policy validation.
+
+These tests count reload requests, not actual widget rendering. Finished layouts,
+links and visual review belong to #192. Physical-device midnight, time-zone,
+protected-data, privacy redaction and delayed-refresh observations belong to #193.
+No local simulator suite is required or authorized by these tests; use hosted unit CI.

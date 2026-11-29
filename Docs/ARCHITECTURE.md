@@ -100,8 +100,32 @@ StandBy/CarPlay are disfavored for small, and iPhone widgets on Mac for small/me
 [Disfavoring](https://developer.apple.com/documentation/swiftui/widgetconfiguration/disfavoredlocations(_:for:))
 is not exclusion; Today View is also incidental. Dedicated incidental-placement
 coverage is deferred, and CarPlay cannot open Watered. System privacy/redaction
-controls take precedence before first unlock. The shell displays a static drop;
-finished UI, timelines and publication triggers remain #191, navigation #192.
+controls take precedence before first unlock.
+
+`WidgetTimelinePolicy` supplies validated current entries and an unavailable entry at
+Calendar's next day boundary, with `.atEnd` reload policy. Preview snapshots are
+isolated synthetic data; placeholders use unavailable. The renderer revalidates the
+current day/time zone/clock and uses the isolated icon drop for fallback, respecting
+privacy redaction. Finished layouts and navigation remain #192; this is minimal
+state rendering, not visual acceptance.
+
+`WidgetPublicationCoordinator` is a single app-owned MainActor instance. The shell
+wraps successful form/Recents saves, deletion/explicit Debug reset and goal/unit
+commits; launch, active foreground and significant-time changes reconcile as well.
+It reads visible committed rows and saved settings through a fresh, non-autosaving
+context, never Profile drafts or the UI query. Unmappable rows fail closed. Reads,
+derivation and atomic publication are synchronous, so delayed triggers cannot
+publish captured older state. Publication failure is contained outside the primary
+transaction; the local action and its analytics retain normal success.
+
+A valid same-day cache with identical content is retained without age expiry.
+Missing/invalid or different content is republished; failures retry at the next
+successful action/foreground. Successful writes coalesce kind-specific reloads in
+a 250 ms window across all three families, flushing before app inactivity.
+No repeated polling or background work
+is scheduled. Reload requests and precomputed midnight entries cannot guarantee
+when WidgetKit replaces system-held content, including after deletion. Device
+midnight, time-zone, redaction and delayed-refresh evidence remains #193.
 
 ## Settings and goal history
 
