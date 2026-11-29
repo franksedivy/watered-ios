@@ -25,16 +25,9 @@ struct WateredTabView: View {
     /// The loaded catalogue or a recoverable Add Drink availability failure.
     private let catalogueResult: Result<DrinkCatalogue, Error>
 
-    // MARK: - Tabs
-    /// Identifies the top-level tabs for selection and tab-specific overlays.
-    private enum WateredTab: String {
-        case today = "Today"
-        case stats = "Stats"
-    }
-    
-    /// The active tab, used to scope shared overlays.
-    @State private var selectedTab: WateredTab = .today
-    
+    /// Owns session-only sheets, selected tab and the original draft entry route.
+    @State private var navigation = WateredNavigationState()
+
     /// Runs after drink insertion and before persistence saves.
     private let beforeDrinkSave: () throws -> Void
     
@@ -91,20 +84,11 @@ struct WateredTabView: View {
     /// Observes non-deleted rows for loading and refreshing the in-memory store.
     @Query(filter: #Predicate<PersistentDrinkEntry> { $0.deletedAt == nil }, sort: \PersistentDrinkEntry.loggedAt) private var persistentDrinkEntries: [PersistentDrinkEntry]
 
-    /// Presents Add Drink above the active tab.
-    @State private var isShowingAddDrinkSheet = false
-
-    /// Survives sheet dismissal, but is never written to persistent storage.
-    @State private var addDrinkDraft: AddDrinkSheetDraft?
-    
     /// Controls the alert shown when saving a submitted drink fails.
     @State private var isShowingDrinkSaveError = false
 
     /// Recent-menu submissions happen without an Add Drink sheet to host an alert.
     @State private var isShowingRecentDrinkError = false
-
-    /// Presents the shared Profile sheet from either tab.
-    @State private var isShowingProfileSheet = false
 
     // MARK: - Tab Icons
     /// Builds the calendar symbol for the current date using the active calendar.
@@ -116,7 +100,7 @@ struct WateredTabView: View {
     // MARK: - Empty Today Prompt
     /// Shows the first-drink prompt only on Today when its active day has no entries.
     private var shouldShowFirstDrinkPrompt: Bool {
-        let isTodaySelected = selectedTab == .today
+        let isTodaySelected = navigation.selectedTab == .today
         let hasNoDrinks = todayEntries.isEmpty
 
         return isTodaySelected && hasNoDrinks
@@ -175,7 +159,7 @@ struct WateredTabView: View {
     // MARK: - Body
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            TabView(selection: $selectedTab) {
+            TabView(selection: $navigation.selectedTab) {
 
                 TodayView(
                     entries: todayEntries,
@@ -186,7 +170,7 @@ struct WateredTabView: View {
                     .tabItem {
                         Label("Today", systemImage: todayCalendarSymbolName)
                     }
-                    .tag(WateredTab.today)
+                    .tag(WateredNavigationState.Tab.today)
 
                 LearnView(
                     onOpenProfile: openProfile,
@@ -198,9 +182,9 @@ struct WateredTabView: View {
                     .tabItem {
                         Label("Stats", systemImage: "chart.bar")
                     }
-                    .tag(WateredTab.stats)
+                    .tag(WateredNavigationState.Tab.stats)
             }
-            .onChange(of: selectedTab) { previousTab, newTab in
+            .onChange(of: navigation.selectedTab) { previousTab, newTab in
                 wateredLog("Selected tab changed from \(previousTab.rawValue) to \(newTab.rawValue)")
             }
             .onAppear {
@@ -236,7 +220,7 @@ struct WateredTabView: View {
                 onSelectRecent: addRecentDrink
             ) {
                 wateredLog("Add Drink flow opened")
-                isShowingAddDrinkSheet = true
+                navigation.openAddDrink()
                 analytics.track(.addDrinkOpened)
             }
 
@@ -263,7 +247,7 @@ struct WateredTabView: View {
             }
         }
 
-        .sheet(isPresented: $isShowingAddDrinkSheet, onDismiss: {
+        .sheet(isPresented: $navigation.isShowingAddDrinkSheet, onDismiss: {
             isShowingDrinkSaveError = false
             wateredLog("Add Drink flow dismissed")
         }) {
@@ -274,7 +258,7 @@ struct WateredTabView: View {
                         catalogue: catalogue,
                         defaultUnit: displayUnit,
                         recentDrinkOptions: recentDrinkOptions,
-                        retainedDraft: $addDrinkDraft,
+                        retainedDraft: $navigation.addDrinkDraft,
                         onAddDrink: addDrinkEntry
                     )
                 case .failure(let error):
@@ -305,7 +289,10 @@ struct WateredTabView: View {
                 Text("Your drink wasn't saved. Please try again.")
             }
         }
-        .sheet(isPresented: $isShowingProfileSheet, onDismiss: commitProfileGoal) {
+        .sheet(isPresented: $navigation.isShowingProfileSheet, onDismiss: {
+            commitProfileGoal()
+            navigation.profileDismissed()
+        }) {
             Group {
                 #if DEBUG
                 ProfileView(
@@ -335,6 +322,9 @@ struct WateredTabView: View {
             } message: {
                 Text("Your previous unit is still selected. Please try again.")
             }
+        }
+        .onOpenURL { url in
+            navigation.handle(url)
         }
         .alert("Could not save your goal", isPresented: $isShowingGoalSaveError) {
             Button("OK", role: .cancel) {}
@@ -498,18 +488,14 @@ struct WateredTabView: View {
         do {
             try handler.submit(
                 entry,
-                method: method,
+                method: navigation.submissionMethod(for: method),
                 save: persistDrinkEntry
             )
-            if addDrinkDraft != nil {
-                addDrinkDraft = nil
-                wateredLog("Add Drink session draft cleared after successful save")
-            }
-            isShowingAddDrinkSheet = false
+            navigation.didSave(method: method)
             healthExport?.wake()
         } catch {
             wateredLog("Drink save failed.")
-            if isShowingAddDrinkSheet {
+            if navigation.isShowingAddDrinkSheet {
                 isShowingDrinkSaveError = true
             } else {
                 isShowingRecentDrinkError = true
@@ -542,7 +528,7 @@ struct WateredTabView: View {
     private func openProfile() {
         profileDraftGoal = dailyHydrationGoal
         wateredLog("Profile opened with a new goal draft.")
-        isShowingProfileSheet = true
+        navigation.isShowingProfileSheet = true
     }
     
     /// Saves Profile's selected unit before applying it to the app.

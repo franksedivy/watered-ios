@@ -108,8 +108,23 @@ controls take precedence before first unlock.
 Calendar's next day boundary, with `.atEnd` reload policy. Preview snapshots are
 isolated synthetic data; placeholders use unavailable. The renderer revalidates the
 current day/time zone/clock and uses the isolated icon drop for fallback, respecting
-privacy redaction. Finished layouts and navigation remain #192; this is minimal
-state rendering, not visual acceptance.
+privacy redaction. `WidgetPresentation` formats saved units and the reviewed
+zero/negative, unknown, over-goal and unavailable states; `WidgetSummaryView` renders
+the small/medium rings, goals and remaining text, plus the percentage-only circular
+layout. Unavailable uses the existing isolated drop without a ring. Native container
+backgrounds, accented rendering and privacy-sensitive values respect system treatment.
+Previews include all six reviewed states; platform appearance/device acceptance is
+separate from these implementations.
+
+`WidgetRoute` accepts only `watered://widget/today` and
+`watered://widget/add-drink`, with no parameters, credentials, fragments or extra paths.
+The widget's main URL selects Today; medium keeps an independent Add Drink link in
+all states. `WateredNavigationState` preserves open/retained form selections and their
+original method. Profile dismissal finishes its existing goal commit before a pending
+Add Drink route presents. Routing does not save drinks or request Health consent.
+A fresh widget form uses `drink_added.method=widget` only after the existing successful
+persistence boundary. Failed saves retain attribution; shortcuts remain `recent` and
+do not consume an unrelated form draft. Debug stays local and Release stays no-op.
 
 `WidgetPublicationCoordinator` is a single app-owned MainActor instance. The shell
 wraps successful form/Recents saves, deletion/explicit Debug reset and goal/unit

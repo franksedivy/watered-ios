@@ -30,26 +30,27 @@ nonisolated enum WidgetTimelinePolicy {
     static func placeholder(at now: Date) -> Entry { Entry(date: now, summary: .unavailable) }
 
     /// Gallery-only synthetic values; this path cannot read or write the user's cache.
-    static func preview(at now: Date, calendar: Calendar) -> Entry {
+    static func preview(at now: Date, calendar: Calendar, hydration: Double? = 1000,
+                        unit: LiquidUnit = .milliliters) -> Entry {
         guard let day = calendar.dateInterval(of: .day, for: now) else { return placeholder(at: now) }
-        let summary = WidgetSummary(previewAt: now, day: day, calendar: calendar)
+        let summary = WidgetSummary(previewAt: now, day: day, calendar: calendar, hydration: hydration, unit: unit)
         return Entry(date: now, summary: .available(summary))
     }
 }
 
 nonisolated extension WidgetSummary {
-    fileprivate init(previewAt now: Date, day: DateInterval, calendar: Calendar) {
+    fileprivate init(previewAt now: Date, day: DateInterval, calendar: Calendar, hydration: Double?, unit: LiquidUnit) {
         schemaVersion = 1
         generatedAt = now.timeIntervalSince1970
         dayStart = day.start.timeIntervalSince1970
         dayEnd = day.end.timeIntervalSince1970
         calendarIdentifier = String(describing: calendar.identifier)
         timeZoneIdentifier = calendar.timeZone.identifier
-        displayUnit = "milliliters"
+        displayUnit = unit.persistenceIdentifier
         goalMillilitres = 2000
-        hydrationMillilitres = 1000
-        remainingMillilitres = 1000
-        progressFraction = 0.5
+        hydrationMillilitres = hydration
+        remainingMillilitres = hydration.map { max(2000 - $0, 0) }
+        progressFraction = hydration.map { $0 / 2000 }
     }
 
     /// Generation time is deliberately excluded: unchanged valid data has no age expiry.

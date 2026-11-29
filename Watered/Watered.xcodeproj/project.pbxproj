@@ -22,13 +22,16 @@
 
 /* Begin PBXBuildFile section */
 		190000000000000000000003 /* WateredWidget.appex in Embed Widget Extension */ = {isa = PBXBuildFile; fileRef = 190000000000000000000002 /* WateredWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		190000000000000000000030 /* WateredWidget/WateredWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190000000000000000000020 /* WateredWidget/WateredWidget.swift */; };
-		190000000000000000000031 /* Watered/WidgetSummary/WidgetSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190000000000000000000021 /* Watered/WidgetSummary/WidgetSummary.swift */; };
-		190000000000000000000032 /* Watered/WidgetSummary/WidgetSummaryReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190000000000000000000022 /* Watered/WidgetSummary/WidgetSummaryReader.swift */; };
-		190000000000000000000033 /* Watered/Models/LiquidUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190000000000000000000023 /* Watered/Models/LiquidUnit.swift */; };
-		191000000000000000000033 /* Watered/Debug/WateredDebug.swift in Sources */ = {isa = PBXBuildFile; fileRef = 191000000000000000000023 /* Watered/Debug/WateredDebug.swift */; };
-		191000000000000000000032 /* Watered/WidgetSummary/WidgetTimelinePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 191000000000000000000022 /* Watered/WidgetSummary/WidgetTimelinePolicy.swift */; };
-		191000000000000000000040 /* WateredWidget/Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 191000000000000000000041 /* WateredWidget/Assets.xcassets */; };
+		190000000000000000000030 /* WateredWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190000000000000000000020 /* WateredWidget.swift */; };
+		190000000000000000000031 /* WidgetSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190000000000000000000021 /* WidgetSummary.swift */; };
+		190000000000000000000032 /* WidgetSummaryReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190000000000000000000022 /* WidgetSummaryReader.swift */; };
+		190000000000000000000033 /* LiquidUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190000000000000000000023 /* LiquidUnit.swift */; };
+		191000000000000000000032 /* WidgetTimelinePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 191000000000000000000022 /* WidgetTimelinePolicy.swift */; };
+		191000000000000000000033 /* WateredDebug.swift in Sources */ = {isa = PBXBuildFile; fileRef = 191000000000000000000023 /* WateredDebug.swift */; };
+		191000000000000000000040 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 191000000000000000000041 /* Assets.xcassets */; };
+		192000000000000000000030 /* WidgetRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 192000000000000000000020 /* WidgetRoute.swift */; };
+		192000000000000000000031 /* WidgetPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 192000000000000000000021 /* WidgetPresentation.swift */; };
+		192000000000000000000032 /* WidgetSummaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 192000000000000000000022 /* WidgetSummaryView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -78,13 +81,16 @@
 
 /* Begin PBXFileReference section */
 		190000000000000000000002 /* WateredWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = WateredWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		190000000000000000000020 /* WateredWidget/WateredWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WateredWidget.swift; sourceTree = "<group>"; };
-		190000000000000000000021 /* Watered/WidgetSummary/WidgetSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WidgetSummary.swift; path = Watered/WidgetSummary/WidgetSummary.swift; sourceTree = SOURCE_ROOT; };
-		190000000000000000000022 /* Watered/WidgetSummary/WidgetSummaryReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WidgetSummaryReader.swift; path = Watered/WidgetSummary/WidgetSummaryReader.swift; sourceTree = SOURCE_ROOT; };
-		190000000000000000000023 /* Watered/Models/LiquidUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LiquidUnit.swift; path = Watered/Models/LiquidUnit.swift; sourceTree = SOURCE_ROOT; };
-		191000000000000000000023 /* Watered/Debug/WateredDebug.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WateredDebug.swift; path = Watered/Debug/WateredDebug.swift; sourceTree = SOURCE_ROOT; };
-		191000000000000000000022 /* Watered/WidgetSummary/WidgetTimelinePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WidgetTimelinePolicy.swift; path = Watered/WidgetSummary/WidgetTimelinePolicy.swift; sourceTree = SOURCE_ROOT; };
-		191000000000000000000041 /* WateredWidget/Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		190000000000000000000020 /* WateredWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WateredWidget.swift; sourceTree = "<group>"; };
+		190000000000000000000021 /* WidgetSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WidgetSummary.swift; path = Watered/WidgetSummary/WidgetSummary.swift; sourceTree = SOURCE_ROOT; };
+		190000000000000000000022 /* WidgetSummaryReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WidgetSummaryReader.swift; path = Watered/WidgetSummary/WidgetSummaryReader.swift; sourceTree = SOURCE_ROOT; };
+		190000000000000000000023 /* LiquidUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LiquidUnit.swift; path = Watered/Models/LiquidUnit.swift; sourceTree = SOURCE_ROOT; };
+		191000000000000000000022 /* WidgetTimelinePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WidgetTimelinePolicy.swift; path = Watered/WidgetSummary/WidgetTimelinePolicy.swift; sourceTree = SOURCE_ROOT; };
+		191000000000000000000023 /* WateredDebug.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WateredDebug.swift; path = Watered/Debug/WateredDebug.swift; sourceTree = SOURCE_ROOT; };
+		191000000000000000000041 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		192000000000000000000020 /* WidgetRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WidgetRoute.swift; path = Watered/WidgetSummary/WidgetRoute.swift; sourceTree = SOURCE_ROOT; };
+		192000000000000000000021 /* WidgetPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WidgetPresentation.swift; path = Watered/WidgetSummary/WidgetPresentation.swift; sourceTree = SOURCE_ROOT; };
+		192000000000000000000022 /* WidgetSummaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WidgetSummaryView.swift; path = WateredWidget/WidgetSummaryView.swift; sourceTree = SOURCE_ROOT; };
 		C16E611E3071A19E00B1DD04 /* Watered.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = Watered.xctestplan; sourceTree = "<group>"; };
 		C1F5F0B52FEE623F00B03450 /* Watered.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Watered.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C1F5F0C22FEE624000B03450 /* WateredTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WateredTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -160,8 +166,8 @@
 		191000000000000000000050 /* WateredWidget */ = {
 			isa = PBXGroup;
 			children = (
-				190000000000000000000020 /* WateredWidget/WateredWidget.swift */,
-				191000000000000000000041 /* WateredWidget/Assets.xcassets */,
+				190000000000000000000020 /* WateredWidget.swift */,
+				191000000000000000000041 /* Assets.xcassets */,
 				191000000000000000000051 /* Shared Sources */,
 			);
 			path = WateredWidget;
@@ -170,11 +176,14 @@
 		191000000000000000000051 /* Shared Sources */ = {
 			isa = PBXGroup;
 			children = (
-				190000000000000000000021 /* Watered/WidgetSummary/WidgetSummary.swift */,
-				190000000000000000000022 /* Watered/WidgetSummary/WidgetSummaryReader.swift */,
-				191000000000000000000022 /* Watered/WidgetSummary/WidgetTimelinePolicy.swift */,
-				190000000000000000000023 /* Watered/Models/LiquidUnit.swift */,
-				191000000000000000000023 /* Watered/Debug/WateredDebug.swift */,
+				190000000000000000000021 /* WidgetSummary.swift */,
+				190000000000000000000022 /* WidgetSummaryReader.swift */,
+				191000000000000000000022 /* WidgetTimelinePolicy.swift */,
+				192000000000000000000022 /* WidgetSummaryView.swift */,
+				192000000000000000000021 /* WidgetPresentation.swift */,
+				192000000000000000000020 /* WidgetRoute.swift */,
+				190000000000000000000023 /* LiquidUnit.swift */,
+				191000000000000000000023 /* WateredDebug.swift */,
 			);
 			name = "Shared Sources";
 			sourceTree = "<group>";
@@ -363,7 +372,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				191000000000000000000040 /* WateredWidget/Assets.xcassets in Resources */,
+				191000000000000000000040 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -415,12 +424,15 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				190000000000000000000030 /* WateredWidget/WateredWidget.swift in Sources */,
-				190000000000000000000031 /* Watered/WidgetSummary/WidgetSummary.swift in Sources */,
-				190000000000000000000032 /* Watered/WidgetSummary/WidgetSummaryReader.swift in Sources */,
-				191000000000000000000032 /* Watered/WidgetSummary/WidgetTimelinePolicy.swift in Sources */,
-				190000000000000000000033 /* Watered/Models/LiquidUnit.swift in Sources */,
-				191000000000000000000033 /* Watered/Debug/WateredDebug.swift in Sources */,
+				190000000000000000000030 /* WateredWidget.swift in Sources */,
+				190000000000000000000031 /* WidgetSummary.swift in Sources */,
+				190000000000000000000032 /* WidgetSummaryReader.swift in Sources */,
+				191000000000000000000032 /* WidgetTimelinePolicy.swift in Sources */,
+				192000000000000000000032 /* WidgetSummaryView.swift in Sources */,
+				192000000000000000000031 /* WidgetPresentation.swift in Sources */,
+				192000000000000000000030 /* WidgetRoute.swift in Sources */,
+				190000000000000000000033 /* LiquidUnit.swift in Sources */,
+				191000000000000000000033 /* WateredDebug.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

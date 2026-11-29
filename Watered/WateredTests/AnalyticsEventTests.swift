@@ -15,6 +15,7 @@ struct AnalyticsEventTests {
     // THEN they use the expected stable labels.
     @Test func drinkLoggingMethodsUseStableLabels() {
         #expect(AnalyticsEvent.DrinkLoggingMethod.form.rawValue == "form")
+        #expect(AnalyticsEvent.DrinkLoggingMethod.widget.rawValue == "widget")
         #expect(AnalyticsEvent.DrinkLoggingMethod.recent.rawValue == "recent")
     }
     
