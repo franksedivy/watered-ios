@@ -73,9 +73,11 @@ has matching protection and is excluded from backup. There are no payload logs.
 Simulator storage tests inject protection read-back while exercising real file I/O;
 the hosted filesystem did not return the required protection class. Policy checks
 reject missing/different classes and verify failure-before-replacement behavior.
-The production writer fails closed on a protection mismatch, including on a
-simulator without those attributes. Actual attribute read-back and locked-device
-access remain device checks in #193.
+Debug simulator builds tolerate a protection attribute mismatch so a signed
+simulator build can publish and render live data. They still request the same
+protection when writing and propagate file I/O failures. Physical devices and
+Release builds require the expected protection class. Actual attribute read-back
+and locked-device access remain device checks in #193.
 
 Production resolution refuses preview, XCTest/Swift Testing and isolated UI-test
 launches. Tests inject disposable directories; gallery previews use unavailable
