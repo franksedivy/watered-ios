@@ -85,6 +85,32 @@ nonisolated struct WidgetSummary: Codable, Equatable {
     private static func approximatelyEqual(_ lhs: Double, _ rhs: Double) -> Bool {
         abs(lhs - rhs) <= 1e-9 * max(1, abs(lhs), abs(rhs))
     }
+
+    /// Carries only saved goal/units into a later local day; never carries yesterday's hydration.
+    /// Validate the original payload in its own day before using it as a settings source.
+    func forWidgetDay(at now: Date, calendar: Calendar) -> WidgetSummary? {
+        if isValid(at: now, calendar: calendar) { return self }
+        guard generatedAt.isFinite, now.timeIntervalSince1970.isFinite,
+              now.timeIntervalSince1970 >= dayEnd,
+              isValid(at: Date(timeIntervalSince1970: generatedAt), calendar: calendar),
+              let day = calendar.dateInterval(of: .day, for: now),
+              day.start.timeIntervalSince1970 >= dayEnd else { return nil }
+        return WidgetSummary(emptyDay: day, settingsFrom: self)
+    }
+
+    private init(emptyDay day: DateInterval, settingsFrom source: WidgetSummary) {
+        schemaVersion = source.schemaVersion
+        generatedAt = day.start.timeIntervalSince1970
+        dayStart = day.start.timeIntervalSince1970
+        dayEnd = day.end.timeIntervalSince1970
+        calendarIdentifier = source.calendarIdentifier
+        timeZoneIdentifier = source.timeZoneIdentifier
+        displayUnit = source.displayUnit
+        goalMillilitres = source.goalMillilitres
+        hydrationMillilitres = 0
+        remainingMillilitres = source.goalMillilitres
+        progressFraction = 0
+    }
 }
 
 nonisolated enum WidgetSummaryReadResult: Equatable {
@@ -96,12 +122,17 @@ nonisolated enum WidgetSummaryReadResult: Equatable {
 nonisolated enum WidgetSummaryCodec {
     static let maximumPayloadBytes = 64 * 1024
 
-    static func decode(_ data: Data?, at now: Date, calendar: Calendar) -> WidgetSummaryReadResult {
+    static func decode(_ data: Data?, at now: Date, calendar: Calendar,
+                       allowingDayRollover: Bool = false) -> WidgetSummaryReadResult {
         guard let data, data.count <= maximumPayloadBytes,
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               Set(object.keys) == Set(WidgetSummary.CodingKeys.allCases.map(\.rawValue)),
-              let summary = try? JSONDecoder().decode(WidgetSummary.self, from: data),
-              summary.isValid(at: now, calendar: calendar) else { return .unavailable }
+              let summary = try? JSONDecoder().decode(WidgetSummary.self, from: data) else { return .unavailable }
+        if allowingDayRollover {
+            guard let current = summary.forWidgetDay(at: now, calendar: calendar) else { return .unavailable }
+            return .available(current)
+        }
+        guard summary.isValid(at: now, calendar: calendar) else { return .unavailable }
         return .available(summary)
     }
 

@@ -10,10 +10,11 @@ nonisolated enum WidgetTimelinePolicy {
 
         /// Recheck against the rendering clock/calendar as well as provider creation time.
         func currentSummary(at now: Date, calendar: Calendar) -> WidgetSummaryReadResult {
-            guard case .available(let value) = summary, value.isValid(at: now, calendar: calendar) else {
+            guard case .available(let value) = summary,
+                  let current = value.forWidgetDay(at: now, calendar: calendar) else {
                 return .unavailable
             }
-            return summary
+            return .available(current)
         }
     }
 
@@ -23,8 +24,8 @@ nonisolated enum WidgetTimelinePolicy {
         let first = Entry(date: now, summary: value)
         let current = Entry(date: now, summary: first.currentSummary(at: now, calendar: calendar))
         guard let day = calendar.dateInterval(of: .day, for: now) else { return [current] }
-        // App-closed rollover must become unavailable, never a manufactured zero day.
-        return [current, Entry(date: day.end, summary: .unavailable)]
+        // Prepare the next empty day without writing the cache or opening the primary store.
+        return [current, Entry(date: day.end, summary: current.currentSummary(at: day.end, calendar: calendar))]
     }
 
     static func placeholder(at now: Date) -> Entry { Entry(date: now, summary: .unavailable) }
