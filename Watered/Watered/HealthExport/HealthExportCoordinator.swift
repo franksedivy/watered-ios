@@ -44,6 +44,26 @@ final class HealthExportCoordinator {
         self.sleep = sleep
     }
 
+    #if DEBUG
+    /// Holds normal upload/cleanup work while an explicit developer recovery owns Health I/O.
+    /// A busy worker is never interrupted; the recovery caller must wait and try again.
+    private var recoveryInProgress = false
+
+    func beginRecovery() -> Bool {
+        guard !isProcessing, !recoveryInProgress, context != nil else { return false }
+        recoveryInProgress = true
+        timer?.cancel()
+        timer = nil
+        return true
+    }
+
+    func endRecovery() {
+        guard recoveryInProgress else { return }
+        recoveryInProgress = false
+        wake()
+    }
+    #endif
+
     func attach(to container: ModelContainer) {
         guard context == nil else { return }
         let context = ModelContext(container)
@@ -107,6 +127,9 @@ final class HealthExportCoordinator {
     ///
     /// - Parameter retryNow: Bypasses pending retry deadlines without overriding other checks.
     func process(retryNow: Bool = false) async {
+        #if DEBUG
+        guard !recoveryInProgress else { rerunRequested = true; return }
+        #endif
         retryRequested = retryRequested || retryNow
         guard !isProcessing, let context else { rerunRequested = true; return }
         let startedActive = active
