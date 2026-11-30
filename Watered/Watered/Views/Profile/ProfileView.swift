@@ -124,6 +124,10 @@ struct ProfileView: View {
                 if healthExport != nil || onDeleteAllDrinks != nil {
                     Section("Developer Tools") {
                         if let healthExport {
+                            NavigationLink("Health recovery") {
+                                DebugHealthRecoveryView(coordinator: healthExport)
+                            }
+                            .accessibilityIdentifier("healthRecoveryLink")
                             NavigationLink("Verify HealthKit export") {
                                 DebugHealthExportView(coordinator: healthExport)
                             }

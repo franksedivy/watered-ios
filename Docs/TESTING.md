@@ -607,3 +607,46 @@ select Today from cold launch and Stats; with an open form, Today must stay unde
 without changing selections. Medium Add Drink must resume an existing form, including
 a failed save, without changing its original attribution. Check unavailable/unknown
 links too. Broader device, unlock, placement and integration evidence belongs to #193.
+
+## Debug Health recovery (#207)
+
+Profile → Developer Tools → Health recovery is a manual exception for **previously
+acknowledged exports**, not automatic backfill. Choose inclusive logged-date bounds
+(the displayed time zone is captured when the view opens), preview, then confirm.
+The default range is yesterday, not all history. Missing/deleted drinks, unacknowledged
+work and invalid/unsupported payloads are excluded and counted. No catalogue values
+are recalculated. Local drinks, sync preferences and acknowledgement rows are read-only.
+
+Preview performs scoped Health lookups but no writes. Recovery acquires the Debug
+worker gate, revalidates the committed selection, preflights every sample and rechecks
+before each write. A matching existing sample is skipped; duplicate/conflicting
+matches, missing write access, lock/background state or query errors stop recovery.
+Only original type/identity/version/date/quantity are used. Cancellation stops between
+operations; an in-flight write may finish. An interrupted or uncertain write can be
+found by the next preview rather than forcing a second write. Results remain in the
+screen until the next preview or navigation away; a terminated app has no durable
+recovery report, so create a new preview after restarting.
+
+Checks cover the current app source on this device. They do not prove global absence
+under a different app identity or finished iCloud reconciliation. Recovery can restore
+intentionally deleted samples and iCloud can propagate writes; let syncing finish
+before using it. The tool neither prompts for permissions nor toggles sync nor deletes
+Health samples. No personal payloads, raw errors or sample identifiers are logged.
+The UI, selection, client, session and worker gate are all Debug-only; isolated
+preview/UI-test clients cannot enable the real recovery Health boundary.
+
+`HealthRecoveryTests` uses synthetic in-memory SwiftData and a fake Health boundary.
+It covers preview/no-write, three-type mixed recovery and repeated runs, unrelated
+controls, failed preflight, uncertain successful write/retry, cancellation, stale
+selection during a query, busy-worker gating, final verification failure, sample
+metadata validation and local-record/date-boundary exclusions. Compile/run evidence
+must be recorded separately; test presence is not a pass. Use hosted unit CI, not
+an old task's local-test exception.
+
+Manual review on a **separately isolated synthetic Health store** should check date
+selection/confirmation/cancellation, missing/existing mixes, permission/query failure,
+background/lock handling, local history preservation, VoiceOver and large text. Confirm
+Release has no recovery entry point or operational symbols. The one-off #206 signed
+recovery evidence does not establish a pass for this reusable UI. Never use the now-
+restored personal store for destructive verification. Tests of Health-UI deletion or
+cross-device convergence need their own isolated setup and evidence.

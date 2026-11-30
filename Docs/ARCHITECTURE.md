@@ -326,3 +326,21 @@ No fixture opens a Health store; the type and seeding hook are absent from Relea
 Permission rows expose a quantity label plus a separate accessibility status value.
 See [the focused local UI exception](TESTING.md#focused-local-ui-execution-exception)
 for the authorized local run; CI continues to exclude UI tests.
+
+### Debug-only manual Health recovery
+
+`Debug/HealthRecoverySelection.swift` reads committed, live-drink succeeded-upload
+snapshots for a half-open date interval and counts exclusions. `HealthRecoverySession`
+owns preview, explicit execution, cancellation, partial counts and selection revalidation;
+it never changes local persistence. `AppleHealthRecoveryClient` performs narrowly scoped
+current-source/identity lookups, checks foreground/protected-data/write access before and
+after queries, and writes via the existing frozen-payload factory. Query failures never
+become absence. There is no permission request or deletion API in this boundary.
+
+`DebugHealthRecoveryView` exposes the workflow only under Profile's Debug Developer
+Tools. During confirmed execution, a Debug-only gate in `HealthExportCoordinator`
+defers ordinary upload/cleanup work; an already-busy worker refuses acquisition.
+Existing samples are skipped, conflicts stop, and retries start with a new preview.
+No imported personal file, fixed incident selection, device gate or recovery launch
+argument is part of the reusable tool. See [Testing](TESTING.md#debug-health-recovery-207)
+for verification and the current-source/iCloud limitations.
