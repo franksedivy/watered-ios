@@ -104,8 +104,16 @@ is not exclusion; Today View is also incidental. Dedicated incidental-placement
 coverage is deferred, and CarPlay cannot open Watered. System privacy/redaction
 controls take precedence before first unlock.
 
-`WidgetTimelinePolicy` supplies validated current entries and an unavailable entry at
-Calendar's next day boundary, with `.atEnd` reload policy. Preview snapshots are
+`WidgetTimelinePolicy` supplies validated current entries and a 0% empty-day entry at
+Calendar's next day boundary, retaining the saved goal and display units, with `.atEnd`
+reload policy. The widget-only reader also derives an empty current day from a valid
+older cache in the same calendar/time zone, so a provider reload after midnight does
+not revert to fallback. Only goal/units carry forward, never prior hydration (including
+unknown hydration). Subsequent saved current-day data takes precedence on reload.
+The app reader remains strict so launch/foreground reconciliation publishes actual
+committed data. Neither rollover path writes the cache or opens the primary store.
+Missing/unreadable/invalid caches, changed calendar/time zone and future-clock metadata
+remain unavailable. Preview snapshots are
 isolated synthetic data; placeholders use unavailable. The renderer revalidates the
 current day/time zone/clock and uses the isolated icon drop for fallback, respecting
 privacy redaction. `WidgetPresentation` formats saved units and the reviewed

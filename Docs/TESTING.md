@@ -579,8 +579,12 @@ single deletion and explicit synthetic reset, retained cleanup tombstones,
 launch/crash-gap and missing-cache repair, rapid commits and delayed reconciliation,
 coalesced reload requests, day/time-zone recalculation without timestamp changes,
 and Today parity when older or current-day rows cannot be restored.
-`WidgetTimelineTests` checks app-closed fallback entries on 23/24/25-hour days,
-no same-day expiry, missing/wrong-day/time-zone/future-clock rejection and isolated
+`WidgetTimelineTests` checks app-closed zero-progress rollover on 23/24/25-hour days,
+saved goal/unit retention, reset of prior known/unknown hydration, subsequent days,
+provider recreation from an older valid cache, current-day publication replacing zero,
+strict app-reader expiry, and no widget cache writes. Missing/corrupt/invalid data,
+changed calendar/time zone and future-clock metadata retain fallback. Tests also cover
+no same-day expiry and isolated
 placeholder/preview paths. Existing codec/storage tests own malformed payloads,
 atomic replacement and protection-policy validation.
 

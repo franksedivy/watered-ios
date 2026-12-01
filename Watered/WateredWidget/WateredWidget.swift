@@ -28,7 +28,7 @@ private struct SummaryProvider: TimelineProvider {
 
     private func entries(at now: Date) -> [WidgetTimelinePolicy.Entry] {
         WidgetTimelinePolicy.entries(at: now, calendar: .current) {
-            WidgetSummaryReader.production().read(at: $0, calendar: $1)
+            WidgetSummaryReader.production().read(at: $0, calendar: $1, allowingDayRollover: true)
         }
     }
 }

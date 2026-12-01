@@ -70,10 +70,13 @@ struct WidgetPresentationTests {
         #expect(german.goal == "Goal 2.000 ml")
     }
 
-    @Test func staleAndTimezoneMismatchRenderFallback() throws {
+    @Test func nextDayStartsAtZeroAndTimezoneMismatchRendersFallback() throws {
         let entry = WidgetTimelinePolicy.Entry(date: now, summary: result(520))
         let nextDay = try #require(calendar.date(byAdding: .day, value: 1, to: now))
-        #expect(!WidgetPresentation(entry.currentSummary(at: nextDay, calendar: calendar)).isAvailable)
+        let next = WidgetPresentation(entry.currentSummary(at: nextDay, calendar: calendar),
+                                      locale: Locale(identifier: "en_GB"))
+        #expect(next.isAvailable && next.percentage == "0%")
+        #expect(next.goal == "Goal 2,000 ml" && next.remaining == "2,000 ml remaining")
         var changedZone = calendar
         changedZone.timeZone = TimeZone(identifier: "America/New_York")!
         #expect(!WidgetPresentation(entry.currentSummary(at: now, calendar: changedZone)).isAvailable)
