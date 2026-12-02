@@ -95,7 +95,7 @@ Reviewed the local `watered-wiki` checkout at `982cc36`; it was not refreshed fr
 - [Design Engineer's Diary](https://github.com/franksedivy/watered/wiki/Design-Engineer's-Diary): early model-first and learning approach; later prototype and native-platform lessons.
 - [Architecture Overview](https://github.com/franksedivy/watered/wiki/Architecture-Overview): local-first, responsibilities, native foundations and honest estimates.
 - [Wiki Home](https://github.com/franksedivy/watered/wiki/Home): working principles.
-- [Persistence](https://github.com/franksedivy/watered/wiki/Persistence) and [Analytics and Privacy](https://github.com/franksedivy/watered/wiki/Analytics-And-Privacy): history, success semantics and collection boundaries.
+- [Local storage](https://github.com/franksedivy/watered-ios/wiki/Hydration-Data#local-storage) and [Analytics and Privacy](https://github.com/franksedivy/watered/wiki/Analytics-And-Privacy): history, success semantics and collection boundaries.
 
 Apple's linked design-principles page was read on 6 November 2026. This document owns the agreed principles. Reconcile overlapping wiki lists when updating those pages; avoid maintaining competing versions.
 
