@@ -35,7 +35,8 @@ final class WidgetSummaryWriter {
         #endif
     }
 
-    /// Stage and verify protected bytes before atomic rename, preserving the prior cache on failure.
+    /// Verify the staged file before replacement and the destination after replacement.
+    /// If the final check throws, the caller must retry even when the new bytes are readable.
     func write(_ summary: WidgetSummary, at now: Date, calendar: Calendar) throws {
         let data = try WidgetSummaryCodec.encode(summary, at: now, calendar: calendar)
         guard var directory = directory() else { throw Failure.containerUnavailable }

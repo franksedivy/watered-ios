@@ -566,15 +566,14 @@ explicit null round trips; minimal keys, malformed/missing/unsupported fields,
 arithmetic tolerance, invalid numbers and the inclusive 64 KiB boundary.
 
 The boundary is pure: callers provide committed visible entries and applied settings.
-Failed-save/deletion publication and bounded file I/O require later integration tests;
-these tests do not establish widget rendering, App Group protection or device behaviour.
+Publication and file I/O have separate suites below.
 
 ## Widget publication and timelines (#191)
 
 `WidgetPublicationTests` exercises the same coordinator transaction wrapper used by
 the app shell with isolated in-memory SwiftData: form/Recents failure and success,
 publication failure preserving local success/events, foreground and next-commit
-retry, unsaved context/draft isolation, applied goals/units, failed deletion,
+retry, including a final protection-check failure after matching bytes are visible, unsaved context/draft isolation, applied goals/units, failed deletion,
 single deletion and explicit synthetic reset, retained cleanup tombstones,
 launch/crash-gap and missing-cache repair, rapid commits and delayed reconciliation,
 coalesced reload requests, day/time-zone recalculation without timestamp changes,
@@ -585,8 +584,8 @@ provider recreation from an older valid cache, current-day publication replacing
 strict app-reader expiry, and no widget cache writes. Missing/corrupt/invalid data,
 changed calendar/time zone and future-clock metadata retain fallback. Tests also cover
 no same-day expiry and isolated
-placeholder/preview paths. Existing codec/storage tests own malformed payloads,
-atomic replacement and protection-policy validation.
+placeholder/preview paths. Codec and storage tests cover malformed payloads and atomic replacement.
+Storage tests inject protection checks. Physical attributes require device evidence.
 
 These tests count reload requests, not actual widget rendering. Finished layouts,
 links and visual review belong to #192. Physical-device midnight, time-zone,

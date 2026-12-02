@@ -31,6 +31,7 @@ nonisolated struct WidgetPresentation: Equatable {
         }
         goal = "Goal " + volume(summary.goalMillilitres)
         if let progress = summary.progressFraction, let remainingValue = summary.remainingMillilitres {
+            // Bound the ring to one turn while retaining over-goal percentages.
             ringFraction = min(max(progress, 0), 1)
             percentage = max(progress, 0).formatted(.percent.precision(.fractionLength(0)).locale(locale))
             remaining = progress >= 1 ? "Goal reached" : volume(remainingValue) + " remaining"

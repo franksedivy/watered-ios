@@ -152,7 +152,7 @@ struct WidgetPublicationTests {
         #expect(reloads == 1)
     }
 
-    @Test func draftsSettingsDeletionAndExplicitSyntheticReset() throws {
+    @Test func reconciliationIgnoresUnsavedDrinksAndGoalChanges() throws {
         let container = try container()
         let context = ModelContext(container)
         context.autosaveEnabled = false
@@ -161,12 +161,18 @@ struct WidgetPublicationTests {
         let coordinator = cache.coordinator(now: now, calendar: calendar)
         coordinator.reconcile(in: container)
         let original = cache.summary
-        settings.dailyGoalValue = 9999 // unsaved context edits cannot leak through reconciliation
+        settings.dailyGoalValue = 9999
         context.insert(PersistentDrinkEntry(drinkEntry: entry()))
         coordinator.reconcile(in: container)
         #expect(cache.summary == original)
-        context.rollback()
-        let savedSettings = try #require(context.fetch(FetchDescriptor<PersistentAppSettings>()).first)
+    }
+
+    @Test func goalAndUnitsPublishOnlyAfterSuccessfulSaves() throws {
+        let container = try container()
+        let context = ModelContext(container)
+        let savedSettings = try AppSettingsPersistence.loadOrCreate(defaults: settings, in: context, at: now)
+        let cache = Cache()
+        let coordinator = cache.coordinator(now: now, calendar: calendar)
         let goal = HydrationGoal(amount: DrinkAmount(value: 3000, unit: .milliliters))
         try coordinator.committing(in: container) {
             try AppSettingsPersistence.saveGoal(goal, source: .manual, settings: savedSettings, in: context, at: now)
@@ -182,7 +188,18 @@ struct WidgetPublicationTests {
         try coordinator.committing(in: container) {
             try AppSettingsPersistence.saveDisplayUnit(.imperialFluidOunces, settings: savedSettings, in: context)
         }
-        #expect(cache.value?.displayUnit == "imperialFluidOunces")
+        #expect(cache.value?.displayUnit == LiquidUnit.imperialFluidOunces.persistenceIdentifier)
+        #expect(try context.fetchCount(FetchDescriptor<PersistentHydrationGoalChange>()) == 2)
+    }
+
+    @Test func deletionPublishesOnlyAfterSaveAndBulkDeletionKeepsSettings() throws {
+        let container = try container()
+        let context = ModelContext(container)
+        let defaults = AppSettings(displayUnit: .imperialFluidOunces,
+            dailyHydrationGoal: HydrationGoal(amount: DrinkAmount(value: 3000, unit: .milliliters)))
+        _ = try AppSettingsPersistence.loadOrCreate(defaults: defaults, in: context, at: now)
+        let cache = Cache()
+        let coordinator = cache.coordinator(now: now, calendar: calendar)
         for _ in 0..<3 {
             try coordinator.committing(in: container) { try DrinkEntryPersistence.save(entry(), in: context) }
         }
@@ -195,7 +212,8 @@ struct WidgetPublicationTests {
         }
         #expect(cache.value?.hydrationMillilitres == 750)
         let freshRows = try context.fetch(FetchDescriptor<PersistentDrinkEntry>())
-        try coordinator.committing(in: container) { try DrinkEntryPersistence.delete([freshRows[0]], in: context) }
+        let first = try #require(freshRows.first)
+        try coordinator.committing(in: container) { try DrinkEntryPersistence.delete([first], in: context) }
         #expect(cache.value?.hydrationMillilitres == 500)
         // The existing explicit Debug reset uses this same deletion boundary; synthetic data only.
         try coordinator.committing(in: container) {
@@ -203,8 +221,8 @@ struct WidgetPublicationTests {
         }
         #expect(cache.value?.hydrationMillilitres == 0)
         #expect(cache.value?.remainingMillilitres == 3000)
-        #expect(cache.value?.displayUnit == "imperialFluidOunces")
-        #expect(try context.fetchCount(FetchDescriptor<PersistentHydrationGoalChange>()) == 2)
+        #expect(cache.value?.displayUnit == LiquidUnit.imperialFluidOunces.persistenceIdentifier)
+        #expect(try context.fetchCount(FetchDescriptor<PersistentHydrationGoalChange>()) == 1)
         #expect(cache.scheduled.count == 1)
         cache.flush()
         #expect(cache.reloads == 1)

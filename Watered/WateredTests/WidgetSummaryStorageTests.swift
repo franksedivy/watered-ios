@@ -27,7 +27,7 @@ struct WidgetSummaryStorageTests {
         try operation(directory)
     }
 
-    @Test func roundTripReplacementAndProtection() throws {
+    @Test func replacementKeepsOpenReadersOnOldBytesAndChecksEachPath() throws {
         try withDirectory { directory in
             // Simulator filesystems do not establish device protection. Capture verification calls;
             // strict attribute validation is tested separately below.
@@ -47,7 +47,7 @@ struct WidgetSummaryStorageTests {
                 try writer.write(second, at: now.addingTimeInterval(-1), calendar: calendar)
             }
             #expect(reader.read(at: now, calendar: calendar) == .available(second))
-            #expect(verified.count == 6)
+            try #require(verified.count == 6)
             #expect(verified[0] == directory)
             #expect(verified[1].lastPathComponent.hasPrefix(".publication-"))
             #expect(verified[2] == directory.appendingPathComponent(WidgetSummaryContainer.fileName))
@@ -143,7 +143,7 @@ struct WidgetSummaryStorageTests {
         }
     }
 
-    @Test func primaryStoreRemainsInAppSandbox() throws {
+    @Test func primaryStoreConfigurationSelectsTheExistingSandboxPath() throws {
         // Configuration inspection does not open or modify the production store.
         let configuration = PrimaryStoreConfiguration.configuration(inMemory: false)
         let applicationSupport = try FileManager.default.url(for: .applicationSupportDirectory,

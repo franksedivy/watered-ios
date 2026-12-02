@@ -41,117 +41,47 @@ unit; shortcut identity and repetition retain the original amount and preparatio
 
 ## Widget summary boundary (#189)
 
-`WidgetSummary/WidgetSummaryDerivation.swift` derives a daily summary from supplied
-visible committed entries and applied `AppSettings`, using the same Calendar day
-selection as `WateredStore` and the existing `HydrationTracker` snapshot. It never
-consults the current catalogue, reads persistence, or changes goal history. Callers
-must supply committed state, excluding drafts and deleted rows; publication wiring
-is separate work.
+The app owns SwiftData and Health export. `PrimaryStoreConfiguration` keeps the
+existing database in the app sandbox even with the widget App Group configured.
+A store-open failure leaves the database in place.
 
-`WidgetSummary.swift` defines Codable JSON v1 and a bounded codec. All eleven keys
-are required, with Unix-second timestamps, calendar/time-zone identifiers, durable
-Profile unit IDs and canonical millilitres. Unknown hydration encodes three explicit
-nulls; unavailable data is a separate result. Known negative and over-goal values
-remain unclamped. Arithmetic uses absolute/relative tolerance `1e-9`; remaining is
-nonnegative. Validation requires the current Calendar day and time zone, generation
-within that day and no later than the read clock. There is no same-day age expiry.
-Unsupported schemas, extra/missing fields, malformed values and payloads over 64 KiB
-are unavailable. The file reader also bounds I/O before decoding.
-The payload excludes history, liquid totals and Health data. Derivation and validation remain independent of WidgetKit, storage I/O and rendering.
+`WidgetPublicationCoordinator` reads committed settings and restorable drinks
+in a fresh context, then derives the same daily totals as Today. Successful
+drink, deletion and settings actions trigger publication. Launch, foreground
+and calendar changes reconcile the cache. A cache failure leaves the saved
+action and its analytics intact.
 
-### Shared cache and extension (#190)
+### Cache and refresh
 
-`WidgetSummaryReader` opens one file handle and reads at most 64 KiB plus one
-oversize sentinel byte. Missing containers, inaccessible files and invalid payloads
-return unavailable. `WidgetSummaryWriter` is app-only and MainActor-serialized;
-publication callers must supply fresh committed state in order. It stages atomic
-Data writes with after-first-unlock protection, verifies protection before rename
-and on the final file, and atomically renames within the dedicated App Group cache
-directory. Failed staging/replacement preserves the prior summary. Orphan staging
-files from an interrupted process are removed on the next publication. The directory
-has matching protection and is excluded from backup. There are no payload logs.
-Simulator storage tests inject protection read-back while exercising real file I/O;
-the hosted filesystem did not return the required protection class. Policy checks
-reject missing/different classes and verify failure-before-replacement behavior.
-Debug simulator builds tolerate a protection attribute mismatch so a signed
-simulator build can publish and render live data. They still request the same
-protection when writing and propagate file I/O failures. Physical devices and
-Release builds require the expected protection class. Actual attribute read-back
-and locked-device access remain device checks in #193.
+The App Group holds a regenerable JSON summary with canonical millilitres,
+saved units and local-day metadata. It contains daily totals and the goal.
+Drink history and Health records stay in their existing stores. The extension
+reads at most 64 KiB plus one byte to detect oversized files.
 
-Production resolution refuses preview, XCTest/Swift Testing and isolated UI-test
-launches. Tests inject disposable directories; gallery previews use unavailable
-entries without resolving the container. The extension compiles only its shell,
-summary/codec, reader and LiquidUnit. It has no writer, SwiftData or Health worker.
-`PrimaryStoreConfiguration` explicitly disables SwiftData group-container discovery
-and CloudKit for the existing unnamed app-sandbox store; adding an App Group must
-not cause SwiftData's automatic relocation. The schema and export ownership remain
-unchanged. App tests/previews use an in-memory container. Opening failures stop
-initialization without deleting or replacing the store. Physical upgrade preservation
-still requires #193 evidence.
+The app writer stages and atomically replaces the cache with after-first-unlock
+protection. It checks the directory, staged file and final file. A failed final
+check can leave matching bytes, so the coordinator retries publication before
+requesting a reload. A later successful publication coalesces reload requests
+across the three widget families. WidgetKit decides when to refresh.
+[Device verification](https://github.com/franksedivy/watered-ios/issues/193)
+records physical protection and signing evidence.
 
-The app and extension share `group.com.franksedivy.wateredapp-ios`; the extension ID
-is `com.franksedivy.wateredapp-ios.widget`, on the app's device team `A5EYYY25C3`.
-Only the extension declares the after-first-unlock default-protection entitlement.
-Existing app signing remains manual; extension signing is automatic and requires
-provisioning at integration. Local profiles inspected for #190 do not yet grant
-the App Group. Unsigned builds do not establish signed group access.
+A valid older summary can supply the saved goal and units for an empty new day
+in the same calendar and time zone. The app reads the actual cache day so it
+can publish committed current-day data. Missing, invalid or inaccessible data
+uses the water-drop fallback. Gallery snapshots use synthetic data. WidgetKit
+controls redaction of privacy-sensitive values.
 
-The WidgetKit shell supports small/medium Home Screen and circular Lock Screen.
-StandBy/CarPlay are disfavored for small, and iPhone widgets on Mac for small/medium.
-[Disfavoring](https://developer.apple.com/documentation/swiftui/widgetconfiguration/disfavoredlocations(_:for:))
-is not exclusion; Today View is also incidental. Dedicated incidental-placement
-coverage is deferred, and CarPlay cannot open Watered. System privacy/redaction
-controls take precedence before first unlock.
+### Navigation
 
-`WidgetTimelinePolicy` supplies validated current entries and a 0% empty-day entry at
-Calendar's next day boundary, retaining the saved goal and display units, with `.atEnd`
-reload policy. The widget-only reader also derives an empty current day from a valid
-older cache in the same calendar/time zone, so a provider reload after midnight does
-not revert to fallback. Only goal/units carry forward, never prior hydration (including
-unknown hydration). Subsequent saved current-day data takes precedence on reload.
-The app reader remains strict so launch/foreground reconciliation publishes actual
-committed data. Neither rollover path writes the cache or opens the primary store.
-Missing/unreadable/invalid caches, changed calendar/time zone and future-clock metadata
-remain unavailable. Preview snapshots are
-isolated synthetic data; placeholders use unavailable. The renderer revalidates the
-current day/time zone/clock and uses the isolated icon drop for fallback, respecting
-privacy redaction. `WidgetPresentation` formats saved units and the reviewed
-zero/negative, unknown, over-goal and unavailable states; `WidgetSummaryView` renders
-the small/medium rings, goals and remaining text, plus the percentage-only circular
-layout. Unavailable uses the existing isolated drop without a ring. Native container
-backgrounds, accented rendering and privacy-sensitive values respect system treatment.
-Previews include all six reviewed states; platform appearance/device acceptance is
-separate from these implementations.
+Widget taps open Today. The medium Add Drink link opens or resumes the form.
+A resumed draft keeps its original source. A fresh widget draft records
+`widget` after a successful save. Profile dismisses and commits its goal
+before presenting a pending Add Drink route.
 
-`WidgetRoute` accepts only `watered://widget/today` and
-`watered://widget/add-drink`, with no parameters, credentials, fragments or extra paths.
-The widget's main URL selects Today; medium keeps an independent Add Drink link in
-all states. `WateredNavigationState` preserves open/retained form selections and their
-original method. Profile dismissal finishes its existing goal commit before a pending
-Add Drink route presents. Routing does not save drinks or request Health consent.
-A fresh widget form uses `drink_added.method=widget` only after the existing successful
-persistence boundary. Failed saves retain attribution; shortcuts remain `recent` and
-do not consume an unrelated form draft. Debug stays local and Release stays no-op.
-
-`WidgetPublicationCoordinator` is a single app-owned MainActor instance. The shell
-wraps successful form/Recents saves, deletion/explicit Debug reset and goal/unit
-commits; launch, active foreground and significant-time changes reconcile as well.
-It reads visible committed rows and saved settings through a fresh, non-autosaving
-context, never Profile drafts or the UI query. Like Today, it only counts restorable,
-visible entries from the current day. Reads, derivation and atomic publication are
-synchronous, so delayed triggers cannot publish captured older state. Publication
-failure is contained outside the primary transaction; the local action and its
-analytics retain normal success.
-
-A valid same-day cache with identical content is retained without age expiry.
-Missing/invalid or different content is republished; failures retry at the next
-successful action/foreground. Successful writes coalesce kind-specific reloads in
-a 250 ms window across all three families, flushing before app inactivity.
-No repeated polling or background work
-is scheduled. Reload requests and precomputed midnight entries cannot guarantee
-when WidgetKit replaces system-held content, including after deletion. Device
-midnight, time-zone, redaction and delayed-refresh evidence remains #193.
+See [the Widgets wiki page](https://github.com/franksedivy/watered-ios/wiki/Widgets)
+for supported layouts and [Testing](TESTING.md#widget-publication-and-timelines-191)
+for coverage and device checks.
 
 ## Settings and goal history
 
@@ -181,7 +111,7 @@ The manifest names category JSON resources explicitly; the loader validates the 
 
 The merged #104 interaction work provides bundled drink artwork, category defaults, preparation controls, a long-press recent menu and a session-only unsaved draft owned by the app shell. See [Add Drink interaction](Add-Drink-Category-Prototype.md). Persistent last-used category choices remain unfinished.
 
-Widgets, a Watch app, iCloud sync and production analytics are outside the implemented baseline described here. HealthKit's implemented boundaries are described below. Keep proposed systems separate from this implementation map until code exists.
+A Watch app, iCloud sync and production analytics are outside the implemented baseline described here. HealthKit's implemented boundaries are described below. Keep proposed systems separate from this implementation map until code exists.
 
 ## Maintaining this map
 

@@ -18,6 +18,7 @@ nonisolated enum WidgetTimelinePolicy {
         }
     }
 
+    /// Always returns a current entry, even when cache data is unavailable.
     static func entries(at now: Date, calendar: Calendar,
                         read: (Date, Calendar) -> WidgetSummaryReadResult) -> [Entry] {
         let value = read(now, calendar)
