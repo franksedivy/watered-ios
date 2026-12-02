@@ -3,6 +3,7 @@ import WidgetKit
 
 extension WidgetTimelinePolicy.Entry: TimelineEntry {}
 
+/// Gallery snapshots use fixtures. Only live requests may read the shared cache.
 private struct SummaryProvider: TimelineProvider {
     func placeholder(in context: Context) -> WidgetTimelinePolicy.Entry {
         wateredLog("Widget provider: system placeholder requested.")

@@ -118,7 +118,7 @@ nonisolated enum WidgetSummaryReadResult: Equatable {
     case unavailable
 }
 
-/// JSON boundary only. The future file reader must bound I/O before allocating its Data.
+/// Validates the JSON contract. The file reader separately bounds the bytes it reads.
 nonisolated enum WidgetSummaryCodec {
     static let maximumPayloadBytes = 64 * 1024
 

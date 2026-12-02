@@ -15,6 +15,7 @@ final class WidgetPublicationCoordinator {
     private let clock: () -> Date
     private let calendar: () -> Calendar
     private var reloadPending = false
+    private var publicationNeedsRetry = false
 
     init(read: @escaping (Date, Calendar) -> WidgetSummaryReadResult,
          write: @escaping (WidgetSummary, Date, Calendar) throws -> Void,
@@ -83,12 +84,16 @@ final class WidgetPublicationCoordinator {
                 wateredLog("Widget publication skipped: derived summary invalid.")
                 return
             }
-            if case .available(let previous) = read(now, calendar),
+            if !publicationNeedsRetry, case .available(let previous) = read(now, calendar),
                previous.isValid(at: now, calendar: calendar), previous.hasSameContent(as: summary) {
                 wateredLog("Widget publication skipped: current summary unchanged.")
                 return
             }
+            // A write can replace the cache before its final protection check throws.
+            // Matching bytes cannot substitute for a completed publication.
+            publicationNeedsRetry = true
             try write(summary, now, calendar)
+            publicationNeedsRetry = false
             wateredLog("Widget summary published.")
             guard !reloadPending else { return }
             reloadPending = true
