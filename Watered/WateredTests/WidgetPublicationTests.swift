@@ -104,6 +104,54 @@ struct WidgetPublicationTests {
         #expect(store.entries.count == 1 && analytics.events.count == 1)
     }
 
+    @Test func failedFinalProtectionCheckRetriesEvenWhenPublishedBytesMatch() throws {
+        let container = try container()
+        let context = ModelContext(container)
+        _ = try AppSettingsPersistence.loadOrCreate(defaults: settings, in: context, at: now)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let reader = WidgetSummaryReader(directory: { directory })
+        let destination = directory.appendingPathComponent(WidgetSummaryContainer.fileName)
+        var finalChecks = 0
+        let writer = WidgetSummaryWriter(directory: { directory }, verifyProtection: { url in
+            guard url == destination else { return }
+            finalChecks += 1
+            if finalChecks == 1 { throw WidgetSummaryWriter.Failure.protectionMismatch }
+        })
+        var reloads = 0
+        let coordinator = WidgetPublicationCoordinator(
+            read: { reader.read(at: $0, calendar: $1) },
+            write: { try writer.write($0, at: $1, calendar: $2) },
+            reload: { reloads += 1 },
+            schedule: { _ in },
+            clock: { now },
+            calendar: { calendar }
+        )
+
+        try coordinator.committing(in: container) { try DrinkEntryPersistence.save(entry(), in: context) }
+
+        // The rename succeeded before the injected error. The next read sees matching bytes.
+        guard case .available(let cached) = reader.read(at: now, calendar: calendar) else {
+            Issue.record("Expected the final file to be readable after the failed check")
+            return
+        }
+        #expect(cached.hydrationMillilitres == 250)
+        #expect(finalChecks == 1)
+        coordinator.flushReload()
+        #expect(reloads == 0)
+
+        coordinator.reconcile(in: container)
+        coordinator.flushReload()
+        #expect(finalChecks == 2)
+        #expect(reloads == 1)
+        #expect(try ModelContext(container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 1)
+
+        coordinator.reconcile(in: container)
+        coordinator.flushReload()
+        #expect(finalChecks == 2)
+        #expect(reloads == 1)
+    }
+
     @Test func draftsSettingsDeletionAndExplicitSyntheticReset() throws {
         let container = try container()
         let context = ModelContext(container)
