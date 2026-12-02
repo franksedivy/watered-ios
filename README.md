@@ -54,10 +54,10 @@ The wiki explains how the app works, with a complete drink reference, calculatio
 
 - [Architecture Overview](https://github.com/franksedivy/watered-ios/wiki/Architecture-Overview)
 - [Decision Log](https://github.com/franksedivy/watered-ios/wiki/Decision-Log)
-- [Persistence](https://github.com/franksedivy/watered-ios/wiki/Persistence)
+- [Hydration data](https://github.com/franksedivy/watered-ios/wiki/Hydration-Data)
 - [Drink Types & Contributions](https://github.com/franksedivy/watered-ios/wiki/Drink-Types-And-Contributions)
 - [Hydration Model](https://github.com/franksedivy/watered-ios/wiki/Hydration-Model)
-- [Research Notes](https://github.com/franksedivy/watered-ios/wiki/Research-Notes)
+- [Research](https://github.com/franksedivy/watered-ios/wiki/Research)
 - [Testing Approach](https://github.com/franksedivy/watered-ios/wiki/Testing-Approach)
 
 You can also read about the overall progress in my [Design Engineer's diary](https://github.com/franksedivy/watered-ios/wiki/Design-Engineer's-Diary).

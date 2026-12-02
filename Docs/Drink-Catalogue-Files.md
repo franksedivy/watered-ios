@@ -322,7 +322,7 @@ fixed ratio. No extra caffeine penalty or health benefit is inferred.
   Neither label establishes a hydration fraction; gel percentage is not hydration
   contribution. Unsweetened aloe water may differ from this representative recipe.
 
-The [manufacturer audit](https://github.com/franksedivy/watered-ios/wiki/Research:-Drink-Manufacturer-Audit)
+The [manufacturer audit](Research/Drink-Manufacturer-Audit.md)
 retains historical proposals; the approved values above supersede its older
 unreviewed juice scores. Zero caffeine applies to the defined recipes, not tea,
 coffee, guarana or energy blends.
