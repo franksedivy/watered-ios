@@ -43,6 +43,8 @@
 		212000000000000000000208 /* Watered.icon in Resources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000108 /* Watered.icon */; };
 		212000000000000000000209 /* WatchLiquidSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000109 /* WatchLiquidSurface.swift */; };
 		212000000000000000000210 /* WatchLiquidMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000110 /* WatchLiquidMotion.swift */; };
+		212000000000000000000211 /* LiquidUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000111 /* LiquidUnit.swift */; };
+		212000000000000000000212 /* VolumeFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000112 /* VolumeFormatter.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -118,6 +120,8 @@
 		C1F5F0B52FEE623F00B03450 /* Watered.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Watered.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C1F5F0C22FEE624000B03450 /* WateredTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WateredTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C1F5F0CC2FEE624000B03450 /* WateredUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WateredUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		212000000000000000000111 /* LiquidUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LiquidUnit.swift; path = Watered/Models/LiquidUnit.swift; sourceTree = SOURCE_ROOT; };
+		212000000000000000000112 /* VolumeFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VolumeFormatter.swift; path = Watered/Utilities/VolumeFormatter.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -236,6 +240,8 @@
 				212000000000000000000106 /* ProgressFormatter.swift */,
 				212000000000000000000107 /* WatchTodayPresentation.swift */,
 				212000000000000000000108 /* Watered.icon */,
+				212000000000000000000112 /* VolumeFormatter.swift */,
+				212000000000000000000111 /* LiquidUnit.swift */,
 			);
 			name = "Recovered References";
 			sourceTree = "<group>";
@@ -530,6 +536,8 @@
 				212000000000000000000205 /* VolumeCalculation.swift in Sources */,
 				212000000000000000000206 /* ProgressFormatter.swift in Sources */,
 				212000000000000000000207 /* WatchTodayPresentation.swift in Sources */,
+				212000000000000000000212 /* VolumeFormatter.swift in Sources */,
+				212000000000000000000211 /* LiquidUnit.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

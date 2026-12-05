@@ -287,8 +287,8 @@ for verification and the current-source/iCloud limitations.
 
 `Watch/` follows the app's responsibility-based folders: `App`, `Views`,
 `ViewData` and `PreviewData`. The `WateredWatch` target explicitly compiles these
-files with the existing `HydrationSnapshot`, `DrinkBreakdown`, `VolumeCalculation`
-and `ProgressFormatter` sources. The iPhone target excludes the Watch entry point,
+files with the existing `HydrationSnapshot`, `DrinkBreakdown`, `VolumeCalculation`,
+`ProgressFormatter`, `LiquidUnit` and `VolumeFormatter` sources. The iPhone target excludes the Watch entry point,
 view and fixtures; it includes the pure presentation for unit coverage.
 
 This is a sample-only app with its own shared scheme, targeting watchOS 27.0+.
@@ -301,9 +301,12 @@ with the existing Watered icon resource. Release numbering remains integration w
 Liquid height and ruler show estimated hydration against the goal. Text retains
 above-goal percentages; the level clamps to the screen. Unknown has an explicit
 label and no liquid; negative estimates clamp only for display. Review fixtures
-use litres and a 2.1l goal, with 0.5l major marks. The ruler adapts to goal using
-1/2/5 intervals; labels near the clock are omitted. Saved display-unit preferences
-and calendar/restoration semantics are not connected in this slice.
+use a 2100ml goal. The goal reuses the iPhone unit model and volume formatter
+for ml, US fluid ounces and imperial fluid ounces. The side ruler keeps compact
+labels (l for metric, oz for US/imperial) and 1/2/5 intervals in the selected system; labels near the clock are omitted. Menu → Sample states
+contains a temporary, nonpersistent sample iPhone-unit selector. The intended source
+of truth is the iPhone preference, not an independent Watch setting; preference
+transport and calendar/restoration semantics are not connected in this slice.
 
 The removable `WatchLiquidSurface` view owns the Depth-inspired two-layer wave
 experiment, driven only by display fraction and activity. Its isolated
@@ -334,3 +337,8 @@ Today uses a native `.topBarTrailing` menu item inside `NavigationStack` and a
 noninteractive, accessibility-hidden clear leading slot. This balances the toolbar
 so watchOS centres its system time without adding another visible control. There is no custom clock or
 private status-bar API. Add remains bottom-aligned with the reviewed 12pt inset.
+
+The progress and goal share a trailing edge, including wrapped goal text. Add uses
+native circular glass styling normally, retaining opaque outlined controls for
+Increase Contrast or Reduce Transparency. Fluid-ounce label simplification is
+tracked separately in #222 for 0.9; preference transport remains outstanding.

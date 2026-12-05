@@ -775,3 +775,30 @@ menu styling. That final menu styling and the final top-position/large-text adju
 remain pending visual/device verification; earlier screenshots exposed incorrect
 placement and do not establish a pass. No new automated test suite ran. System-clock
 colour/masking experiments are not part of this checkpoint.
+
+### Watch display-unit presentation — 5 December 2026
+
+Uncommitted changes based on `1e0a3d5` reuse `LiquidUnit` and `VolumeFormatter` in
+Watch Today. Menu → Sample states → Sample iPhone unit exercises ml, US fl oz and
+imperial fl oz without persisting preferences. The 2100ml goal, percentage and water
+level remain unchanged by unit selection. The goal uses the shared formatter; the side
+ruler uses compact litre labels for metric and ounce labels with the correct US or
+imperial conversion. The original ruler typography and label width are preserved.
+This is presentation verification, not evidence of iPhone-to-Watch preference sync.
+
+Debug Watch simulator build passed on Xcode 27.2 (27B52), SDK 27.2, using the command
+above (`/tmp/watered-watch-units-build.log`). Ten focused Swift Testing tests passed
+in the temporary macOS package with copied presentation/domain sources, including
+compact litre/ounce labels, converted ruler positions, shared goal formatting, unit-independent progress and
+unknown/overflow cases (`/tmp/watered-watch-units-tests.log`). No simulator test suite
+ran. Project plist and whitespace checks passed. Device review of ounce goal labels,
+VoiceOver unit wording and all text sizes remains pending for this change.
+
+### Right alignment and native glass — 5 December 2026
+
+The same working-tree slice right-aligns progress/goal and gives Add native circular
+glass, retaining the solid accessibility branch. Final Debug Watch simulator build
+passed on Xcode 27.2 (27B52), SDK 27.2 (`/tmp/watered-watch-glass-build.log`). Frank
+reported “Looks good” after the glass change and requested this checkpoint commit.
+This is visual acceptance, not a new exhaustive accessibility/size matrix. The ten
+focused tests above passed before these view-only refinements; no simulator suite ran.

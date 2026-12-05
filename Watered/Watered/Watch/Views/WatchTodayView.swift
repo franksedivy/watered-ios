@@ -8,14 +8,16 @@ struct WatchTodayView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ScaledMetric(relativeTo: .body) private var goalFontSize = 13.0
     @State private var sample: WatchTodaySample = .partial
+    @State private var displayUnit: LiquidUnit
     @State private var route: Route?
     @State private var crownProgress: Double
     @State private var hasCrownOverride = false
     @State private var liquidEffect = WatchLiquidEffect()
     @FocusState private var isCrownFocused: Bool
 
-    init(sample: WatchTodaySample = .partial) {
+    init(sample: WatchTodaySample = .partial, displayUnit: LiquidUnit = .milliliters) {
         _sample = State(initialValue: sample)
+        _displayUnit = State(initialValue: displayUnit)
         _crownProgress = State(initialValue: max(0, sample.snapshot.hydrationProgress ?? 0))
     }
 
@@ -27,7 +29,7 @@ struct WatchTodayView: View {
     private var presentation: WatchTodayPresentation {
         WatchTodayPresentation(snapshot: hasCrownOverride
             ? WatchTodaySample.snapshot(progress: crownProgress)
-            : sample.snapshot)
+            : sample.snapshot, displayUnit: displayUnit)
     }
     private var sampleProgress: Binding<Double> {
         Binding(
@@ -89,15 +91,15 @@ struct WatchTodayView: View {
                     ruler.watchLiquidText(liquidEffect).foregroundStyle(.black).accessibilityHidden(true)
                 }
                 summaryContainer {
-                    VStack(spacing: 0) {
-                        VStack(spacing: 0) {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        VStack(alignment: .trailing, spacing: 0) {
                             Text(presentation.progressText)
                                 .font(.system(size: min(geometry.size.width * 0.30, 66), weight: .regular, design: .rounded))
                                 .minimumScaleFactor(0.45)
                                 .lineLimit(1)
                             Text(presentation.goalText)
                                 .font(.system(size: goalFontSize))
-                                .multilineTextAlignment(.center)
+                                .multilineTextAlignment(.trailing)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .watchLiquidText(liquidEffect)
@@ -122,7 +124,7 @@ struct WatchTodayView: View {
                         .padding(.horizontal, typeSize.isAccessibilitySize ? 0 : 8)
                     }
                     // Anchor below the toolbar; larger goal text expands downwards.
-                    .frame(maxWidth: .infinity, alignment: .top)
+                    .frame(maxWidth: .infinity, alignment: .topTrailing)
                     .padding(.horizontal, 12)
                     .padding(.bottom, 6)
                     .foregroundStyle(dimmed ? .white : .black)
@@ -178,6 +180,13 @@ struct WatchTodayView: View {
     private var samplePicker: some View {
         List {
             Text("Sample data only. Turn the Crown on Today to explore 0–150%. Nothing is saved or synced.").font(.footnote)
+            Picker("Sample iPhone unit", selection: $displayUnit) {
+                ForEach(LiquidUnit.allCases) { unit in
+                    Text(unit.rawValue).tag(unit)
+                }
+            }
+            Text("Preview only. The finished Watch will use the iPhone’s selected unit.")
+                .font(.footnote)
             ForEach(WatchTodaySample.allCases) { item in
                 Button {
                     sample = item
@@ -205,19 +214,29 @@ struct WatchTodayView: View {
     }
 
     private func circleButton(_ symbol: String, label: String, route: Route, size: CGFloat) -> some View {
-        Button { self.route = route } label: {
-            Image(systemName: symbol)
-                .font(.system(size: size * 0.46, weight: .medium))
+        Group {
+            if opaqueControls {
+                Button { self.route = route } label: {
+                    Image(systemName: symbol)
+                        .font(.system(size: size * 0.46, weight: .medium))
+                        .frame(width: size, height: size)
+                        .background(dimmed ? Color.black : Color.white, in: Circle())
+                        .overlay(Circle().stroke(
+                            increasedContrast ? (dimmed ? Color.white : Color.black) : Color.white.opacity(0.9),
+                            lineWidth: increasedContrast ? 2 : 1
+                        ))
+                }
+                .buttonStyle(.plain)
+            } else {
+                Button { self.route = route } label: {
+                    Image(systemName: symbol)
+                        .font(.system(size: size * 0.46, weight: .medium))
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
                 .frame(width: size, height: size)
-                .background(opaqueControls
-                    ? (dimmed ? Color.black : Color.white)
-                    : Color.white.opacity(dimmed ? 0.12 : 0.25), in: Circle())
-                .overlay(Circle().stroke(
-                    increasedContrast ? (dimmed ? Color.white : Color.black) : Color.white.opacity(0.9),
-                    lineWidth: increasedContrast ? 2 : 1
-                ))
+            }
         }
-        .buttonStyle(.plain)
         .frame(minWidth: 44, minHeight: 44)
         .accessibilityLabel(label)
     }
