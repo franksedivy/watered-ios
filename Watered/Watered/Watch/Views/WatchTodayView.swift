@@ -1,0 +1,275 @@
+import SwiftUI
+
+struct WatchTodayView: View {
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var sample: WatchTodaySample = .partial
+    @State private var route: Route?
+    @State private var crownProgress: Double
+    @State private var hasCrownOverride = false
+    @State private var liquidEffect = WatchLiquidEffect()
+    @FocusState private var isCrownFocused: Bool
+
+    init(sample: WatchTodaySample = .partial) {
+        _sample = State(initialValue: sample)
+        _crownProgress = State(initialValue: max(0, sample.snapshot.hydrationProgress ?? 0))
+    }
+
+    private enum Route: String, Identifiable {
+        case add, menu
+        var id: String { rawValue }
+    }
+
+    private var presentation: WatchTodayPresentation {
+        WatchTodayPresentation(snapshot: hasCrownOverride
+            ? WatchTodaySample.snapshot(progress: crownProgress)
+            : sample.snapshot)
+    }
+    private var sampleProgress: Binding<Double> {
+        Binding(
+            get: { crownProgress },
+            set: { value in
+                crownProgress = min(max(value, 0), 1.5)
+                hasCrownOverride = true
+            }
+        )
+    }
+
+    // Scale Crown travel independently of the hydration range and VoiceOver step.
+    private let crownTravelScale = 1.5
+    private var crownInput: Binding<Double> {
+        Binding(
+            get: { crownProgress * crownTravelScale },
+            set: { sampleProgress.wrappedValue = $0 / crownTravelScale }
+        )
+    }
+
+    private var dimmed: Bool { isLuminanceReduced || scenePhase != .active }
+
+    var body: some View {
+        NavigationStack {
+            todayContent
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        // Reserve the opposite corner so watchOS centres its own clock.
+                        Color.clear
+                            .frame(width: 32, height: 32)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { route = .menu } label: {
+                            Image(systemName: "list.bullet")
+                        }
+                        .accessibilityLabel("Main menu")
+                        .foregroundStyle(dimmed ? .white : .black)
+                    }
+                }
+                .toolbarBackground(.hidden, for: .navigationBar)
+        }
+    }
+
+    private var todayContent: some View {
+        GeometryReader { geometry in
+            ZStack {
+                background
+                if !typeSize.isAccessibilitySize && !dimmed && presentation.liquidFraction != nil {
+                    ruler.watchLiquidText(liquidEffect).foregroundStyle(.black).accessibilityHidden(true)
+                }
+                ScrollView(.vertical) {
+                    VStack(spacing: 2) {
+                        // Preserve the summary's position beneath the system toolbar.
+                        Color.clear.frame(height: 26).accessibilityHidden(true)
+                        Spacer(minLength: 0)
+                        VStack(spacing: 0) {
+                            Text(presentation.progressText)
+                                .font(.system(size: min(geometry.size.width * 0.30, 66), weight: .regular, design: .rounded))
+                                .minimumScaleFactor(0.45)
+                                .lineLimit(1)
+                            Text(presentation.goalText)
+                                .font(typeSize.isAccessibilitySize ? .body : .system(size: 13))
+                                .minimumScaleFactor(0.8)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .watchLiquidText(liquidEffect)
+                        .offset(y: typeSize.isAccessibilitySize ? 0 : -10 - geometry.size.height / 6)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Sample hydration: \(presentation.progressText). \(presentation.goalText)")
+                        .accessibilityHint("Turn the Digital Crown to adjust the sample hydration level.")
+                        .accessibilityAdjustableAction { direction in
+                            switch direction {
+                            case .increment: sampleProgress.wrappedValue += 0.05
+                            case .decrement: sampleProgress.wrappedValue -= 0.05
+                            @unknown default: break
+                            }
+                        }
+                        .focusable(route == nil && !dimmed)
+                        .focused($isCrownFocused)
+                        .focusEffectDisabled()
+                        .digitalCrownRotation(
+                            crownInput, from: 0, through: 1.5 * crownTravelScale,
+                            sensitivity: .low, isContinuous: false,
+                            isHapticFeedbackEnabled: false
+                        )
+                        .padding(.horizontal, typeSize.isAccessibilitySize ? 0 : 8)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: max(0, geometry.size.height - 58))
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 6)
+                    .foregroundStyle(dimmed ? .white : .black)
+                }
+                .scrollDisabled(!typeSize.isAccessibilitySize)
+                .scrollClipDisabled()
+            }
+            .overlay(alignment: .bottom) {
+                circleButton("plus", label: "Add drink", route: .add, size: 44)
+                    .foregroundStyle(dimmed ? .white : .black)
+                    .padding(.bottom, 12)
+
+            }
+            .ignoresSafeArea(.container, edges: .bottom)
+        }
+        .onAppear { isCrownFocused = true }
+        .onChange(of: route) { _, route in
+            isCrownFocused = route == nil && !dimmed
+        }
+        .onChange(of: dimmed) { _, dimmed in
+            isCrownFocused = !dimmed && route == nil
+        }
+        .sheet(item: $route) { route in
+            switch route {
+            case .add:
+                placeholder(title: "Add Drink", message: "Temporary preview route. Drink selection and saving are coming in a separate design.")
+            case .menu:
+                NavigationStack {
+                    List {
+                        NavigationLink("Today's drinks") {
+                            placeholder(title: "Today's drinks", message: "Temporary preview route. This sample screen has no saved drink history.")
+                        }
+                        NavigationLink("Sample states") {
+                            samplePicker
+                                .navigationTitle("Samples")
+                        }
+                    }
+                    .navigationTitle("Menu")
+                }
+            }
+        }
+    }
+
+    private var samplePicker: some View {
+        List {
+            Text("Sample data only. Turn the Crown on Today to explore 0–150%. Nothing is saved or synced.").font(.footnote)
+            ForEach(WatchTodaySample.allCases) { item in
+                Button {
+                    sample = item
+                    crownProgress = max(0, item.snapshot.hydrationProgress ?? 0)
+                    hasCrownOverride = false
+                    self.route = nil
+                } label: {
+                    HStack {
+                        Text(item.rawValue)
+                        if sample == item && !hasCrownOverride { Image(systemName: "checkmark") }
+                    }
+                }
+            }
+        }
+    }
+
+    private func placeholder(title: String, message: String) -> some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                Text(title).font(.headline)
+                Text(message)
+                Button("Done") { route = nil }
+            }.padding()
+        }
+    }
+
+    private func circleButton(_ symbol: String, label: String, route: Route, size: CGFloat) -> some View {
+        Button { self.route = route } label: {
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.46, weight: .medium))
+                .frame(width: size, height: size)
+                .background(.white.opacity(dimmed ? 0.12 : 0.25), in: Circle())
+                .overlay(Circle().stroke(.white.opacity(0.9), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .frame(minWidth: 44, minHeight: 44)
+        .accessibilityLabel(label)
+    }
+
+    private var background: some View {
+        ZStack(alignment: .bottom) {
+            if dimmed {
+                Color.black
+            } else {
+                LinearGradient(colors: [Color(red: 0.48, green: 0.78, blue: 0.9), Color(red: 0.82, green: 0.93, blue: 0.97)], startPoint: .top, endPoint: .bottom)
+                if let fraction = presentation.liquidFraction {
+                    WatchLiquidSurface(fraction: fraction, isActive: route == nil, effect: liquidEffect)
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+
+    private var ruler: some View {
+        // Keep each rim intersection level with the corresponding liquid volume.
+        GeometryReader { proxy in
+            ForEach(presentation.scaleTicks) { tick in
+                let mark = WatchScaleTickGeometry(
+                    size: proxy.size,
+                    cornerRadii: proxy.concentricCornerRadii,
+                    fraction: tick.fraction,
+                    length: tick.label != nil ? 10 : 6
+                )
+                Path { path in
+                    path.move(to: mark.start)
+                    path.addLine(to: mark.end)
+                }
+                .stroke(lineWidth: 0.5)
+
+                if let label = tick.label, tick.fraction < 0.9 {
+                    Text(label)
+                        .font(.system(size: 10))
+                        .frame(width: 48, alignment: .leading)
+                        .position(x: mark.end.x + 28, y: mark.start.y)
+                }
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+}
+
+/// Uses the container's resolved corners; absent corner information leaves a straight scale.
+private struct WatchScaleTickGeometry {
+    let start: CGPoint
+    let end: CGPoint
+
+    init(size: CGSize, cornerRadii: RectangleCornerRadii?, fraction: Double, length: CGFloat) {
+        let y = size.height * (1 - fraction)
+        let suppliedRadius = y < size.height / 2
+            ? cornerRadii?.topLeading : cornerRadii?.bottomLeading
+        let radius = min(max(suppliedRadius ?? 0, 0), min(size.width, size.height) / 2)
+        guard radius > 0 else {
+            start = CGPoint(x: 0, y: y)
+            end = CGPoint(x: length, y: y)
+            return
+        }
+        let centerY = min(max(y, radius), size.height - radius)
+        let vertical = centerY - y
+        let horizontal = sqrt(max(0, radius * radius - vertical * vertical))
+        start = CGPoint(x: radius - horizontal, y: y)
+        end = CGPoint(
+            x: start.x + length * horizontal / radius,
+            y: start.y + length * vertical / radius
+        )
+    }
+}
+
+#Preview { WatchTodayView() }
