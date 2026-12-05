@@ -3,16 +3,35 @@ import Foundation
 /// Read-only Watch presentation. The liquid and ruler represent estimated hydration,
 /// not raw consumed volume. The ruler's top is the goal; overflow remains in the text.
 nonisolated struct WatchTodayPresentation {
+    /// Formatted hydration percentage, or Unknown for missing/nonfinite/extreme progress.
     let progressText: String
+    /// Goal formatted with the shared iPhone volume formatter in the selected unit.
     let goalText: String
+    /// Clamped visual fill fraction; nil means hydration is unknown, not zero.
     let liquidFraction: Double?
+    /// A ruler mark positioned relative to the unrounded goal volume.
     struct Tick: Identifiable {
+        /// One-based minor-interval index, stable within a generated scale.
         let id: Int
+        /// Vertical position as a fraction of the goal, measured upward from the bottom.
         let fraction: Double
+        /// Compact major-mark text; nil identifies an unlabelled minor mark.
         let label: String?
     }
+    /// Ordered minor/major marks below the goal; empty for a nonpositive or nonfinite goal.
     let scaleTicks: [Tick]
 
+    /// Derives display-only text, fill and ruler marks without modifying the snapshot.
+    ///
+    /// Negative progress displays as zero; above-goal text remains uncapped while water
+    /// clamps to full. Missing, nonfinite or absolute progress of at least one million
+    /// uses Unknown. The ruler uses litres for metric and the selected fluid-ounce
+    /// conversion otherwise; 1/2/5 intervals keep labels compact.
+    ///
+    /// - Parameters:
+    ///   - snapshot: Hydration totals and a goal in the supported profile range.
+    ///   - displayUnit: The intended iPhone display preference; defaults to millilitres.
+    ///   - locale: Locale for goal formatting and ruler numbers; defaults to the current locale.
     init(snapshot: HydrationSnapshot, displayUnit: LiquidUnit = .milliliters, locale: Locale = .current) {
         let progress = snapshot.hydrationProgress
         if let progress, progress.isFinite, abs(progress) < 1_000_000 {

@@ -1,36 +1,61 @@
 import SwiftUI
 
+/// Sample-driven Watch Today screen with temporary routes and Crown-controlled hydration.
+/// Display-unit selection is review tooling, not a saved independent Watch preference.
 struct WatchTodayView: View {
+    /// System indication that the display is in a reduced-luminance state.
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+    /// Scene lifecycle used to pause decorative presentation.
     @Environment(\.scenePhase) private var scenePhase
+    /// Selected Dynamic Type category controlling scrolling and ruler visibility.
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// System contrast preference used by the custom controls and scale.
     @Environment(\.colorSchemeContrast) private var contrast
+    /// System preference for opaque control backgrounds.
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    /// Goal font size scaled from 13 points relative to the body text style.
     @ScaledMetric(relativeTo: .body) private var goalFontSize = 13.0
+    /// Current named synthetic state for this review session.
     @State private var sample: WatchTodaySample = .partial
+    /// Session-only stand-in for the intended iPhone display preference.
     @State private var displayUnit: LiquidUnit
+    /// Currently presented temporary sheet, or nil on Today.
     @State private var route: Route?
+    /// Unpersisted hydration fraction adjusted with the Crown.
     @State private var crownProgress: Double
+    /// Whether Crown input replaces the named fixture for presentation.
     @State private var hasCrownOverride = false
+    /// Per-screen visual state shared by the water and text masks.
     @State private var liquidEffect = WatchLiquidEffect()
+    /// Focus ownership for sample Crown adjustments.
     @FocusState private var isCrownFocused: Bool
 
+    /// Initializes session-only review state.
+    ///
+    /// - Parameters:
+    ///   - sample: Initial synthetic hydration state; defaults to Partial.
+    ///   - displayUnit: Initial sample iPhone unit; defaults to millilitres.
     init(sample: WatchTodaySample = .partial, displayUnit: LiquidUnit = .milliliters) {
         _sample = State(initialValue: sample)
         _displayUnit = State(initialValue: displayUnit)
         _crownProgress = State(initialValue: max(0, sample.snapshot.hydrationProgress ?? 0))
     }
 
+    /// Temporary sheet destinations; neither route saves or edits drinks.
     private enum Route: String, Identifiable {
+        /// Add Drink placeholder and main review menu.
         case add, menu
+        /// Stable sheet identity for SwiftUI presentation.
         var id: String { rawValue }
     }
 
+    /// Derived values from the named fixture or the current Crown override.
     private var presentation: WatchTodayPresentation {
         WatchTodayPresentation(snapshot: hasCrownOverride
             ? WatchTodaySample.snapshot(progress: crownProgress)
             : sample.snapshot, displayUnit: displayUnit)
     }
+    /// Session-only progress binding clamped to 0–150%; writes activate the Crown override.
     private var sampleProgress: Binding<Double> {
         Binding(
             get: { crownProgress },
@@ -41,8 +66,9 @@ struct WatchTodayView: View {
         )
     }
 
-    // Scale Crown travel independently of the hydration range and VoiceOver step.
+    /// Crown travel multiplier, independent of hydration range and VoiceOver step.
     private let crownTravelScale = 1.5
+    /// Scaled Crown travel mapped back to the hydration fraction without persisting changes.
     private var crownInput: Binding<Double> {
         Binding(
             get: { crownProgress * crownTravelScale },
@@ -50,11 +76,15 @@ struct WatchTodayView: View {
         )
     }
 
+    /// Whether the system requests stronger foreground/background contrast.
     private var increasedContrast: Bool { contrast == .increased }
+    /// Whether custom controls must use solid fills for contrast or reduced transparency.
     private var opaqueControls: Bool { increasedContrast || reduceTransparency }
 
+    /// Whether inactive or luminance-reduced presentation should suppress decorative water.
     private var dimmed: Bool { isLuminanceReduced || scenePhase != .active }
 
+    /// Native navigation shell with the system clock and accessible main-menu control.
     var body: some View {
         NavigationStack {
             todayContent
@@ -83,6 +113,7 @@ struct WatchTodayView: View {
         }
     }
 
+    /// Top-anchored summary, decorative ruler and water, with reserved bottom space for Add.
     private var todayContent: some View {
         GeometryReader { geometry in
             ZStack(alignment: .top) {
@@ -167,6 +198,10 @@ struct WatchTodayView: View {
         }
     }
 
+    /// Keeps standard text top-aligned and allows accessibility-sized content to scroll.
+    ///
+    /// - Parameter content: Summary content to lay out.
+    /// - Returns: The content directly, or a top-anchored vertical scroll view at accessibility sizes.
     @ViewBuilder
     private func summaryContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         if typeSize.isAccessibilitySize {
@@ -177,6 +212,7 @@ struct WatchTodayView: View {
         }
     }
 
+    /// Explicitly synthetic state/unit controls; selecting a state resets the Crown override.
     private var samplePicker: some View {
         List {
             Text("Sample data only. Turn the Crown on Today to explore 0–150%. Nothing is saved or synced.").font(.footnote)
@@ -203,6 +239,12 @@ struct WatchTodayView: View {
         }
     }
 
+    /// Shows an explanatory temporary route with a dismissal action.
+    ///
+    /// - Parameters:
+    ///   - title: Heading identifying the future flow.
+    ///   - message: Explanation of the unavailable functionality.
+    /// - Returns: A scrollable placeholder that dismisses without saving data.
     private func placeholder(title: String, message: String) -> some View {
         ScrollView {
             VStack(spacing: 12) {
@@ -213,6 +255,14 @@ struct WatchTodayView: View {
         }
     }
 
+    /// Builds a circular route control with native glass or a solid accessibility fallback.
+    ///
+    /// - Parameters:
+    ///   - symbol: SF Symbol name for the visible icon.
+    ///   - label: VoiceOver label describing the action.
+    ///   - route: Temporary sheet destination opened on activation.
+    ///   - size: Visual diameter in points; the outer target is at least 44 points.
+    /// - Returns: A labelled button respecting contrast, transparency and inactive display settings.
     private func circleButton(_ symbol: String, label: String, route: Route, size: CGFloat) -> some View {
         Group {
             if opaqueControls {
@@ -241,6 +291,7 @@ struct WatchTodayView: View {
         .accessibilityLabel(label)
     }
 
+    /// Full-screen water decoration; unknown hydration omits water and inactive display uses black.
     private var background: some View {
         ZStack(alignment: .bottom) {
             if dimmed {
@@ -256,6 +307,7 @@ struct WatchTodayView: View {
         .accessibilityHidden(true)
     }
 
+    /// Decorative leading-edge marks following system corner geometry and the shared text mask.
     private var ruler: some View {
         // Keep each rim intersection level with the corresponding liquid volume.
         GeometryReader { proxy in
@@ -287,9 +339,21 @@ struct WatchTodayView: View {
 
 /// Uses the container's resolved corners; absent corner information leaves a straight scale.
 private struct WatchScaleTickGeometry {
+    /// Rim intersection at the tick’s hydration height, in container points.
     let start: CGPoint
+    /// Inner endpoint directed toward the local corner centre, in container points.
     let end: CGPoint
 
+    /// Computes a rim-aligned tick without a device-specific corner table.
+    ///
+    /// Missing or zero corner radii produce a horizontal mark; supplied radii clamp to
+    /// half the smaller container dimension.
+    ///
+    /// - Parameters:
+    ///   - size: Full-screen ruler container dimensions in points.
+    ///   - cornerRadii: Resolved system corners, or nil when unavailable.
+    ///   - fraction: Tick position within 0–1, measured upward from the bottom.
+    ///   - length: Nonnegative inward mark length in points.
     init(size: CGSize, cornerRadii: RectangleCornerRadii?, fraction: Double, length: CGFloat) {
         let y = size.height * (1 - fraction)
         let suppliedRadius = y < size.height / 2

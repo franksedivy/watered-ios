@@ -4,22 +4,33 @@ import Observation
 /// Removable visual experiment inspired by the supplied Depth demo.
 /// Receives only display progress; it owns no hydration, Crown or persistence state.
 struct WatchLiquidSurface: View {
+    /// Requested visual fill fraction; normalized by the motion model.
     let fraction: Double
+    /// Whether the parent permits animation, independent of system accessibility/lifecycle gating.
     var isActive = true
 
+    /// Shared per-screen motion and geometry used by the surface and submerged-text masks.
     var effect: WatchLiquidEffect
+    /// Timestamp of the previous frame, reset when animation resumes or the view appears.
     @State private var lastFrame: Date?
 
+    /// System contrast preference selecting the opaque dark-water palette.
     @Environment(\.colorSchemeContrast) private var contrast
+    /// System preference to omit translucent layers.
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    /// System preference to snap the water level without waves or inertia.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// System reduced-luminance state, which disables animation.
     @Environment(\.isLuminanceReduced) private var luminanceReduced
+    /// Scene lifecycle used to prevent inactive animation.
     @Environment(\.scenePhase) private var scenePhase
 
+    /// True only for an active, full-luminance scene with motion enabled and no covering route.
     private var canAnimate: Bool {
         isActive && !reduceMotion && !luminanceReduced && scenePhase == .active
     }
 
+    /// A capped 30fps surface that pauses when settled and snaps when animation is disabled.
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !canAnimate || effect.motion.isSettled)) { timeline in
             surface(motion: effect.motion)
@@ -59,6 +70,10 @@ struct WatchLiquidSurface: View {
         .accessibilityHidden(true)
     }
 
+    /// Draws the wave layers using the current accessibility palette.
+    ///
+    /// - Parameter motion: Current visual simulation state, not the target hydration value.
+    /// - Returns: A foreground wave plus an optional translucent rear wave; opaque modes omit the rear layer.
     private func surface(motion: WatchLiquidMotion) -> some View {
         ZStack {
             // One opaque surface keeps the high-contrast colour boundary aligned with the text mask.
@@ -84,21 +99,32 @@ struct WatchLiquidSurface: View {
 /// Shared only by the removable surface and text mask: one motion state per frame.
 @Observable
 final class WatchLiquidEffect {
+    /// Shared simulation state so water and text masks use identical foreground contours.
     var motion = WatchLiquidMotion(level: 0)
+    /// Water container bounds in global coordinates; zero until geometry is available.
     var frame = CGRect.zero
+    /// Whether the water view is mounted; prevents masks when water is absent.
     var isVisible = false
 }
 
 extension View {
     /// Recolours submerged glyphs using the foreground wave in screen coordinates.
+    /// - Parameter effect: The same effect instance used by the corresponding water surface.
+    /// - Returns: Content with submerged portions recoloured white; the overlay is noninteractive and accessibility-hidden.
     func watchLiquidText(_ effect: WatchLiquidEffect) -> some View {
         modifier(WatchLiquidTextMask(effect: effect))
     }
 }
 
+/// Reuses the foreground wave to mask a white copy of text or ruler content.
 private struct WatchLiquidTextMask: ViewModifier {
+    /// Shared water geometry and motion used to align this local mask globally.
     let effect: WatchLiquidEffect
 
+    /// Adds the mask only while the matching water surface is visible and measured.
+    ///
+    /// - Parameter content: Original view retaining its accessibility and interaction semantics.
+    /// - Returns: Original content with a decorative, globally aligned submerged overlay.
     func body(content: Content) -> some View {
         content.overlay {
             if effect.isVisible && effect.frame.width > 0 {
@@ -128,11 +154,19 @@ private struct WatchLiquidTextMask: ViewModifier {
 
 /// Signed surge bows the surface with travel direction; ripples taper at empty/full.
 private struct LiquidWave: Shape {
+    /// Finite fill fraction from the motion model, clamped to 0–1 when drawing.
     let fraction: Double
+    /// Ripple phase in radians.
     let phase: Double
+    /// Nonnegative ripple amplitude in points before boundary tapering.
     let amplitude: Double
+    /// Signed directional bow displacement in points.
     let surge: Double
 
+    /// Samples the surface and closes the water shape along the bottom edge.
+    ///
+    /// - Parameter rect: Drawing bounds in points.
+    /// - Returns: A filled-region path with tapered waves near empty/full, or an empty path for nonpositive bounds.
     func path(in rect: CGRect) -> Path {
         guard rect.width > 0, rect.height > 0 else { return Path() }
         let level = min(max(fraction, 0), 1)

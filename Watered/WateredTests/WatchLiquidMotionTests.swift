@@ -1,6 +1,7 @@
 import Testing
 @testable import Watered
 
+/// Deterministic coverage of settling, directional impulses, bounds and motion resets.
 struct WatchLiquidMotionTests {
     @Test func levelLagsThenSettlesOnTarget() {
         var motion = WatchLiquidMotion(level: 0.2)

@@ -2,7 +2,15 @@ import Foundation
 import Testing
 @testable import Watered
 
+/// Regression coverage for hydration display, compact scales and unit conversion.
 struct WatchTodayPresentationTests {
+    /// Creates a presentation from synthetic totals, independently of saved drink history.
+    ///
+    /// - Parameters:
+    ///   - hydration: Estimated hydration in millilitres; nil represents unknown.
+    ///   - goal: Daily goal in millilitres; defaults to 2100.
+    ///   - unit: Display unit supplied to the Watch presentation.
+    /// - Returns: Presentation formatted using a fixed British English locale.
     private func presentation(_ hydration: Double?, goal: Double = 2100, unit: LiquidUnit = .milliliters) -> WatchTodayPresentation {
         WatchTodayPresentation(snapshot: HydrationSnapshot(
             drinkCount: 0,
