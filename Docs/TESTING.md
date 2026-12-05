@@ -653,3 +653,152 @@ Release has no recovery entry point or operational symbols. The one-off #206 sig
 recovery evidence does not establish a pass for this reusable UI. Never use the now-
 restored personal store for destructive verification. Tests of Health-UI deletion or
 cross-device convergence need their own isolated setup and evidence.
+
+## Watch Today sample slice (#211, #212; parent #210) — 4 December 2026
+
+Run the shared **WateredWatch** scheme on a watchOS 27+ destination. The **Menu → Sample states**
+entry selects Empty, Partial (11%), Goal reached, Over goal (130%), Unknown and
+Negative. Add/list are temporary routes, with no saving or sync. The separate
+Watch scheme is not embedded in the iPhone app yet. Physical installation/signing was subsequently reviewed on 5 December (below);
+embedding/paired distribution through the iPhone app remains unverified. Debug launch arguments
+`--watch-sample "Over goal"` can select a fixture for screenshots.
+
+Evidence is for the uncommitted `feature/212-watch-today` working tree based on
+`b0868ffbebafd221832c1084b54a4246a0e52bd7`, Xcode 27.2 (27B52):
+
+- Debug `WateredWatch` build passed with watchOS Simulator SDK 27.2, signing off.
+  Command: `xcodebuild -project Watered/Watered.xcodeproj -scheme WateredWatch
+  -configuration Debug -sdk watchsimulator -derivedDataPath /tmp/watered-watch-build
+  CODE_SIGNING_ALLOWED=NO build`.
+- Debug `Watered` iPhone build passed with iOS Simulator SDK 27.2, signing off;
+  same command with scheme `Watered`, SDK `iphonesimulator`, DerivedData
+  `/tmp/watered-watch-phone-build`. Its normal allocator advances `BuildNumber.txt`;
+  the pre-existing counter change was not reverted.
+- Four `WatchTodayPresentationTests` passed on macOS using Swift Testing, in a
+  temporary Swift package containing copies of the actual five domain/presentation
+  source files and the repository test file. Tests cover hydration versus consumed
+  liquid, 0/11/100/130%, unknown/negative/nonfinite values and goal-relative scales.
+  This is focused macOS evidence, not the hosted iOS suite or a watchOS test suite.
+- Initial sandboxed build/test attempts failed because compiler plugins/cache paths
+  were unavailable; the permitted retries above passed.
+
+Review captures use synthetic data on watchOS 27.2 simulators:
+[40mm partial](review/212/40mm-partial.png) and
+[49mm list placeholder](review/212/49mm-list-placeholder.png).
+These establish rendered layouts, not final design acceptance or interaction coverage.
+The simulator rejected `simctl ui ... content_size` as unsupported; larger-text
+review remains outstanding. Also check sample selection and both placeholder routes,
+spoken VoiceOver, Reduce Motion, inactive/Always On, smallest/largest device fit and
+all sample states on device. No local simulator test suite ran. Hosted regression
+CI, persistence, catalogue, iCloud, Health ownership and paired installation remain
+outside this slice's verified outcome. Neither #211 nor #212 is fully complete.
+
+### System corner-radius refinement — 4 December 2026
+
+On the same uncommitted Watch branch and Xcode 27.2, temporary diagnostics in the
+full-screen ruler's `GeometryReader` returned non-nil `concentricCornerRadii`:
+SE 3 40mm / watchOS 27.2, 162 × 197pt, all corners 28pt; Ultra 4 49mm / watchOS
+27.2, 211 × 257pt, all corners 57pt. The ruler now uses these supplied radii instead
+of 22% of width. The temporary prints were removed. Missing/zero corner information
+uses horizontal marks without dividing by zero. Physical-device rim fit remains
+unverified; simulator values do not establish exact hardware contour matching.
+
+### Isolated water-motion experiment — 4 December 2026
+
+`WatchLiquidSurface` implements a removable, bottom-filling interpretation of the
+supplied Depth demo: two overlapping waves and a 0.3-second level transition.
+The final Debug Watch simulator build passed on Xcode 27.2 (27B52), SDK 27.2,
+using the command above on the uncommitted branch. Two successive SE 3 40mm /
+watchOS 27.2 captures showed changing wave contours at the same 11% level.
+Target membership excludes this view from the iPhone target. Whitespace checks
+passed. Crown-to-wave timing, Reduce Motion, menu/Always On pausing and physical
+performance still need interaction/device review; those paths were inspected in
+code, not reported as runtime passes. No simulator test suite ran.
+
+### Directional water inertia — 4 December 2026
+
+The isolated `WatchLiquidMotion` replaces the initial timed ease with level lag,
+directional surge and damping. A stopped input settles flat and pauses the timeline.
+The final Debug Watch simulator build passed on Xcode 27.2 (27B52), SDK 27.2,
+on the uncommitted `feature/212-watch-today` tree based on `b0868ff`.
+Five new deterministic motion tests passed on macOS using copied repository source
+in the temporary Swift package: lag/settling, mirrored direction and reversal,
+fast versus slow inputs, bounds with delayed frames, and reset without stale motion.
+That package also ran the four existing presentation tests: nine passed total.
+No watchOS/iOS simulator suite ran. Physical Crown feel, display performance and
+runtime accessibility/lifecycle checks remain manual review, not inferred from tests.
+
+### Waterline text mask — 4 December 2026
+
+Debug Watch build passed on Xcode 27.2 (27B52), SDK 27.2, on the uncommitted Watch
+branch. The SE 3 40mm / watchOS 27.2 screenshot with a temporary 55% fixture showed
+the black percentage becoming white exactly at the waterline, with the goal and
+submerged scale white. Only the Partial fixture's input was changed for that
+capture (1155ml); it was restored to 231ml/11% afterward. The final source uses
+one shared motion instance and the same foreground wave for water and text mask.
+Overlay copies are noninteractive and accessibility-hidden. Whitespace checks
+passed; moving-mask alignment during Crown reversal, spoken VoiceOver and physical
+performance remain manual review. No model calculations changed or simulator suite ran.
+
+### Centred system time — 4 December 2026
+
+Debug Watch build passed on Xcode 27.2 (27B52), SDK 27.2. An SE 3 40mm /
+watchOS 27.2 screenshot confirmed the system time centred between a clear leading
+slot and the native trailing menu button, with no extra visible leading control.
+The leading slot is noninteractive and accessibility-hidden. Other sizes and spoken
+accessibility behaviour remain unverified for this toolbar refinement.
+
+### Physical Series 10 review — 5 December 2026
+
+Frank reported the signed build running on Series 10 Cellular / watchOS 27.2 and
+accepted the requested layout, Crown/wave/masking, temporary routes and wrist-down/
+wake checks. Pairing explicitly through Device Hub resolved discovery. Evidence and
+remaining acceptance are recorded in [#211](https://github.com/franksedivy/watered-ios/issues/211#issuecomment-7438140744)
+and [#212](https://github.com/franksedivy/watered-ios/issues/212#issuecomment-7438140961).
+This supersedes the earlier physical-review gaps for those checks, not the outstanding
+VoiceOver, larger text, Reduce Motion, complete state matrix or storage/sync checks.
+The review used the uncommitted branch based on `b0868ff`; exact installed binary
+source/build configuration was not independently captured. No new automated suite ran.
+
+### Dynamic Type and contrast checkpoint — 5 December 2026
+
+On `feature/212-watch-today`, based on `d73de6b`, the goal now uses a scaled metric,
+the summary is top-aligned, and Add reserves bottom space. Standard sizes use a
+non-scrolling summary; accessibility sizes retain a scroll container. Increase
+Contrast darkens the water, strengthens the ruler and gives Add/menu opaque outlined
+controls. Reduce Transparency uses opaque controls and a single opaque water layer.
+
+The final Debug Watch simulator build passed on Xcode 27.2 (27B52), SDK 27.2, with
+the command recorded above; log `/tmp/watered-watch-menu-build.log`. Whitespace
+checks passed. Frank accepted the initial contrast treatment, then requested matching
+menu styling. That final menu styling and the final top-position/large-text adjustment
+remain pending visual/device verification; earlier screenshots exposed incorrect
+placement and do not establish a pass. No new automated test suite ran. System-clock
+colour/masking experiments are not part of this checkpoint.
+
+### Watch display-unit presentation — 5 December 2026
+
+Uncommitted changes based on `1e0a3d5` reuse `LiquidUnit` and `VolumeFormatter` in
+Watch Today. Menu → Sample states → Sample iPhone unit exercises ml, US fl oz and
+imperial fl oz without persisting preferences. The 2100ml goal, percentage and water
+level remain unchanged by unit selection. The goal uses the shared formatter; the side
+ruler uses compact litre labels for metric and ounce labels with the correct US or
+imperial conversion. The original ruler typography and label width are preserved.
+This is presentation verification, not evidence of iPhone-to-Watch preference sync.
+
+Debug Watch simulator build passed on Xcode 27.2 (27B52), SDK 27.2, using the command
+above (`/tmp/watered-watch-units-build.log`). Ten focused Swift Testing tests passed
+in the temporary macOS package with copied presentation/domain sources, including
+compact litre/ounce labels, converted ruler positions, shared goal formatting, unit-independent progress and
+unknown/overflow cases (`/tmp/watered-watch-units-tests.log`). No simulator test suite
+ran. Project plist and whitespace checks passed. Device review of ounce goal labels,
+VoiceOver unit wording and all text sizes remains pending for this change.
+
+### Right alignment and native glass — 5 December 2026
+
+The same working-tree slice right-aligns progress/goal and gives Add native circular
+glass, retaining the solid accessibility branch. Final Debug Watch simulator build
+passed on Xcode 27.2 (27B52), SDK 27.2 (`/tmp/watered-watch-glass-build.log`). Frank
+reported “Looks good” after the glass change and requested this checkpoint commit.
+This is visual acceptance, not a new exhaustive accessibility/size matrix. The ten
+focused tests above passed before these view-only refinements; no simulator suite ran.

@@ -111,7 +111,7 @@ The manifest names category JSON resources explicitly; the loader validates the 
 
 The merged #104 interaction work provides bundled drink artwork, category defaults, preparation controls, a long-press recent menu and a session-only unsaved draft owned by the app shell. See [Add Drink interaction](Add-Drink-Category-Prototype.md). Persistent last-used category choices remain unfinished.
 
-A Watch app, iCloud sync and production analytics are outside the implemented baseline described here. HealthKit's implemented boundaries are described below. Keep proposed systems separate from this implementation map until code exists.
+A sample-only Watch Today foundation is described below. Watch logging, iCloud sync and production analytics remain outside the implemented baseline. HealthKit's implemented boundaries are described below. Keep proposed systems separate from this implementation map until code exists.
 
 ## Maintaining this map
 
@@ -282,3 +282,63 @@ Existing samples are skipped, conflicts stop, and retries start with a new previ
 No imported personal file, fixed incident selection, device gate or recovery launch
 argument is part of the reusable tool. See [Testing](TESTING.md#debug-health-recovery-207)
 for verification and the current-source/iCloud limitations.
+
+## Watch Today review foundation (#211, #212; parent #210)
+
+`Watch/` follows the app's responsibility-based folders: `App`, `Views`,
+`ViewData` and `PreviewData`. The `WateredWatch` target explicitly compiles these
+files with the existing `HydrationSnapshot`, `DrinkBreakdown`, `VolumeCalculation`,
+`ProgressFormatter`, `LiquidUnit` and `VolumeFormatter` sources. The iPhone target excludes the Watch entry point,
+view and fixtures; it includes the pure presentation for unit coverage.
+
+This is a sample-only app with its own shared scheme, targeting watchOS 27.0+.
+It runs directly from Xcode; embedding/paired distribution is not configured yet.
+There is no Watch store, catalogue, cloud client, Health access or drink history.
+Menu → Sample states selects fixtures. Add and Menu → Today’s drinks open temporary explanations.
+The Watch target uses a temporary build number of 1 and marketing version 0.7,
+with the existing Watered icon resource. Release numbering remains integration work.
+
+Liquid height and ruler show estimated hydration against the goal. Text retains
+above-goal percentages; the level clamps to the screen. Unknown has an explicit
+label and no liquid; negative estimates clamp only for display. Review fixtures
+use a 2100ml goal. The goal reuses the iPhone unit model and volume formatter
+for ml, US fluid ounces and imperial fluid ounces. The side ruler keeps compact
+labels (l for metric, oz for US/imperial) and 1/2/5 intervals in the selected system; labels near the clock are omitted. Menu → Sample states
+contains a temporary, nonpersistent sample iPhone-unit selector. The intended source
+of truth is the iPhone preference, not an independent Watch setting; preference
+transport and calendar/restoration semantics are not connected in this slice.
+
+The removable `WatchLiquidSurface` view owns the Depth-inspired two-layer wave
+experiment, driven only by display fraction and activity. Its isolated
+`WatchLiquidMotion` helper uses damped springs for level lag and signed wave surge.
+Faster changes accumulate more impulse; reversal counteracts it. Frames run at up
+to 30fps while settling, then stop on the exact target with a flat surface. Reduce Motion uses a static flat surface. Sheets pause the effect;
+inactive/luminance-reduced presentation removes the liquid/ruler and uses a black
+background. The surface and `watchLiquidText` modifiers share one `WatchLiquidEffect` instance.
+The mask uses the foreground wave in screen coordinates to recolour only submerged
+parts of the summary and scale, without duplicate accessibility elements or input
+handlers. Removing these visual call sites and their effect instance leaves
+hydration calculation, Crown input and layout intact. Accessibility
+text sizes hide the decorative scale and allow vertical scrolling. These code
+paths do not establish physical Always On or spoken VoiceOver acceptance.
+
+The left Watch ruler reads `GeometryProxy.concentricCornerRadii` in its full-screen
+coordinate space. Top/bottom marks use the corresponding leading corner radius
+and point inward, while their rim intersection retains the hydration level's y
+coordinate. Missing/zero radii use straight marks, with no device table or
+width-based radius estimate. The Add control retains the reviewed 12pt bottom inset.
+
+The Today summary temporarily accepts Digital Crown input for sample review only,
+from 0–150%. Crown travel is scaled by 1.5 for finer adjustment; VoiceOver adjustments
+use 5 percentage points. Choosing a named sample clears the Crown override, and
+returning from a sheet restores summary focus. No hydration changes are persisted.
+
+Today uses a native `.topBarTrailing` menu item inside `NavigationStack` and a
+noninteractive, accessibility-hidden clear leading slot. This balances the toolbar
+so watchOS centres its system time without adding another visible control. There is no custom clock or
+private status-bar API. Add remains bottom-aligned with the reviewed 12pt inset.
+
+The progress and goal share a trailing edge, including wrapped goal text. Add uses
+native circular glass styling normally, retaining opaque outlined controls for
+Increase Contrast or Reduce Transparency. Fluid-ounce label simplification is
+tracked separately in #222 for 0.9; preference transport remains outstanding.

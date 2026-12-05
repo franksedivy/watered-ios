@@ -1,0 +1,378 @@
+import SwiftUI
+
+/// Sample-driven Watch Today screen with temporary routes and Crown-controlled hydration.
+/// Display-unit selection is review tooling, not a saved independent Watch preference.
+struct WatchTodayView: View {
+    /// System indication that the display is in a reduced-luminance state.
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+    /// Scene lifecycle used to pause decorative presentation.
+    @Environment(\.scenePhase) private var scenePhase
+    /// Selected Dynamic Type category controlling scrolling and ruler visibility.
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// System contrast preference used by the custom controls and scale.
+    @Environment(\.colorSchemeContrast) private var contrast
+    /// System preference for opaque control backgrounds.
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    /// Goal font size scaled from 13 points relative to the body text style.
+    @ScaledMetric(relativeTo: .body) private var goalFontSize = 13.0
+    /// Current named synthetic state for this review session.
+    @State private var sample: WatchTodaySample = .partial
+    /// Session-only stand-in for the intended iPhone display preference.
+    @State private var displayUnit: LiquidUnit
+    /// Currently presented temporary sheet, or nil on Today.
+    @State private var route: Route?
+    /// Unpersisted hydration fraction adjusted with the Crown.
+    @State private var crownProgress: Double
+    /// Whether Crown input replaces the named fixture for presentation.
+    @State private var hasCrownOverride = false
+    /// Per-screen visual state shared by the water and text masks.
+    @State private var liquidEffect = WatchLiquidEffect()
+    /// Focus ownership for sample Crown adjustments.
+    @FocusState private var isCrownFocused: Bool
+
+    /// Initializes session-only review state.
+    ///
+    /// - Parameters:
+    ///   - sample: Initial synthetic hydration state; defaults to Partial.
+    ///   - displayUnit: Initial sample iPhone unit; defaults to millilitres.
+    init(sample: WatchTodaySample = .partial, displayUnit: LiquidUnit = .milliliters) {
+        _sample = State(initialValue: sample)
+        _displayUnit = State(initialValue: displayUnit)
+        _crownProgress = State(initialValue: max(0, sample.snapshot.hydrationProgress ?? 0))
+    }
+
+    /// Temporary sheet destinations; neither route saves or edits drinks.
+    private enum Route: String, Identifiable {
+        /// Add Drink placeholder and main review menu.
+        case add, menu
+        /// Stable sheet identity for SwiftUI presentation.
+        var id: String { rawValue }
+    }
+
+    /// Derived values from the named fixture or the current Crown override.
+    private var presentation: WatchTodayPresentation {
+        WatchTodayPresentation(snapshot: hasCrownOverride
+            ? WatchTodaySample.snapshot(progress: crownProgress)
+            : sample.snapshot, displayUnit: displayUnit)
+    }
+    /// Session-only progress binding clamped to 0–150%; writes activate the Crown override.
+    private var sampleProgress: Binding<Double> {
+        Binding(
+            get: { crownProgress },
+            set: { value in
+                crownProgress = min(max(value, 0), 1.5)
+                hasCrownOverride = true
+            }
+        )
+    }
+
+    /// Crown travel multiplier, independent of hydration range and VoiceOver step.
+    private let crownTravelScale = 1.5
+    /// Scaled Crown travel mapped back to the hydration fraction without persisting changes.
+    private var crownInput: Binding<Double> {
+        Binding(
+            get: { crownProgress * crownTravelScale },
+            set: { sampleProgress.wrappedValue = $0 / crownTravelScale }
+        )
+    }
+
+    /// Whether the system requests stronger foreground/background contrast.
+    private var increasedContrast: Bool { contrast == .increased }
+    /// Whether custom controls must use solid fills for contrast or reduced transparency.
+    private var opaqueControls: Bool { increasedContrast || reduceTransparency }
+
+    /// Whether inactive or luminance-reduced presentation should suppress decorative water.
+    private var dimmed: Bool { isLuminanceReduced || scenePhase != .active }
+
+    /// Native navigation shell with the system clock and accessible main-menu control.
+    var body: some View {
+        NavigationStack {
+            todayContent
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        // Reserve the opposite corner so watchOS centres its own clock.
+                        Color.clear
+                            .frame(width: 32, height: 32)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        if opaqueControls {
+                            circleButton("list.bullet", label: "Main menu", route: .menu, size: 32)
+                                .foregroundStyle(dimmed ? .white : .black)
+                        } else {
+                            Button { route = .menu } label: {
+                                Image(systemName: "list.bullet")
+                            }
+                            .accessibilityLabel("Main menu")
+                            .foregroundStyle(dimmed ? .white : .black)
+                        }
+                    }
+                }
+                .toolbarBackground(.hidden, for: .navigationBar)
+        }
+    }
+
+    /// Top-anchored summary, decorative ruler and water, with reserved bottom space for Add.
+    private var todayContent: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .top) {
+                background
+                if !typeSize.isAccessibilitySize && !dimmed && presentation.liquidFraction != nil {
+                    ruler.watchLiquidText(liquidEffect).foregroundStyle(.black).accessibilityHidden(true)
+                }
+                summaryContainer {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Text(presentation.progressText)
+                                .font(.system(size: min(geometry.size.width * 0.30, 66), weight: .regular, design: .rounded))
+                                .minimumScaleFactor(0.45)
+                                .lineLimit(1)
+                            Text(presentation.goalText)
+                                .font(.system(size: goalFontSize))
+                                .multilineTextAlignment(.trailing)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .watchLiquidText(liquidEffect)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Sample hydration: \(presentation.progressText). \(presentation.goalText)")
+                        .accessibilityHint("Turn the Digital Crown to adjust the sample hydration level.")
+                        .accessibilityAdjustableAction { direction in
+                            switch direction {
+                            case .increment: sampleProgress.wrappedValue += 0.05
+                            case .decrement: sampleProgress.wrappedValue -= 0.05
+                            @unknown default: break
+                            }
+                        }
+                        .focusable(route == nil && !dimmed)
+                        .focused($isCrownFocused)
+                        .focusEffectDisabled()
+                        .digitalCrownRotation(
+                            crownInput, from: 0, through: 1.5 * crownTravelScale,
+                            sensitivity: .low, isContinuous: false,
+                            isHapticFeedbackEnabled: false
+                        )
+                        .padding(.horizontal, typeSize.isAccessibilitySize ? 0 : 8)
+                    }
+                    // Anchor below the toolbar; larger goal text expands downwards.
+                    .frame(maxWidth: .infinity, alignment: .topTrailing)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 6)
+                    .foregroundStyle(dimmed ? .white : .black)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                circleButton("plus", label: "Add drink", route: .add, size: 44)
+                    .foregroundStyle(dimmed ? .white : .black)
+                    .padding(.top, 8)
+                    .padding(.bottom, 12)
+            }
+            .ignoresSafeArea(.container, edges: .bottom)
+        }
+        .onAppear { isCrownFocused = true }
+        .onChange(of: route) { _, route in
+            isCrownFocused = route == nil && !dimmed
+        }
+        .onChange(of: dimmed) { _, dimmed in
+            isCrownFocused = !dimmed && route == nil
+        }
+        .sheet(item: $route) { route in
+            switch route {
+            case .add:
+                placeholder(title: "Add Drink", message: "Temporary preview route. Drink selection and saving are coming in a separate design.")
+            case .menu:
+                NavigationStack {
+                    List {
+                        NavigationLink("Today's drinks") {
+                            placeholder(title: "Today's drinks", message: "Temporary preview route. This sample screen has no saved drink history.")
+                        }
+                        NavigationLink("Sample states") {
+                            samplePicker
+                                .navigationTitle("Samples")
+                        }
+                    }
+                    .navigationTitle("Menu")
+                }
+            }
+        }
+    }
+
+    /// Keeps standard text top-aligned and allows accessibility-sized content to scroll.
+    ///
+    /// - Parameter content: Summary content to lay out.
+    /// - Returns: The content directly, or a top-anchored vertical scroll view at accessibility sizes.
+    @ViewBuilder
+    private func summaryContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        if typeSize.isAccessibilitySize {
+            ScrollView(.vertical) { content() }
+                .defaultScrollAnchor(.top)
+        } else {
+            content()
+        }
+    }
+
+    /// Explicitly synthetic state/unit controls; selecting a state resets the Crown override.
+    private var samplePicker: some View {
+        List {
+            Text("Sample data only. Turn the Crown on Today to explore 0–150%. Nothing is saved or synced.").font(.footnote)
+            Picker("Sample iPhone unit", selection: $displayUnit) {
+                ForEach(LiquidUnit.allCases) { unit in
+                    Text(unit.rawValue).tag(unit)
+                }
+            }
+            Text("Preview only. The finished Watch will use the iPhone’s selected unit.")
+                .font(.footnote)
+            ForEach(WatchTodaySample.allCases) { item in
+                Button {
+                    sample = item
+                    crownProgress = max(0, item.snapshot.hydrationProgress ?? 0)
+                    hasCrownOverride = false
+                    self.route = nil
+                } label: {
+                    HStack {
+                        Text(item.rawValue)
+                        if sample == item && !hasCrownOverride { Image(systemName: "checkmark") }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Shows an explanatory temporary route with a dismissal action.
+    ///
+    /// - Parameters:
+    ///   - title: Heading identifying the future flow.
+    ///   - message: Explanation of the unavailable functionality.
+    /// - Returns: A scrollable placeholder that dismisses without saving data.
+    private func placeholder(title: String, message: String) -> some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                Text(title).font(.headline)
+                Text(message)
+                Button("Done") { route = nil }
+            }.padding()
+        }
+    }
+
+    /// Builds a circular route control with native glass or a solid accessibility fallback.
+    ///
+    /// - Parameters:
+    ///   - symbol: SF Symbol name for the visible icon.
+    ///   - label: VoiceOver label describing the action.
+    ///   - route: Temporary sheet destination opened on activation.
+    ///   - size: Visual diameter in points; the outer target is at least 44 points.
+    /// - Returns: A labelled button respecting contrast, transparency and inactive display settings.
+    private func circleButton(_ symbol: String, label: String, route: Route, size: CGFloat) -> some View {
+        Group {
+            if opaqueControls {
+                Button { self.route = route } label: {
+                    Image(systemName: symbol)
+                        .font(.system(size: size * 0.46, weight: .medium))
+                        .frame(width: size, height: size)
+                        .background(dimmed ? Color.black : Color.white, in: Circle())
+                        .overlay(Circle().stroke(
+                            increasedContrast ? (dimmed ? Color.white : Color.black) : Color.white.opacity(0.9),
+                            lineWidth: increasedContrast ? 2 : 1
+                        ))
+                }
+                .buttonStyle(.plain)
+            } else {
+                Button { self.route = route } label: {
+                    Image(systemName: symbol)
+                        .font(.system(size: size * 0.46, weight: .medium))
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .frame(width: size, height: size)
+            }
+        }
+        .frame(minWidth: 44, minHeight: 44)
+        .accessibilityLabel(label)
+    }
+
+    /// Full-screen water decoration; unknown hydration omits water and inactive display uses black.
+    private var background: some View {
+        ZStack(alignment: .bottom) {
+            if dimmed {
+                Color.black
+            } else {
+                LinearGradient(colors: [Color(red: 0.48, green: 0.78, blue: 0.9), Color(red: 0.82, green: 0.93, blue: 0.97)], startPoint: .top, endPoint: .bottom)
+                if let fraction = presentation.liquidFraction {
+                    WatchLiquidSurface(fraction: fraction, isActive: route == nil, effect: liquidEffect)
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+
+    /// Decorative leading-edge marks following system corner geometry and the shared text mask.
+    private var ruler: some View {
+        // Keep each rim intersection level with the corresponding liquid volume.
+        GeometryReader { proxy in
+            ForEach(presentation.scaleTicks) { tick in
+                let mark = WatchScaleTickGeometry(
+                    size: proxy.size,
+                    cornerRadii: proxy.concentricCornerRadii,
+                    fraction: tick.fraction,
+                    length: tick.label != nil ? 10 : 6
+                )
+                Path { path in
+                    path.move(to: mark.start)
+                    path.addLine(to: mark.end)
+                }
+                .stroke(lineWidth: increasedContrast ? 1 : 0.5)
+
+                if let label = tick.label, tick.fraction < 0.9 {
+                    Text(label)
+                        .font(.system(size: 10))
+                        .frame(width: 48, alignment: .leading)
+                        .position(x: mark.end.x + 28, y: mark.start.y)
+                }
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+}
+
+/// Uses the container's resolved corners; absent corner information leaves a straight scale.
+private struct WatchScaleTickGeometry {
+    /// Rim intersection at the tick’s hydration height, in container points.
+    let start: CGPoint
+    /// Inner endpoint directed toward the local corner centre, in container points.
+    let end: CGPoint
+
+    /// Computes a rim-aligned tick without a device-specific corner table.
+    ///
+    /// Missing or zero corner radii produce a horizontal mark; supplied radii clamp to
+    /// half the smaller container dimension.
+    ///
+    /// - Parameters:
+    ///   - size: Full-screen ruler container dimensions in points.
+    ///   - cornerRadii: Resolved system corners, or nil when unavailable.
+    ///   - fraction: Tick position within 0–1, measured upward from the bottom.
+    ///   - length: Nonnegative inward mark length in points.
+    init(size: CGSize, cornerRadii: RectangleCornerRadii?, fraction: Double, length: CGFloat) {
+        let y = size.height * (1 - fraction)
+        let suppliedRadius = y < size.height / 2
+            ? cornerRadii?.topLeading : cornerRadii?.bottomLeading
+        let radius = min(max(suppliedRadius ?? 0, 0), min(size.width, size.height) / 2)
+        guard radius > 0 else {
+            start = CGPoint(x: 0, y: y)
+            end = CGPoint(x: length, y: y)
+            return
+        }
+        let centerY = min(max(y, radius), size.height - radius)
+        let vertical = centerY - y
+        let horizontal = sqrt(max(0, radius * radius - vertical * vertical))
+        start = CGPoint(x: radius - horizontal, y: y)
+        end = CGPoint(
+            x: start.x + length * horizontal / radius,
+            y: start.y + length * vertical / radius
+        )
+    }
+}
+
+#Preview { WatchTodayView() }
