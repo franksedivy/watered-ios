@@ -4,6 +4,9 @@ struct WatchTodayView: View {
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @ScaledMetric(relativeTo: .body) private var goalFontSize = 13.0
     @State private var sample: WatchTodaySample = .partial
     @State private var route: Route?
     @State private var crownProgress: Double
@@ -45,6 +48,9 @@ struct WatchTodayView: View {
         )
     }
 
+    private var increasedContrast: Bool { contrast == .increased }
+    private var opaqueControls: Bool { increasedContrast || reduceTransparency }
+
     private var dimmed: Bool { isLuminanceReduced || scenePhase != .active }
 
     var body: some View {
@@ -59,11 +65,16 @@ struct WatchTodayView: View {
                             .accessibilityHidden(true)
                     }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { route = .menu } label: {
-                            Image(systemName: "list.bullet")
+                        if opaqueControls {
+                            circleButton("list.bullet", label: "Main menu", route: .menu, size: 32)
+                                .foregroundStyle(dimmed ? .white : .black)
+                        } else {
+                            Button { route = .menu } label: {
+                                Image(systemName: "list.bullet")
+                            }
+                            .accessibilityLabel("Main menu")
+                            .foregroundStyle(dimmed ? .white : .black)
                         }
-                        .accessibilityLabel("Main menu")
-                        .foregroundStyle(dimmed ? .white : .black)
                     }
                 }
                 .toolbarBackground(.hidden, for: .navigationBar)
@@ -72,29 +83,24 @@ struct WatchTodayView: View {
 
     private var todayContent: some View {
         GeometryReader { geometry in
-            ZStack {
+            ZStack(alignment: .top) {
                 background
                 if !typeSize.isAccessibilitySize && !dimmed && presentation.liquidFraction != nil {
                     ruler.watchLiquidText(liquidEffect).foregroundStyle(.black).accessibilityHidden(true)
                 }
-                ScrollView(.vertical) {
-                    VStack(spacing: 2) {
-                        // Preserve the summary's position beneath the system toolbar.
-                        Color.clear.frame(height: 26).accessibilityHidden(true)
-                        Spacer(minLength: 0)
+                summaryContainer {
+                    VStack(spacing: 0) {
                         VStack(spacing: 0) {
                             Text(presentation.progressText)
                                 .font(.system(size: min(geometry.size.width * 0.30, 66), weight: .regular, design: .rounded))
                                 .minimumScaleFactor(0.45)
                                 .lineLimit(1)
                             Text(presentation.goalText)
-                                .font(typeSize.isAccessibilitySize ? .body : .system(size: 13))
-                                .minimumScaleFactor(0.8)
+                                .font(.system(size: goalFontSize))
                                 .multilineTextAlignment(.center)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .watchLiquidText(liquidEffect)
-                        .offset(y: typeSize.isAccessibilitySize ? 0 : -10 - geometry.size.height / 6)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Sample hydration: \(presentation.progressText). \(presentation.goalText)")
                         .accessibilityHint("Turn the Digital Crown to adjust the sample hydration level.")
@@ -114,21 +120,20 @@ struct WatchTodayView: View {
                             isHapticFeedbackEnabled: false
                         )
                         .padding(.horizontal, typeSize.isAccessibilitySize ? 0 : 8)
-                        Spacer(minLength: 0)
                     }
-                    .frame(minHeight: max(0, geometry.size.height - 58))
+                    // Anchor below the toolbar; larger goal text expands downwards.
+                    .frame(maxWidth: .infinity, alignment: .top)
                     .padding(.horizontal, 12)
                     .padding(.bottom, 6)
                     .foregroundStyle(dimmed ? .white : .black)
                 }
-                .scrollDisabled(!typeSize.isAccessibilitySize)
-                .scrollClipDisabled()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
-            .overlay(alignment: .bottom) {
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 circleButton("plus", label: "Add drink", route: .add, size: 44)
                     .foregroundStyle(dimmed ? .white : .black)
+                    .padding(.top, 8)
                     .padding(.bottom, 12)
-
             }
             .ignoresSafeArea(.container, edges: .bottom)
         }
@@ -157,6 +162,16 @@ struct WatchTodayView: View {
                     .navigationTitle("Menu")
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func summaryContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        if typeSize.isAccessibilitySize {
+            ScrollView(.vertical) { content() }
+                .defaultScrollAnchor(.top)
+        } else {
+            content()
         }
     }
 
@@ -194,8 +209,13 @@ struct WatchTodayView: View {
             Image(systemName: symbol)
                 .font(.system(size: size * 0.46, weight: .medium))
                 .frame(width: size, height: size)
-                .background(.white.opacity(dimmed ? 0.12 : 0.25), in: Circle())
-                .overlay(Circle().stroke(.white.opacity(0.9), lineWidth: 1))
+                .background(opaqueControls
+                    ? (dimmed ? Color.black : Color.white)
+                    : Color.white.opacity(dimmed ? 0.12 : 0.25), in: Circle())
+                .overlay(Circle().stroke(
+                    increasedContrast ? (dimmed ? Color.white : Color.black) : Color.white.opacity(0.9),
+                    lineWidth: increasedContrast ? 2 : 1
+                ))
         }
         .buttonStyle(.plain)
         .frame(minWidth: 44, minHeight: 44)
@@ -231,7 +251,7 @@ struct WatchTodayView: View {
                     path.move(to: mark.start)
                     path.addLine(to: mark.end)
                 }
-                .stroke(lineWidth: 0.5)
+                .stroke(lineWidth: increasedContrast ? 1 : 0.5)
 
                 if let label = tick.label, tick.fraction < 0.9 {
                     Text(label)

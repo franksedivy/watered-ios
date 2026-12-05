@@ -759,3 +759,19 @@ This supersedes the earlier physical-review gaps for those checks, not the outst
 VoiceOver, larger text, Reduce Motion, complete state matrix or storage/sync checks.
 The review used the uncommitted branch based on `b0868ff`; exact installed binary
 source/build configuration was not independently captured. No new automated suite ran.
+
+### Dynamic Type and contrast checkpoint — 5 December 2026
+
+On `feature/212-watch-today`, based on `d73de6b`, the goal now uses a scaled metric,
+the summary is top-aligned, and Add reserves bottom space. Standard sizes use a
+non-scrolling summary; accessibility sizes retain a scroll container. Increase
+Contrast darkens the water, strengthens the ruler and gives Add/menu opaque outlined
+controls. Reduce Transparency uses opaque controls and a single opaque water layer.
+
+The final Debug Watch simulator build passed on Xcode 27.2 (27B52), SDK 27.2, with
+the command recorded above; log `/tmp/watered-watch-menu-build.log`. Whitespace
+checks passed. Frank accepted the initial contrast treatment, then requested matching
+menu styling. That final menu styling and the final top-position/large-text adjustment
+remain pending visual/device verification; earlier screenshots exposed incorrect
+placement and do not establish a pass. No new automated test suite ran. System-clock
+colour/masking experiments are not part of this checkpoint.

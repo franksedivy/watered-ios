@@ -10,6 +10,8 @@ struct WatchLiquidSurface: View {
     var effect: WatchLiquidEffect
     @State private var lastFrame: Date?
 
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isLuminanceReduced) private var luminanceReduced
     @Environment(\.scenePhase) private var scenePhase
@@ -59,14 +61,20 @@ struct WatchLiquidSurface: View {
 
     private func surface(motion: WatchLiquidMotion) -> some View {
         ZStack {
-            LiquidWave(fraction: motion.level, phase: motion.phase * 0.8 + 2,
-                       amplitude: motion.rippleAmplitude * 1.3, surge: motion.surge * 1.25)
-                .fill(Color(red: 0.12, green: 0.57, blue: 0.84).opacity(0.45))
+            // One opaque surface keeps the high-contrast colour boundary aligned with the text mask.
+            if contrast != .increased && !reduceTransparency {
+                LiquidWave(fraction: motion.level, phase: motion.phase * 0.8 + 2,
+                           amplitude: motion.rippleAmplitude * 1.3, surge: motion.surge * 1.25)
+                    .fill(Color(red: 0.12, green: 0.57, blue: 0.84).opacity(0.45))
+            }
             LiquidWave(fraction: motion.level, phase: motion.phase,
                        amplitude: motion.rippleAmplitude, surge: motion.surge)
                 .fill(LinearGradient(
-                    colors: [Color(red: 0.32, green: 0.77, blue: 0.97).opacity(0.88),
-                             Color(red: 0.1, green: 0.51, blue: 0.88)],
+                    colors: contrast == .increased
+                        ? [Color(red: 0.02, green: 0.25, blue: 0.43),
+                           Color(red: 0.01, green: 0.16, blue: 0.30)]
+                        : [Color(red: 0.32, green: 0.77, blue: 0.97).opacity(reduceTransparency ? 1 : 0.88),
+                           Color(red: 0.1, green: 0.51, blue: 0.88)],
                     startPoint: .top, endPoint: .bottom
                 ))
         }
