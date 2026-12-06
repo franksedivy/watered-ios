@@ -41,9 +41,16 @@ unit; shortcut identity and repetition retain the original amount and preparatio
 
 ## Widget summary boundary (#189)
 
-The app owns SwiftData and Health export. `PrimaryStoreConfiguration` keeps the
-existing database in the app sandbox even with the widget App Group configured.
-A store-open failure leaves the database in place.
+The app owns SwiftData and Health export. `AppStores` keeps both active databases in
+the app sandbox even with the widget App Group configured. `PrimaryStoreConfiguration`
+retains the original combined-store definition for copying and tests. Store-open
+failure never resets the databases.
+
+`StorageModelOwnership` classifies drinks, settings and goal history as shared-data
+candidates, and Health consent/export records as device-local. `AppStores` uses these
+lists for separate containers with CloudKit disabled; the legacy primary schema still
+combines them for the one-time copy and tests. `StorageModelOwnershipTests` guards
+the model membership, existing configuration location and explicit cloud opt-out.
 
 `WidgetPublicationCoordinator` reads committed settings and restorable drinks
 in a fresh context, then derives the same daily totals as Today. Successful
@@ -83,9 +90,72 @@ See [the Widgets wiki page](https://github.com/franksedivy/watered-ios/wiki/Widg
 for supported layouts and [Testing](TESTING.md#widget-publication-and-timelines-191)
 for coverage and device checks.
 
+## Separate local stores (#175)
+
+`AppStores` opens `WateredStores-v1/history.store` and `health.store` beside the
+original sandbox database. History contains drinks, settings and goal history;
+Health contains device-local consent, frozen jobs, retries and acknowledgements.
+Both schemas/configurations explicitly disable CloudKit. The widget still reads its
+local JSON cache, published from committed history/settings; App Groups do not move
+the primary stores or provide cross-device sharing.
+
+On first opening, all five original record kinds are copied field-for-field into
+an unpublished sibling directory. Incomplete/hidden snapshots, duplicates, timestamps
+and Health state are preserved without domain remapping or backfill. Both stores
+commit and their row counts are checked before the directory is published with one
+move. The original database is retained and no longer used for app writes. A failed
+copy discards only its unpublished staging directory and can retry from the original.
+A crash can leave an unused staging directory; it never becomes the active database.
+Published stores are never recopied or silently reset, including when opening fails.
+This is a one-time local copy, not a bidirectional migration or downgrade mechanism.
+
+`WateredApp` installs history as the default model container and attaches the worker
+to both stores before views activate it. Health settings, status, cleanup and Debug
+export views receive the Health container. Explicit Debug recovery reads local
+acknowledgements alongside the separate history container. Isolated launch fixtures
+are seeded in memory and copied into the same split shape; personal stores are not
+opened by those fixtures.
+
+Drink saves freeze blocked Health intents first, commit history second, then activate
+those intents. Durable history is success even if activation needs retry. Deletion
+commits a history marker first, prepares local cleanup second, then removes hidden
+history. If a Health request is active, the coordinator only hides history, waits for
+the callback, and queues cleanup using fresh history reads. Recovery runs before I/O
+and between passes. Jobs survive history removal; repeated recovery preserves retries
+and acknowledgements. UI state, widgets and success analytics follow durable history.
+
+All stores must be authoritative local data: missing history during an incomplete
+cloud restoration must not be treated as deletion. Remote tombstones, account changes,
+Watch persistence and CloudKit integration remain separate work. Fixed Debug-only
+`wateredLog` messages contain no record identities, payloads or raw errors.
+
+### Watch-local preparation
+
+`SharedHistorySchema` supplies the same three history models to both targets, without
+any Health dependency. `WatchLocalStore` opens a named `WatchHistory` store in the
+Watch sandbox with App Group discovery and CloudKit disabled. Startup screens the
+generated SwiftData attribute metadata for required defaults/optionality; this does
+not validate a CloudKit environment. Opening errors fail visibly without reset.
+
+The Watch save boundary uses a fresh context, rejects duplicate IDs and rolls back
+failed insertions. It preserves resolved snapshots without catalogue lookup or Health
+work. Today remains entirely sample-driven and never calls the save API; opening the
+store does not seed synthetic drinks into real storage. No Watch widget access or
+entitlements are introduced. Future widget storage must remain local to the Watch.
+
 ## Settings and goal history
 
-SwiftData stores drink entries, app settings and goal-change records. `AppSettingsPersistence.loadOrCreate` creates first-run settings and a baseline goal record together. Profile edits use a draft; dismissal saves the final changed goal once. Unchanged goals create no additional record. A failed goal save preserves the applied goal.
+SwiftData stores drink entries, app settings and goal-change records. `PersistentAppSettings` declares schema defaults for all required fields; its explicit initializer still captures locale-aware first-run settings and supplied preferences. Existing rows retain their saved values through automatic store opening; no custom migration or reset is introduced by this defaults change. `AppSettingsPersistence.loadOrCreate` creates first-run settings and a baseline goal record together. Profile edits use a draft; dismissal saves the final changed goal once. Unchanged goals create no additional record. A failed goal save preserves the applied goal.
+
+`AppSettingsResolver` selects the same whole record for app loading and widget
+publication. Valid explicit/legacy preferences outrank untouched first-run defaults;
+then the latest `updatedAt` wins, with deterministic stored-value tie-breakers.
+`hasUserEdits` defaults to true for legacy rows, is false only for new first-run
+records, and becomes true in the same transaction as a changed goal or display unit.
+Failed saves roll it back. Duplicate rows are retained; resolution does not rewrite
+history or merge goal amount/unit across records. App settings reload on foreground.
+This is duplicate selection, not a guarantee about CloudKit field-level merging or
+live remote-change delivery; those remain sync-integration work.
 
 Display-unit persistence is separate from goal changes. Failed saves preserve the applied
 unit used by fresh/restored Add Drink forms and the recent menu. Settings `updatedAt` is not the timestamp of a specific goal change. Retaining goal history does not by itself prove that every historical screen applies historical goals.
@@ -342,3 +412,13 @@ The progress and goal share a trailing edge, including wrapped goal text. Add us
 native circular glass styling normally, retaining opaque outlined controls for
 Increase Contrast or Reduce Transparency. Fluid-ounce label simplification is
 tracked separately in #222 for 0.9; preference transport remains outstanding.
+
+### Debug Watch storage diagnostic
+
+`WatchStorageDiagnostic` exercises `WatchLocalStore` against a dedicated synthetic
+store, opened only through the Debug menu's `WatchStorageDiagnosticView`. It verifies
+fixed captured facts across reopening, injects a pre-commit failure, and permits a
+retry with the same identity. An explicitly confirmed reset touches only diagnostic
+rows. The model, view and menu entry are excluded from Release. Today and the real
+Watch store are not connected to diagnostic operations. See the
+[device sequence](TESTING.md#isolated-watch-storage-diagnostic--6-december-2026-175-210).

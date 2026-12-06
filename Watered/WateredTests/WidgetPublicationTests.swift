@@ -62,6 +62,43 @@ struct WidgetPublicationTests {
         }
     }
 
+    /// Widget publication reads the app's history store without needing local Health model membership.
+    /// - Throws: Container, settings or drink save errors.
+    @Test func publishesFromSeparateAppStores() throws {
+        let stores = try AppStores.inMemory()
+        let context = ModelContext(stores.history)
+        _ = try AppSettingsPersistence.loadOrCreate(defaults: settings, in: context, at: now)
+        let client = FakeHealthKitClient(statuses: [.water: .authorized])
+        try HealthExportPersistence.setEnabled(true, in: ModelContext(stores.health))
+        _ = try SeparatedDrinkSave.save(entry(), history: stores.history, health: stores.health, client: client)
+        let cache = Cache()
+        let publisher = cache.coordinator(now: now, calendar: calendar)
+        publisher.reconcile(in: stores.history)
+        #expect(cache.value?.hydrationMillilitres == 250)
+        #expect(cache.value?.goalMillilitres == 2000)
+        #expect(try ModelContext(stores.health).fetchCount(FetchDescriptor<PersistentHealthSyncPreference>()) == 1)
+    }
+
+    /// App loading and widget publication must select the same restored preference over defaults.
+    /// - Throws: A synthetic container, fetch or save error.
+    @Test func duplicateSettingsMatchAppSelection() throws {
+        let container = try container()
+        let context = ModelContext(container)
+        _ = try AppSettingsPersistence.loadOrCreate(defaults: settings, in: context, at: now)
+        let restored = PersistentAppSettings(displayUnitID: "imperialFluidOunces",
+            dailyGoalValue: 3100, dailyGoalUnitID: "milliliters",
+            createdAt: now.addingTimeInterval(-100), updatedAt: now.addingTimeInterval(-50))
+        context.insert(restored)
+        try context.save()
+        let applied = try AppSettingsPersistence.loadOrCreate(defaults: settings, in: context)
+        #expect(applied === restored)
+        let cache = Cache()
+        cache.coordinator(now: now, calendar: calendar).reconcile(in: container)
+        #expect(cache.value?.goalMillilitres == 3100)
+        #expect(cache.value?.displayUnit == applied.displayUnitID)
+        #expect(try context.fetchCount(FetchDescriptor<PersistentHydrationGoalChange>()) == 1)
+    }
+
     @Test(arguments: [AddDrinkSubmissionMethod.form, .recent])
     func saveFailureAndPublicationFailureHaveIndependentOutcomes(method: AddDrinkSubmissionMethod) throws {
         let container = try container()

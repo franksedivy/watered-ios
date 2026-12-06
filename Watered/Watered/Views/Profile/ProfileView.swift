@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import SwiftData
 
 // MARK: - Profile View
 
@@ -35,6 +36,9 @@ struct ProfileView: View {
     /// Optional so standalone previews do not require a live HealthKit dependency.
     @Environment(HealthAuthorizationController.self)
     private var healthAuthorization: HealthAuthorizationController?
+
+    @Environment(\.modelContext) private var modelContext
+    @Environment(AppStores.self) private var appStores: AppStores?
 
     @Environment(HealthExportCoordinator.self)
     private var healthExport: HealthExportCoordinator?
@@ -111,12 +115,14 @@ struct ProfileView: View {
                         Section {
                             NavigationLink("Apple Health") {
                                 HealthSyncView(authorization: healthAuthorization, coordinator: healthExport, analytics: analytics)
+                                    .modelContainer(appStores?.health ?? modelContext.container)
                             }
                         }
                     }
 
                     if let healthExport {
                         HealthCleanupSection(coordinator: healthExport)
+                            .modelContainer(appStores?.health ?? modelContext.container)
                     }
                 }
 
@@ -126,10 +132,12 @@ struct ProfileView: View {
                         if let healthExport {
                             NavigationLink("Health recovery") {
                                 DebugHealthRecoveryView(coordinator: healthExport)
+                                    .modelContainer(appStores?.health ?? modelContext.container)
                             }
                             .accessibilityIdentifier("healthRecoveryLink")
                             NavigationLink("Verify HealthKit export") {
                                 DebugHealthExportView(coordinator: healthExport)
+                                    .modelContainer(appStores?.health ?? modelContext.container)
                             }
                         }
                         if let deleteAllDrinks = onDeleteAllDrinks {

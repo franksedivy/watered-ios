@@ -34,8 +34,8 @@ struct WateredApp: App {
 
     /// Determines storage and test behaviour from this launch's arguments.
     private let launchConfiguration: AppLaunchConfiguration
-    /// Owns the unchanged app-sandbox store independently of the widget App Group.
-    private let persistenceContainer: ModelContainer
+    /// Owns local history and device-local Health storage, with CloudKit disabled.
+    private let stores: AppStores
 
     /// The bundled catalogue is loaded once; a failure must not prevent history access.
     private let catalogueResult: Result<DrinkCatalogue, Error>
@@ -54,14 +54,6 @@ struct WateredApp: App {
         let usesIsolatedStorage = configuration.usesInMemoryStorage
             || ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
             || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-        do {
-            let storeConfiguration = PrimaryStoreConfiguration.configuration(inMemory: usesIsolatedStorage)
-            persistenceContainer = try ModelContainer(for: PrimaryStoreConfiguration.schema,
-                                                      configurations: [storeConfiguration])
-        } catch {
-            // Preserve the existing store on failure; never recover by deleting personal data.
-            fatalError("Unable to open Watered's persistent store. No data has been reset.")
-        }
         var healthClient: any HealthExportClient = usesIsolatedStorage ? FakeHealthKitClient() : AppleHealthKitClient()
         var beforeHealthSave: () throws -> Void = {}
         #if DEBUG
@@ -71,7 +63,27 @@ struct WateredApp: App {
             beforeHealthSave = fixture.beforeSave
         }
         #endif
-        _healthExport = State(initialValue: HealthExportCoordinator(client: healthClient, beforeSave: beforeHealthSave))
+        do {
+            if usesIsolatedStorage {
+                let legacy = try ModelContainer(for: PrimaryStoreConfiguration.schema,
+                    configurations: PrimaryStoreConfiguration.configuration(inMemory: true))
+                #if DEBUG
+                if let fixture = healthClient as? DebugHealthUITestClient {
+                    try fixture.seed(in: ModelContext(legacy))
+                }
+                #endif
+                stores = try AppStores.inMemory(copying: legacy)
+            } else {
+                let legacyURL = PrimaryStoreConfiguration.configuration(inMemory: false).url
+                stores = try AppStores.open(legacyURL: legacyURL,
+                    directory: legacyURL.deletingLastPathComponent().appendingPathComponent("WateredStores-v1"))
+            }
+        } catch {
+            fatalError("Unable to open Watered's persistent stores. Original data has not been reset.")
+        }
+        let worker = HealthExportCoordinator(client: healthClient, beforeSave: beforeHealthSave)
+        worker.attach(history: stores.history, health: stores.health)
+        _healthExport = State(initialValue: worker)
         _healthAuthorization = State(initialValue: HealthAuthorizationController(client: healthClient))
         launchConfiguration = configuration
         catalogueResult = Result { try DrinkCatalogueLoader().load() }
@@ -98,6 +110,7 @@ struct WateredApp: App {
                 WateredRootView(analytics: analytics, catalogueResult: catalogueResult)
                 #endif
             }
+            .environment(stores)
             .environment(widgetPublication)
             .environment(healthExport)
             .environment(healthAuthorization)
@@ -105,6 +118,6 @@ struct WateredApp: App {
                 if phase == .active { healthAuthorization.refreshAuthorization() }
             }
         }
-        .modelContainer(persistenceContainer)
+        .modelContainer(stores.history)
     }
 }

@@ -802,3 +802,336 @@ passed on Xcode 27.2 (27B52), SDK 27.2 (`/tmp/watered-watch-glass-build.log`). F
 reported “Looks good” after the glass change and requested this checkpoint commit.
 This is visual acceptance, not a new exhaustive accessibility/size matrix. The ten
 focused tests above passed before these view-only refinements; no simulator suite ran.
+
+### Storage ownership boundaries — 6 December 2026 (#175, #210)
+
+`StorageModelOwnershipTests` checks the exact shared/local model membership,
+Health exclusion, retention of the legacy combined schema and store location,
+and cloud/App Group opt-out for disk and in-memory configurations. These are
+configuration regressions, not split-store migration or CloudKit sync tests.
+
+The uncommitted `feature/175-watch-storage-foundation` tree based on
+`b211a0417ceb0fa7a01d730e72d195a8c241d0eb` passed compilation of the app and test
+targets on Xcode 27.2 (27B52), iOS Simulator SDK 27.2, with signing disabled:
+
+```sh
+xcodebuild -project Watered/Watered.xcodeproj -scheme Watered \
+  -configuration Debug -sdk iphonesimulator \
+  -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath /tmp/watered-175-boundaries \
+  CODE_SIGNING_ALLOWED=NO build-for-testing
+```
+
+Result: `TEST BUILD SUCCEEDED`; log `/tmp/watered-175-boundaries-build.log`.
+This compiled the three new tests but did not execute them. Hosted unit execution
+remains pending; no local simulator suite or physical-device check ran. Existing
+`WateredDebug.swift` actor-isolation warnings remain. Diff and new-file whitespace
+checks passed. The build allocator advanced the existing build-number change;
+no database, model fields, store URLs or entitlements were changed by this slice.
+
+### Settings schema defaults — 6 December 2026 (#175, #210)
+
+`AppSettingsStoreUpgradeTests` checks generated defaults for all six required
+settings attributes, explicit first-run preferences for US/UK locales, and a real
+disk upgrade from the previous settings definition. The fixture preserves a saved
+80 imperial fl oz goal, separate US display units, creation/edit timestamps and
+goal-history identity/facts, then saves a display-unit edit and reopens again.
+It uses SwiftData's automatic opening with no custom migration plan or reset.
+
+On the uncommitted tree based on `6305685524b12a4c3c118470ee3bef3339d6a493`,
+three Swift Testing tests (including two locale cases) passed on macOS 27.2.1
+(26B131), Xcode 27.2 (27B52). A temporary Swift package at
+`/tmp/watered-175-settings-tests` compiled copies of the actual eight model/domain
+source files and the repository test file, with no model stubs. Command:
+`swift test --package-path /tmp/watered-175-settings-tests`; log
+`/tmp/watered-175-settings-tests.log`. Only isolated synthetic stores were written.
+
+This is focused macOS evidence, not iOS/watchOS runtime migration or CloudKit
+validation. The fixture contains settings and goal history, not a complete
+five-entity Health store or a split-store migration. Hosted iOS execution of these
+new tests remains pending. No user data was deleted; no simulator suite ran locally.
+
+The same tree also passed `build-for-testing` for the shared Watered scheme,
+Debug, generic iOS Simulator destination, SDK 27.2, signing off, using
+`/tmp/watered-175-boundaries` as DerivedData. Result: `TEST BUILD SUCCEEDED`;
+log `/tmp/watered-175-settings-build.log`. This compiles the new iOS tests without
+executing them. Diff/new-file whitespace checks passed.
+
+### Duplicate settings resolution — 6 December 2026 (#175, #210)
+
+`AppSettingsResolverTests` covers two first-run records, all six arrival orders of
+restored/default/older records, equal-time concurrent edits, invalid records,
+a local edit before restoration arrives, and rollback of the explicit-edit marker
+on failed saving. Selection preserves one whole goal amount/unit pair and leaves
+other records/history intact. `WidgetPublicationTests.duplicateSettingsMatchAppSelection`
+checks that app loading and widget publication select the same restored record.
+The disk upgrade fixture additionally verifies legacy settings acquire the
+conservative `hasUserEdits = true` default.
+
+On the uncommitted tree based on `466eca33fb65076f64fc4e4689d5c910c8dd5ad5`,
+nine tests in two suites passed on macOS 27.2.1 (26B131), Xcode 27.2 (27B52),
+using actual model, resolver, persistence and logging source copies in
+`/tmp/watered-175-settings-tests` (no model/logging stubs). Command:
+`swift test --package-path /tmp/watered-175-settings-tests`; log
+`/tmp/watered-175-resolver-tests.log`. The widget integration test is outside that
+focused package and requires hosted iOS execution. No simulator suite ran locally.
+
+No custom migration plan, store reset or cloud sync was added. Old records cannot
+reliably distinguish intentional choices from untouched defaults, so all legacy
+records conservatively count as saved preferences. Concurrent explicit edits use
+existing timestamps rather than a custom revision mechanism; clock skew and
+same-record CloudKit field merging are not solved or verified by these tests.
+
+Final app/test compilation passed with `build-for-testing`, Debug Watered scheme,
+generic iOS Simulator destination, SDK 27.2 and signing disabled, using
+`/tmp/watered-175-boundaries` as DerivedData. Log:
+`/tmp/watered-175-resolver-build.log` (`TEST BUILD SUCCEEDED`). This includes
+compilation, but not execution, of the widget integration test. Whitespace checks
+passed; hosted iOS execution and device/sync behaviour remain unverified for this slice.
+
+Frank reported the local settings smoke check looked good on 6 December: changing
+goal/display units, reopening, Today/widget agreement and display-unit independence.
+The installed build/device was not independently identified. This is user-reported
+local acceptance, not duplicate-restoration or cross-device sync verification.
+
+### Separate-store save recovery — 6 December 2026 (#175, #210)
+
+`SeparatedDrinkSaveTests` uses separate history-only and Health-only disk stores,
+explicitly cloud-disabled. Six cases cover failure before Health staging, failure
+before the history commit, failed activation after durable history, failed recovery
+and repeated recovery, disabled-consent/no-backfill, invalid/acknowledged state,
+and rejection of pre-existing Health work with a reused entry ID. Reopening tests
+release both containers before re-reading the same files. All data is synthetic;
+the permission fake never writes to Health.
+
+On the uncommitted tree based on `c9d3d9acdf5bc6352718a70833baf94d13ca818d`,
+six tests passed on macOS 27.2.1 (26B131), Xcode 27.2 (27B52), using copies of
+17 actual app source files and the repository test file in a temporary Swift package.
+Command: `swift test --package-path /tmp/watered-175-health-save-tests`; log:
+`/tmp/watered-175-health-save-tests.log`. An initial test compilation failure from
+inferred nonthrowing closures was corrected with explicit throwing annotations.
+
+These are injected failures around durable writes and container reopening, not an
+OS-kill/device test or a simulated disk-full SQLite failure. Production submission,
+worker startup, deletion recovery and store migration remain on the combined-store
+path. This slice supplies the separate-store save boundary and recovery tests only;
+no user database was moved or reset, and cloud sync remains disabled. Hosted iOS
+execution, device interruption and full split-store integration remain unverified.
+
+The final iOS app/test build passed on Xcode 27.2, iOS Simulator SDK 27.2,
+with the shared Watered scheme, Debug, generic iOS Simulator destination,
+`CODE_SIGNING_ALLOWED=NO build-for-testing` and DerivedData
+`/tmp/watered-175-boundaries`. Log: `/tmp/watered-175-health-save-build.log`
+(`TEST BUILD SUCCEEDED`). This compiles the tests without running a local simulator
+suite. Diff and new-file whitespace checks passed.
+
+### Storage Debug logging — 6 December 2026 (#175, #210)
+
+Duplicate selection logs only when multiple settings records exist. Separate-store
+saving logs staging, durable drink commit, activation/deferment, rejection and
+recovery outcomes. Messages are fixed strings with no identifiers, values, payloads
+or raw errors. Empty recovery is silent. Calls use the existing `wateredLog` function,
+whose logging implementation is enclosed in `#if DEBUG`; Release discards messages.
+This Release behaviour was checked in source, not through a new Release binary.
+
+On the uncommitted tree based on `f253b3e22fc5c2c5bd03ac8598512b2e87010fcf`,
+the existing actual-source macOS packages passed nine settings/upgrade tests and
+six separate-store recovery tests (Xcode 27.2, macOS 27.2.1). Logs:
+`/tmp/watered-175-settings-logs-tests.log` and
+`/tmp/watered-175-health-logs-tests.log`. Diff/whitespace checks passed.
+No simulator suite or new device check ran. Separate-store events remain confined
+to that preparation path until production store wiring is implemented.
+
+### Separate-store deletion recovery — 6 December 2026 (#175, #210)
+
+`SeparatedDrinkDeletionTests` exercises separate cloud-disabled disk stores with
+failures before the history marker, local cleanup commit and history purge. Fixtures
+reopen both stores and retry recovery. Cases cover pending/blocked save intents,
+possible writes (including an interrupted upload), already absent history, mixed
+never-started/possibly-written jobs, repeated purge failure, and preservation of
+pending/authorization-blocked/persisted-in-flight cleanup retries and acknowledgements.
+Visible drinks remain untouched. No Health I/O occurs; payload bytes are synthetic.
+
+This boundary requires no live worker request. Tests do not establish callback races,
+physical process-kill/disk-full behaviour, CloudKit tombstones or production migration.
+The combined-store app path remains active. Fixed Debug-only `wateredLog` messages
+contain no IDs, drink/Health facts, payloads or raw errors; Release behaviour continues
+to use the existing logger's compile-time guard.
+
+On the uncommitted tree based on `006353f54813d9041f3bb6ec19820c5f77103eab`,
+11 tests in the save/deletion suites passed on macOS 27.2.1 (26B131), Xcode 27.2
+(27B52), including three checkpoint cases and three cleanup-state cases. The temporary
+package uses actual source/test copies: `swift test --package-path
+/tmp/watered-175-health-save-tests`; log `/tmp/watered-175-deletion-tests.log`.
+The iOS app/test compile also passed: Debug Watered scheme, generic iOS Simulator,
+SDK 27.2, signing off, `build-for-testing`, DerivedData `/tmp/watered-175-boundaries`;
+log `/tmp/watered-175-deletion-build.log` (`TEST BUILD SUCCEEDED`). No simulator suite
+ran locally. Whitespace checks passed; hosted iOS execution remains pending.
+
+### Separate-store Health worker — 6 December 2026 (#175, #210)
+
+`SeparatedHealthWorkerTests` attaches the existing coordinator to independent history
+and Health containers. It covers startup recovery of frozen eligibility, recovery
+failure preventing I/O, deletion during suspended upload (late success and uncertain
+failure), coalesced worker calls/no overlapping I/O, cleanup with consent disabled,
+upload acknowledgement failure and disk reopening, cleanup acknowledgement failure,
+and a combined-store upload/deletion regression check. All I/O uses a recording fake;
+Health sample construction does not open or write a Health store.
+
+The worker's split attachment reads drinks from history and consent/jobs/acks from
+local Health storage. It recovers before I/O and between passes. Its deletion entry
+point hides history while a request is active, then waits for that callback before
+cleanup recovery. Fixed Debug-only messages contain no identifiers, payloads or raw
+errors. Production still uses `attach(to:)`; the current app database, store URLs,
+entitlements and cloud-disabled configuration remain unchanged.
+
+On the uncommitted tree based on `c06ec08f92be1403f7f48194b55f2ca4203917d1`,
+17 tests across save, deletion and worker suites passed on macOS 27.2.1 (26B131),
+Xcode 27.2 (27B52). Actual app/test sources were copied into the existing temporary
+package, with the real coordinator, mapping/factory, logging and Debug harness
+sources; only Health I/O is faked by the test client. Command:
+`swift test --package-path /tmp/watered-175-health-save-tests`; log:
+`/tmp/watered-175-worker-tests.log`.
+
+The final Debug Watered `build-for-testing` passed with iOS Simulator SDK 27.2,
+generic iOS Simulator destination, signing disabled and DerivedData
+`/tmp/watered-175-boundaries`; log `/tmp/watered-175-worker-build.log`
+(`TEST BUILD SUCCEEDED`). Diff/whitespace checks passed. No simulator suite ran
+locally. Hosted iOS runtime tests, physical Health behaviour, process-kill recovery,
+production store migration and CloudKit integration remain unverified for this slice.
+
+### App separate-store wiring — 6 December 2026 (#175, #210)
+
+Worker CI passed at `975e89658729e290a551833fa3e04a7c8aa52515` before app wiring:
+[hosted run](https://github.com/franksedivy/watered-ios/actions/runs/47705141444).
+The following evidence applies to the uncommitted app-wiring tree based on that revision.
+
+`AppStoresTests` covers raw copying of all five record kinds, incomplete/hidden history,
+duplicate settings, captured consent and Health retries; interruption after each store
+save and before directory publication; retry from the retained original; no recopy on
+later launches; incomplete published stores; and first installation. Debug cases check
+recovery selection across both stores and preservation of isolated Health UI fixtures.
+The separate-store widget publication test compiles with the iOS suite; it has not yet
+executed in hosted CI.
+
+The actual-source temporary macOS package passed 24 tests in four suites (copy, save,
+deletion and worker), including parameterized interruption cases, on macOS 27.2.1
+(26B131), Xcode 27.2 (27B52). Command: `swift test --package-path
+/tmp/watered-175-health-save-tests`; log: `/tmp/watered-175-app-stores-tests.log`.
+Debug Watered `build-for-testing` passed with iOS Simulator SDK 27.2, generic iOS
+Simulator destination, signing disabled and DerivedData `/tmp/watered-175-boundaries`;
+log: `/tmp/watered-175-app-stores-build.log`. Diff/whitespace checks passed. No local
+simulator suite ran; these changes still need hosted iOS runtime coverage.
+
+All exercised databases were synthetic. The next normal app launch performs the
+one-time copy, retains the original database and uses the separate stores afterward.
+Device review remains: confirm existing history, goal/units and Health status after
+first launch and relaunch; log/relaunch/delete a drink; verify Health cleanup, widget
+publication and Debug Health routes. Physical process-kill and disk-full behaviour
+remain unverified. Cloud sync stays disabled; Watch persistence is separate work.
+
+Frank reported the local Dev 15 checks above looked good on 6 December 2026 after
+building this app-wiring tree: existing data/settings, relaunch, add/delete and widget
+checks were requested. This is user-reported device acceptance; no individual logs,
+OS version or exact installed build number were captured. Air verification and the
+Debug recovery routes remain unconfirmed.
+
+### Watch-local storage preparation — 6 December 2026 (#175, #210)
+
+Frank also reported the Air checks looked good for the preceding iPhone app-store
+split. Exact installed build/OS and individual logs were not supplied.
+
+On the uncommitted tree based on `8affa2ebaad31d3edaeb87128ccf75bf430021e3`,
+`WateredWatchTests/WatchLocalStoreTests.swift` covers local schema membership and
+configuration, captured facts surviving disk reopening, failed insertion preserving
+prior history, retry/duplicate rejection and opening errors without fallback/reset.
+These tests belong to the existing iOS-hosted unit target, not a watchOS test runner.
+
+The actual-source macOS package passed 28 tests in five suites, including four new
+Watch storage tests, on macOS 27.2.1 (26B131), Xcode 27.2 (27B52):
+`swift test --package-path /tmp/watered-175-health-save-tests`;
+log `/tmp/watered-175-watch-tests.log`. The metadata-only probe was refreshed in
+[the current schema evidence](review/175/schema-metadata-current.txt).
+
+Compile-only checks passed with signing disabled: Debug `WateredWatch` generic
+watchOS Simulator build (SDK 27.2, DerivedData `/tmp/watered-175-watch`, log
+`/tmp/watered-175-watch-build.log`) and Debug `Watered` generic iOS Simulator
+`build-for-testing` (SDK 27.2, DerivedData `/tmp/watered-175-boundaries`, log
+`/tmp/watered-175-watch-ios-build.log`). Initial sandbox attempts lacked compiler
+cache/Xcode service access; the permitted compile/test retries passed. No local
+simulator suites ran, and no personal database was inspected.
+
+Hosted iOS execution of these new tests remains pending. A physical Watch launch and
+relaunch should keep Today unchanged and log `Watch local store opened; cloud disabled.`
+in Debug. This establishes opening only: Today intentionally has no real save control.
+Physical Watch save/restart, watchOS runtime metadata evidence, actual process-kill
+failure recovery and CloudKit generated managed-object-model acceptance remain
+unverified. Neither entitlements nor production/development cloud sync were enabled.
+
+Frank reported the Watch check looked good on 6 December 2026 after the requested
+launch/relaunch smoke check with Today unchanged. This is user-reported acceptance
+of local opening and the existing screen, not physical save/restart coverage. Exact
+installed revision/build, watchOS version and individual log output were not captured.
+
+### Isolated Watch storage diagnostic — 6 December 2026 (#175, #210)
+
+Debug builds expose **Menu → Storage check**. The diagnostic opens only
+`Application Support/WatchStorageDiagnostic-v1/synthetic.store`; it never uses the
+normal `WatchHistory` container. Both use the same cloud-disabled storage boundary.
+Two fixed synthetic identities and captured facts permit read-back after a real
+relaunch. Verification compares identity, amount/unit, timestamps, source, captured
+snapshot and deletion state. Failure hides the success count and never resets data.
+Reset is explicitly confirmed and deletes only diagnostic rows, not database files.
+
+Device sequence:
+1. Open Storage check; expect **Verified rows: 0** (or explicitly reset an old run).
+2. Tap **Save baseline**; expect **1**. Force-quit/relaunch the app and reopen Storage
+   check; expect **1** with verification success.
+3. Tap **Simulate failed save**; expect rollback verified and **1**. Relaunch again;
+   expect **1**, with the first row's facts intact.
+4. Tap **Retry save**; expect **2**. Relaunch and verify **2**. Save/retry controls are
+   disabled for the completed state, preventing additional rows.
+5. Optionally confirm **Reset synthetic data**; expect **0**. Today remains sample-driven.
+
+The injected error occurs immediately before the second row's commit; it proves
+rollback and retry, not a physical process kill during a database write. No Health
+export, catalogue lookup, sync, or real-history mutation occurs. Logs are fixed,
+Debug-only messages without identifiers, payloads or raw errors. The menu, view and
+diagnostic model are compiled out of Release.
+
+On the uncommitted tree based on `c8853c009449a51158d4b4c9350f95b790d467a1`,
+the actual-source macOS package passed 30 tests in six suites, including diagnostic
+reopen/failure/retry/reset, altered-fact detection and adjacent-store preservation.
+Environment: macOS 27.2.1 (26B131), Xcode 27.2 (27B52). Command:
+`swift test --package-path /tmp/watered-175-health-save-tests`; log:
+`/tmp/watered-175-diagnostic-tests.log`. The tests run in the iOS-hosted unit target
+in CI; they are not watchOS runtime tests. Physical Watch diagnostic execution and
+hosted execution of the new tests remain pending.
+
+Compile-only verification passed for Debug and Release `WateredWatch` (generic watchOS
+Simulator, SDK 27.2, signing off, DerivedData `/tmp/watered-175-watch`) and Debug
+`Watered` `build-for-testing` (generic iOS Simulator, SDK 27.2, signing off, DerivedData
+`/tmp/watered-175-boundaries`). Logs: `/tmp/watered-175-diagnostic-watch-build.log`,
+`/tmp/watered-175-diagnostic-release-build.log`, `/tmp/watered-175-diagnostic-ios-build.log`.
+The Release executable contained none of the diagnostic type, synthetic filename or
+failure-button strings checked. Diff/whitespace checks passed. No local simulator
+suite was executed. An initial non-Equatable amount comparison was corrected before
+these passing checks.
+
+Frank reported the diagnostic sequence looked good on the physical Watch on
+6 December 2026 after the requested baseline save/relaunch, injected failure/relaunch
+and retry/relaunch checks. This is user-reported acceptance; exact installed build,
+watchOS version and individual logs were not captured. Optional reset was not
+separately confirmed. Actual termination during a write remains outside this check.
+
+### Generated Core Data inspection — 6 December 2026 (#175, #210)
+
+[Runtime evidence and reproduction](review/175/core-data-model-inspection.md) records
+metadata-only executables built from the actual shared models at `3df8e36` and run
+on the already-booted iOS 27.2 and watchOS 27.2 simulators using Xcode 27.2. Both
+returned zero and produced matching metadata: 3 entities, 33 attributes, required
+defaults present, no unique constraints or relationships, and no Health entities.
+No simulator test suite or app was launched; no persistent store or cloud connection
+was opened. No application code changed, so existing suites were not repeated.
+Whitespace and local evidence-link checks passed. Signed-device model inspection and
+CloudKit server validation are not established by these simulator probes.

@@ -22,11 +22,18 @@ struct HealthRecoverySelection: Equatable {
 /// Fetches committed snapshots only. Never saves, recalculates estimates, or changes acknowledgement state.
 @MainActor
 enum HealthRecoverySelectionReader {
-    static func read(in container: ModelContainer, interval: DateInterval) throws -> HealthRecoverySelection {
+    /// Reads acknowledged local exports alongside their corresponding history records.
+    /// - Parameters:
+    ///   - container: Health work container (or the legacy combined container).
+    ///   - interval: Half-open date bounds for recorded drinks.
+    ///   - history: Separate history container; nil retains combined-store test compatibility.
+    /// - Returns: Eligible frozen specifications and exclusion counts, without mutation.
+    /// - Throws: Fetch, invalid-range or duplicate-identity errors.
+    static func read(in container: ModelContainer, interval: DateInterval, history: ModelContainer? = nil) throws -> HealthRecoverySelection {
         guard interval.start < interval.end else { throw HealthRecoveryFailure.selectionChanged }
         let context = ModelContext(container)
         context.autosaveEnabled = false
-        let drinks = try context.fetch(FetchDescriptor<PersistentDrinkEntry>())
+        let drinks = try ModelContext(history ?? container).fetch(FetchDescriptor<PersistentDrinkEntry>())
         let grouped = Dictionary(grouping: drinks, by: \.id)
         let rows = try context.fetch(FetchDescriptor<PersistentHealthExport>())
         var selected: [HealthSampleSpecification] = []

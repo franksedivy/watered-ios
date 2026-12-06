@@ -77,6 +77,7 @@ struct WateredTabView: View {
     // MARK: - Persistence
     /// The app-supplied context used for drink and settings persistence.
     @Environment(\.modelContext) private var modelContext
+    @Environment(AppStores.self) private var appStores: AppStores?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(WidgetPublicationCoordinator.self) private var widgetPublication: WidgetPublicationCoordinator?
     @Environment(HealthExportCoordinator.self) private var healthExport: HealthExportCoordinator?
@@ -193,10 +194,11 @@ struct WateredTabView: View {
                 widgetPublication?.reconcile(in: modelContext.container)
             }
             .onChange(of: scenePhase, initial: true) { _, phase in
-                healthExport?.attach(to: modelContext.container)
+                if appStores == nil { healthExport?.attach(to: modelContext.container) }
                 healthExport?.setActive(phase == .active)
                 if phase == .active {
                     refreshActiveCalendarDay()
+                    loadPersistedAppSettings()
                     widgetPublication?.reconcile(in: modelContext.container)
                 } else {
                     widgetPublication?.flushReload()
@@ -413,7 +415,7 @@ struct WateredTabView: View {
     
     private func needsHealthCleanupNotice(for ids: Set<UUID>) throws -> Bool {
         guard healthExport != nil else { return false }
-        return try HealthExportPersistence.needsCleanupNotice(for: ids, in: ModelContext(modelContext.container))
+        return try HealthExportPersistence.needsCleanupNotice(for: ids, in: ModelContext(appStores?.health ?? modelContext.container))
     }
 
     /// Deletes one logical drink entry identified by its stable UUID.
@@ -440,7 +442,13 @@ struct WateredTabView: View {
         _ entriesToDelete: [PersistentDrinkEntry]
     ) throws {
         let deletedIDs = try publishingCommittedChange {
-            try DrinkEntryPersistence.delete(
+            if appStores != nil, let healthExport {
+                if modelContext.hasChanges { try modelContext.save() }
+                let ids = Set(entriesToDelete.map(\.id))
+                _ = try healthExport.delete(entryIDs: ids)
+                return ids
+            }
+            return try DrinkEntryPersistence.delete(
                 entriesToDelete,
                 in: modelContext,
                 tracksHealthExports: healthExport != nil
@@ -509,18 +517,27 @@ struct WateredTabView: View {
     /// or tracking simulated failures.
     ///
     /// - Parameter entry: The drink to persist.
-    /// - Throws: A persistence, capture or callback error, including duplicate identity.
-    ///   Preliminary pending-edit save and lookup errors propagate without rollback;
-    ///   failures after insertion roll back the new transaction, preserving earlier commits.
+    /// - Throws: A persistence, capture or callback error before the drink commits, including duplicate identity.
+    ///   Split-store staging remains recoverable if the history save fails. Once the drink commits,
+    ///   deferred Health activation is success, not a reason to resubmit. Standalone previews retain
+    ///   the combined-store boundary; unrelated pending edits commit before either save path.
     /// - Important: Store updates, analytics, and presentation are handled by the caller.
     private func persistDrinkEntry(_ entry: DrinkEntry) throws {
         try publishingCommittedChange {
-            try DrinkEntryPersistence.save(
-                entry,
-                in: modelContext,
-                healthClient: healthExport?.client,
-                beforeSave: beforeDrinkSave
-            )
+            if let appStores, let healthExport {
+                if modelContext.hasChanges { try modelContext.save() }
+                _ = try SeparatedDrinkSave.save(entry, history: appStores.history,
+                    health: appStores.health, client: healthExport.client, beforeCommit: { stage in
+                        if case .saveDrink = stage { try beforeDrinkSave() }
+                    })
+            } else {
+                try DrinkEntryPersistence.save(
+                    entry,
+                    in: modelContext,
+                    healthClient: healthExport?.client,
+                    beforeSave: beforeDrinkSave
+                )
+            }
         }
     }
 
