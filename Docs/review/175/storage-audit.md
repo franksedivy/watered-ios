@@ -118,3 +118,9 @@ This opens no persistent container and touches no user database. It is not an iO
 Existing tests were **reviewed, not rerun**: `AppSettingsPersistenceTests` covers local settings/history, rollback and disk reopening; `AlcoholStoreUpgradeTests` covers a narrower additive drink-model upgrade; `HealthExportTests` covers local atomic rollback, frozen retry state, deletion and disk recovery. None establishes the proposed full split-store upgrade, cross-device settings restoration or Watch persistence. Agent simulator suites remain hosted-CI work under the repository guard.
 
 Issue #175 remains incomplete. This records the audit and current compatibility obstacles; generated model validation on both platforms, migration/recovery, deterministic duplicate preferences, structural Health exclusion, and Watch persistence acceptance still need implementation/evidence. Production sync remains disabled. No issue completion, commit or PR is implied by this report.
+
+## Final preparation review
+
+See [schema and capabilities review](schema-capabilities-review.md) for the
+6 December source/configuration inventory, proposed capabilities plan and acceptance
+limitations. It does not enable cloud sync or declare #175 complete.

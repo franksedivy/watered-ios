@@ -1,0 +1,40 @@
+platform=iOS
+os=Version 27.2 (Build 24B8117)
+entities=3
+entity=PersistentAppSettings constraints=0 relationships=0
+  createdAt type=900 optional=false default=present transient=false
+  dailyGoalUnitID type=700 optional=false default=present transient=false
+  dailyGoalValue type=500 optional=false default=present transient=false
+  displayUnitID type=700 optional=false default=present transient=false
+  hasUserEdits type=800 optional=false default=present transient=false
+  id type=700 optional=false default=present transient=false
+  updatedAt type=900 optional=false default=present transient=false
+entity=PersistentDrinkEntry constraints=0 relationships=0
+  alcoholABV type=500 optional=true default=absent transient=false
+  alcoholABVUpperBound type=500 optional=true default=absent transient=false
+  caffeineAmount type=500 optional=true default=absent transient=false
+  caffeineVariantID type=700 optional=true default=absent transient=false
+  calculationVersion type=700 optional=true default=absent transient=false
+  catalogueDrinkID type=700 optional=true default=absent transient=false
+  catalogueDrinkName type=700 optional=true default=absent transient=false
+  catalogueSchemaVersion type=300 optional=true default=absent transient=false
+  catalogueVersion type=700 optional=true default=absent transient=false
+  createdAt type=900 optional=false default=present transient=false
+  deletedAt type=900 optional=true default=absent transient=false
+  hydrationContribution type=500 optional=true default=absent transient=false
+  id type=1100 optional=false default=present transient=false
+  isNonAlcoholic type=800 optional=true default=absent transient=false
+  loggedAt type=900 optional=false default=present transient=false
+  shotCount type=300 optional=true default=absent transient=false
+  source type=700 optional=false default=present transient=false
+  unitID type=700 optional=false default=present transient=false
+  updatedAt type=900 optional=false default=present transient=false
+  volumeValue type=500 optional=false default=present transient=false
+  waterAmount type=500 optional=true default=absent transient=false
+entity=PersistentHydrationGoalChange constraints=0 relationships=0
+  changedAt type=900 optional=false default=present transient=false
+  goalUnitID type=700 optional=false default=present transient=false
+  goalValue type=500 optional=false default=present transient=false
+  id type=1100 optional=false default=present transient=false
+  source type=700 optional=false default=present transient=false
+Inspection complete; no stores opened, no cloud initialized.

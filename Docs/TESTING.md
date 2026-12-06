@@ -1123,3 +1123,15 @@ Frank reported the diagnostic sequence looked good on the physical Watch on
 and retry/relaunch checks. This is user-reported acceptance; exact installed build,
 watchOS version and individual logs were not captured. Optional reset was not
 separately confirmed. Actual termination during a write remains outside this check.
+
+### Generated Core Data inspection — 6 December 2026 (#175, #210)
+
+[Runtime evidence and reproduction](review/175/core-data-model-inspection.md) records
+metadata-only executables built from the actual shared models at `3df8e36` and run
+on the already-booted iOS 27.2 and watchOS 27.2 simulators using Xcode 27.2. Both
+returned zero and produced matching metadata: 3 entities, 33 attributes, required
+defaults present, no unique constraints or relationships, and no Health entities.
+No simulator test suite or app was launched; no persistent store or cloud connection
+was opened. No application code changed, so existing suites were not repeated.
+Whitespace and local evidence-link checks passed. Signed-device model inspection and
+CloudKit server validation are not established by these simulator probes.
