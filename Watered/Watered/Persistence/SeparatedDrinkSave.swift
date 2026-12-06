@@ -40,6 +40,7 @@ enum SeparatedDrinkSave {
         let id = entry.id
         guard try historyContext.fetchCount(FetchDescriptor<PersistentDrinkEntry>(
             predicate: #Predicate { $0.id == id })) == 0 else {
+            wateredLog("Separate-store save rejected: duplicate drink.")
             throw DrinkEntryPersistence.SaveError.duplicateEntry
         }
         // Settle previously interrupted saves before staging any new work.
@@ -48,6 +49,7 @@ enum SeparatedDrinkSave {
         local.autosaveEnabled = false
         guard try local.fetchCount(FetchDescriptor<PersistentHealthExport>(
             predicate: #Predicate { $0.entryID == id })) == 0 else {
+            wateredLog("Separate-store save rejected: existing Health work.")
             throw SaveError.existingHealthWork
         }
         do {
@@ -59,20 +61,30 @@ enum SeparatedDrinkSave {
             }
             try beforeCommit(.stageHealth)
             try local.save()
+            wateredLog("Separate-store Health staging committed.")
         } catch {
             local.rollback()
+            wateredLog("Separate-store Health staging failed.")
             throw error
         }
         // This call commits only history. Eligibility was already frozen in the local store.
-        try DrinkEntryPersistence.save(entry, in: historyContext, beforeSave: {
-            try beforeCommit(.saveDrink)
-        })
+        do {
+            try DrinkEntryPersistence.save(entry, in: historyContext, beforeSave: {
+                try beforeCommit(.saveDrink)
+            })
+            wateredLog("Separate-store drink committed.")
+        } catch {
+            wateredLog("Separate-store drink save failed; staging awaits recovery.")
+            throw error
+        }
         do {
             try recover(history: history, health: health, beforeSave: {
                 try beforeCommit(.activateHealth)
             })
+            wateredLog("Separate-store save completed; Health activation settled.")
             return .saved
         } catch {
+            wateredLog("Separate-store drink saved; Health activation deferred.")
             return .savedWithPendingHealthActivation
         }
     }
@@ -91,11 +103,12 @@ enum SeparatedDrinkSave {
         let local = ModelContext(health)
         local.autosaveEnabled = false
         let shared = ModelContext(history)
-        let pending = try local.fetch(FetchDescriptor<PersistentHealthExport>(predicate: #Predicate {
-            $0.status == "awaitingDrink" || $0.status == "awaitingDrinkInvalid"
-        }))
-        guard !pending.isEmpty else { return }
         do {
+            let pending = try local.fetch(FetchDescriptor<PersistentHealthExport>(predicate: #Predicate {
+                $0.status == "awaitingDrink" || $0.status == "awaitingDrinkInvalid"
+            }))
+            guard !pending.isEmpty else { return }
+            wateredLog("Separate-store Health recovery started.")
             for row in pending {
                 let id = row.entryID
                 let visible = try shared.fetch(FetchDescriptor<PersistentDrinkEntry>(
@@ -108,8 +121,10 @@ enum SeparatedDrinkSave {
             }
             try beforeSave()
             try local.save()
+            wateredLog("Separate-store Health recovery committed.")
         } catch {
             local.rollback()
+            wateredLog("Separate-store Health recovery failed; retry needed.")
             throw error
         }
     }

@@ -924,3 +924,20 @@ with the shared Watered scheme, Debug, generic iOS Simulator destination,
 `/tmp/watered-175-boundaries`. Log: `/tmp/watered-175-health-save-build.log`
 (`TEST BUILD SUCCEEDED`). This compiles the tests without running a local simulator
 suite. Diff and new-file whitespace checks passed.
+
+### Storage Debug logging — 6 December 2026 (#175, #210)
+
+Duplicate selection logs only when multiple settings records exist. Separate-store
+saving logs staging, durable drink commit, activation/deferment, rejection and
+recovery outcomes. Messages are fixed strings with no identifiers, values, payloads
+or raw errors. Empty recovery is silent. Calls use the existing `wateredLog` function,
+whose logging implementation is enclosed in `#if DEBUG`; Release discards messages.
+This Release behaviour was checked in source, not through a new Release binary.
+
+On the uncommitted tree based on `f253b3e22fc5c2c5bd03ac8598512b2e87010fcf`,
+the existing actual-source macOS packages passed nine settings/upgrade tests and
+six separate-store recovery tests (Xcode 27.2, macOS 27.2.1). Logs:
+`/tmp/watered-175-settings-logs-tests.log` and
+`/tmp/watered-175-health-logs-tests.log`. Diff/whitespace checks passed.
+No simulator suite or new device check ran. Separate-store events remain confined
+to that preparation path until production store wiring is implemented.

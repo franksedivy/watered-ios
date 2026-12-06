@@ -14,11 +14,17 @@ enum AppSettingsResolver {
     /// - Returns: One whole record, or nil if none has valid units, a positive finite goal
     ///   and finite timestamps. Amount and unit always come from the same record.
     static func preferred(in records: [PersistentAppSettings]) -> PersistentAppSettings? {
-        records.filter {
+        let selected = records.filter {
             $0.appSettings() != nil && $0.dailyGoalValue.isFinite && $0.dailyGoalValue > 0
                 && $0.createdAt.timeIntervalSince1970.isFinite
                 && $0.updatedAt.timeIntervalSince1970.isFinite
         }.max(by: precedes)
+        if records.count > 1 {
+            wateredLog(selected == nil
+                ? "Settings duplicates: no valid preference."
+                : "Settings duplicates: preferred record selected.")
+        }
+        return selected
     }
 
     /// Orders valid candidates by user intent, edit time and a stable semantic tie-breaker.
