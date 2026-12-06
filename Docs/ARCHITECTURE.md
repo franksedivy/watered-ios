@@ -45,6 +45,13 @@ The app owns SwiftData and Health export. `PrimaryStoreConfiguration` keeps the
 existing database in the app sandbox even with the widget App Group configured.
 A store-open failure leaves the database in place.
 
+`StorageModelOwnership` classifies drinks, settings and goal history as shared-data
+candidates, and Health consent/export records as device-local. The primary schema
+still combines both lists in the same unnamed store with CloudKit disabled. This
+boundary does not split or migrate storage; preserving cross-store save and cleanup
+recovery is required before that later change. `StorageModelOwnershipTests` guards
+the model membership, existing configuration location and explicit cloud opt-out.
+
 `WidgetPublicationCoordinator` reads committed settings and restorable drinks
 in a fresh context, then derives the same daily totals as Today. Successful
 drink, deletion and settings actions trigger publication. Launch, foreground

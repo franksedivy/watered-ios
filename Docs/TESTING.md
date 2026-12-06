@@ -802,3 +802,29 @@ passed on Xcode 27.2 (27B52), SDK 27.2 (`/tmp/watered-watch-glass-build.log`). F
 reported “Looks good” after the glass change and requested this checkpoint commit.
 This is visual acceptance, not a new exhaustive accessibility/size matrix. The ten
 focused tests above passed before these view-only refinements; no simulator suite ran.
+
+### Storage ownership boundaries — 6 December 2026 (#175, #210)
+
+`StorageModelOwnershipTests` checks the exact shared/local model membership,
+Health exclusion, retention of the legacy combined schema and store location,
+and cloud/App Group opt-out for disk and in-memory configurations. These are
+configuration regressions, not split-store migration or CloudKit sync tests.
+
+The uncommitted `feature/175-watch-storage-foundation` tree based on
+`b211a0417ceb0fa7a01d730e72d195a8c241d0eb` passed compilation of the app and test
+targets on Xcode 27.2 (27B52), iOS Simulator SDK 27.2, with signing disabled:
+
+```sh
+xcodebuild -project Watered/Watered.xcodeproj -scheme Watered \
+  -configuration Debug -sdk iphonesimulator \
+  -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath /tmp/watered-175-boundaries \
+  CODE_SIGNING_ALLOWED=NO build-for-testing
+```
+
+Result: `TEST BUILD SUCCEEDED`; log `/tmp/watered-175-boundaries-build.log`.
+This compiled the three new tests but did not execute them. Hosted unit execution
+remains pending; no local simulator suite or physical-device check ran. Existing
+`WateredDebug.swift` actor-isolation warnings remain. Diff and new-file whitespace
+checks passed. The build allocator advanced the existing build-number change;
+no database, model fields, store URLs or entitlements were changed by this slice.
