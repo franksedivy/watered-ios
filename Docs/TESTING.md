@@ -1035,3 +1035,40 @@ building this app-wiring tree: existing data/settings, relaunch, add/delete and 
 checks were requested. This is user-reported device acceptance; no individual logs,
 OS version or exact installed build number were captured. Air verification and the
 Debug recovery routes remain unconfirmed.
+
+### Watch-local storage preparation — 6 December 2026 (#175, #210)
+
+Frank also reported the Air checks looked good for the preceding iPhone app-store
+split. Exact installed build/OS and individual logs were not supplied.
+
+On the uncommitted tree based on `8affa2ebaad31d3edaeb87128ccf75bf430021e3`,
+`WateredWatchTests/WatchLocalStoreTests.swift` covers local schema membership and
+configuration, captured facts surviving disk reopening, failed insertion preserving
+prior history, retry/duplicate rejection and opening errors without fallback/reset.
+These tests belong to the existing iOS-hosted unit target, not a watchOS test runner.
+
+The actual-source macOS package passed 28 tests in five suites, including four new
+Watch storage tests, on macOS 27.2.1 (26B131), Xcode 27.2 (27B52):
+`swift test --package-path /tmp/watered-175-health-save-tests`;
+log `/tmp/watered-175-watch-tests.log`. The metadata-only probe was refreshed in
+[the current schema evidence](review/175/schema-metadata-current.txt).
+
+Compile-only checks passed with signing disabled: Debug `WateredWatch` generic
+watchOS Simulator build (SDK 27.2, DerivedData `/tmp/watered-175-watch`, log
+`/tmp/watered-175-watch-build.log`) and Debug `Watered` generic iOS Simulator
+`build-for-testing` (SDK 27.2, DerivedData `/tmp/watered-175-boundaries`, log
+`/tmp/watered-175-watch-ios-build.log`). Initial sandbox attempts lacked compiler
+cache/Xcode service access; the permitted compile/test retries passed. No local
+simulator suites ran, and no personal database was inspected.
+
+Hosted iOS execution of these new tests remains pending. A physical Watch launch and
+relaunch should keep Today unchanged and log `Watch local store opened; cloud disabled.`
+in Debug. This establishes opening only: Today intentionally has no real save control.
+Physical Watch save/restart, watchOS runtime metadata evidence, actual process-kill
+failure recovery and CloudKit generated managed-object-model acceptance remain
+unverified. Neither entitlements nor production/development cloud sync were enabled.
+
+Frank reported the Watch check looked good on 6 December 2026 after the requested
+launch/relaunch smoke check with Today unchanged. This is user-reported acceptance
+of local opening and the existing screen, not physical save/restart coverage. Exact
+installed revision/build, watchOS version and individual log output were not captured.

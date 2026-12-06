@@ -1,0 +1,36 @@
+PersistentAppSettings
+  createdAt: optional=false, default=present
+  dailyGoalUnitID: optional=false, default=present
+  dailyGoalValue: optional=false, default=present
+  displayUnitID: optional=false, default=present
+  hasUserEdits: optional=false, default=present
+  id: optional=false, default=present
+  updatedAt: optional=false, default=present
+PersistentDrinkEntry
+  alcoholABV: optional=true, default=absent
+  alcoholABVUpperBound: optional=true, default=absent
+  caffeineAmount: optional=true, default=absent
+  caffeineVariantID: optional=true, default=absent
+  calculationVersion: optional=true, default=absent
+  catalogueDrinkID: optional=true, default=absent
+  catalogueDrinkName: optional=true, default=absent
+  catalogueSchemaVersion: optional=true, default=absent
+  catalogueVersion: optional=true, default=absent
+  createdAt: optional=false, default=present
+  deletedAt: optional=true, default=absent
+  hydrationContribution: optional=true, default=absent
+  id: optional=false, default=present
+  isNonAlcoholic: optional=true, default=absent
+  loggedAt: optional=false, default=present
+  shotCount: optional=true, default=absent
+  source: optional=false, default=present
+  unitID: optional=false, default=present
+  updatedAt: optional=false, default=present
+  volumeValue: optional=false, default=present
+  waterAmount: optional=true, default=absent
+PersistentHydrationGoalChange
+  changedAt: optional=false, default=present
+  goalUnitID: optional=false, default=present
+  goalValue: optional=false, default=present
+  id: optional=false, default=present
+  source: optional=false, default=present

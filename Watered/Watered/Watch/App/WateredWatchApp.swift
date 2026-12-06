@@ -1,8 +1,20 @@
 import SwiftUI
 
-/// Entry point for the sample-only Watch app; owns no storage or synchronization.
+/// Entry point for the sample-driven Watch app with independent local storage and no synchronization.
 @main
 struct WateredWatchApp: App {
+    private let localStore: WatchLocalStore
+
+    /// Opens the Watch sandbox store; isolated previews never open personal storage.
+    init() {
+        do {
+            localStore = try WatchLocalStore(inMemory:
+                ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1")
+        } catch {
+            fatalError("Unable to open Watch local storage. No data has been reset.")
+        }
+    }
+
     /// The Today review scene, initialized from the optional Debug fixture argument.
     var body: some Scene {
         WindowGroup { WatchTodayView(sample: initialSample) }

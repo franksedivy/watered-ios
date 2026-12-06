@@ -129,6 +129,20 @@ cloud restoration must not be treated as deletion. Remote tombstones, account ch
 Watch persistence and CloudKit integration remain separate work. Fixed Debug-only
 `wateredLog` messages contain no record identities, payloads or raw errors.
 
+### Watch-local preparation
+
+`SharedHistorySchema` supplies the same three history models to both targets, without
+any Health dependency. `WatchLocalStore` opens a named `WatchHistory` store in the
+Watch sandbox with App Group discovery and CloudKit disabled. Startup screens the
+generated SwiftData attribute metadata for required defaults/optionality; this does
+not validate a CloudKit environment. Opening errors fail visibly without reset.
+
+The Watch save boundary uses a fresh context, rejects duplicate IDs and rolls back
+failed insertions. It preserves resolved snapshots without catalogue lookup or Health
+work. Today remains entirely sample-driven and never calls the save API; opening the
+store does not seed synthetic drinks into real storage. No Watch widget access or
+entitlements are introduced. Future widget storage must remain local to the Watch.
+
 ## Settings and goal history
 
 SwiftData stores drink entries, app settings and goal-change records. `PersistentAppSettings` declares schema defaults for all required fields; its explicit initializer still captures locale-aware first-run settings and supplied preferences. Existing rows retain their saved values through automatic store opening; no custom migration or reset is introduced by this defaults change. `AppSettingsPersistence.loadOrCreate` creates first-run settings and a baseline goal record together. Profile edits use a draft; dismissal saves the final changed goal once. Unchanged goals create no additional record. A failed goal save preserves the applied goal.

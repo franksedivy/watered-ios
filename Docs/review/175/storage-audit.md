@@ -3,7 +3,30 @@
 Audited 5 December 2026 on `feature/175-watch-storage-foundation`, revision
 `b211a0417ceb0fa7a01d730e72d195a8c241d0eb`. Context: [#175](https://github.com/franksedivy/watered-ios/issues/175), [#210](https://github.com/franksedivy/watered-ios/issues/210), and Health ownership [#215](https://github.com/franksedivy/watered-ios/issues/215).
 
-## Outcome
+## Implementation update — 6 December 2026
+
+The audit below describes the original baseline. Subsequent work on this branch now
+provides schema defaults, deterministic settings resolution, separate iPhone stores,
+one-time copying and recoverable Health save/deletion/worker integration. Frank
+reported successful Dev 15 and Air checks. See [current architecture](../../ARCHITECTURE.md#separate-local-stores-175)
+and [verification](../../TESTING.md#watch-local-storage-preparation--6-december-2026-175-210).
+
+The Watch now compiles the exact same three history models through `SharedHistorySchema`
+and opens its own cloud-disabled sandbox container. Today remains sample-driven.
+[Refreshed metadata](schema-metadata-current.txt) shows declaration defaults for all
+required shared attributes, including settings. That output is generated on macOS;
+compile success on iOS/watchOS is not runtime CloudKit compatibility evidence.
+Watch startup also performs the default/optionality screen, without cloud access.
+Health model sources are excluded from the Watch target.
+
+Remaining: runtime evidence on watchOS, signed capabilities/development CloudKit
+validation under separate authorization, production schema evolution limits and
+remote deletion/account safety. No CloudKit or new App Group entitlement was added.
+A future Watch widget needs its own Watch-local data access; same-name iPhone groups
+do not share files across devices. Existing additive-only production evolution
+constraints remain relevant and no production schema has been initialized here.
+
+## Original audit outcome
 
 The current local store must not simply be switched to CloudKit. Three models are candidates for shared data, but Health state shares their store today, settings lack schema defaults and deterministic duplicate handling, and save/deletion recovery depends on same-store transactions. This audit identifies a migration sequence; it does not enable sync or validate an upgrade.
 
