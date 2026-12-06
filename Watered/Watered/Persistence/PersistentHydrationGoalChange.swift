@@ -20,6 +20,16 @@ final class PersistentHydrationGoalChange {
     var changedAt: Date = Date()
     var source: String = "appDefault"
     
+    /// Copies every stored field for the one-time store split, without remapping or saving.
+    /// - Parameter record: The original persisted row, including incomplete or hidden facts.
+    init(copying record: PersistentHydrationGoalChange) {
+        self.id = record.id
+        self.goalValue = record.goalValue
+        self.goalUnitID = record.goalUnitID
+        self.changedAt = record.changedAt
+        self.source = record.source
+    }
+
     /// Creates a storage record from an existing goal change.
     ///
     /// This only constructs the record; the persistence boudnary inserts and saves it.

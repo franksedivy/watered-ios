@@ -61,6 +61,32 @@ final class PersistentDrinkEntry {
     var alcoholABV: Double? = nil
     var alcoholABVUpperBound: Double? = nil
 
+    /// Copies every stored field for the one-time store split, without remapping or saving.
+    /// - Parameter record: The original persisted row, including incomplete or hidden facts.
+    init(copying record: PersistentDrinkEntry) {
+        self.id = record.id
+        self.volumeValue = record.volumeValue
+        self.unitID = record.unitID
+        self.loggedAt = record.loggedAt
+        self.createdAt = record.createdAt
+        self.updatedAt = record.updatedAt
+        self.source = record.source
+        self.deletedAt = record.deletedAt
+        self.catalogueDrinkID = record.catalogueDrinkID
+        self.catalogueDrinkName = record.catalogueDrinkName
+        self.caffeineVariantID = record.caffeineVariantID
+        self.shotCount = record.shotCount
+        self.hydrationContribution = record.hydrationContribution
+        self.caffeineAmount = record.caffeineAmount
+        self.waterAmount = record.waterAmount
+        self.catalogueVersion = record.catalogueVersion
+        self.calculationVersion = record.calculationVersion
+        self.catalogueSchemaVersion = record.catalogueSchemaVersion
+        self.isNonAlcoholic = record.isNonAlcoholic
+        self.alcoholABV = record.alcoholABV
+        self.alcoholABVUpperBound = record.alcoholABVUpperBound
+    }
+
     /// Copies a logged entry and its captured snapshot into storage fields.
     ///
     /// - Parameter drinkEntry: The entry whose facts and metadata must be preserved.

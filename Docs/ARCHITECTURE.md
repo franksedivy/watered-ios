@@ -41,15 +41,15 @@ unit; shortcut identity and repetition retain the original amount and preparatio
 
 ## Widget summary boundary (#189)
 
-The app owns SwiftData and Health export. `PrimaryStoreConfiguration` keeps the
-existing database in the app sandbox even with the widget App Group configured.
-A store-open failure leaves the database in place.
+The app owns SwiftData and Health export. `AppStores` keeps both active databases in
+the app sandbox even with the widget App Group configured. `PrimaryStoreConfiguration`
+retains the original combined-store definition for copying and tests. Store-open
+failure never resets the databases.
 
 `StorageModelOwnership` classifies drinks, settings and goal history as shared-data
-candidates, and Health consent/export records as device-local. The primary schema
-still combines both lists in the same unnamed store with CloudKit disabled. This
-boundary does not split or migrate storage; preserving cross-store save and cleanup
-recovery is required before that later change. `StorageModelOwnershipTests` guards
+candidates, and Health consent/export records as device-local. `AppStores` uses these
+lists for separate containers with CloudKit disabled; the legacy primary schema still
+combines them for the one-time copy and tests. `StorageModelOwnershipTests` guards
 the model membership, existing configuration location and explicit cloud opt-out.
 
 `WidgetPublicationCoordinator` reads committed settings and restorable drinks
@@ -90,49 +90,44 @@ See [the Widgets wiki page](https://github.com/franksedivy/watered-ios/wiki/Widg
 for supported layouts and [Testing](TESTING.md#widget-publication-and-timelines-191)
 for coverage and device checks.
 
-## Separate-store save preparation (#175)
+## Separate local stores (#175)
 
-`SeparatedDrinkSave` provides an independently tested save/recovery boundary for
-future separate history and device-local Health containers. Production still uses
-`DrinkEntryPersistence` with its existing combined store; this helper is not wired
-to production app launch or submission yet. The worker has an explicit separate-store
-attachment for integration tests.
+`AppStores` opens `WateredStores-v1/history.store` and `health.store` beside the
+original sandbox database. History contains drinks, settings and goal history;
+Health contains device-local consent, frozen jobs, retries and acknowledgements.
+Both schemas/configurations explicitly disable CloudKit. The widget still reads its
+local JSON cache, published from committed history/settings; App Groups do not move
+the primary stores or provide cross-device sharing.
 
-The durable order is frozen Health intents (blocked), local drink commit, then
-Health activation. A failed history save leaves blocked work for recovery to discard.
-A failed activation after history commits returns saved-with-pending-activation,
-never a failed-drink result. Recovery checks local history, activates only the original
-intents and leaves pending/in-flight/acknowledged jobs unchanged. It does not recapture
-permissions or backfill. Calls are synchronous and serialized on the main actor.
+On first opening, all five original record kinds are copied field-for-field into
+an unpublished sibling directory. Incomplete/hidden snapshots, duplicates, timestamps
+and Health state are preserved without domain remapping or backfill. Both stores
+commit and their row counts are checked before the directory is published with one
+move. The original database is retained and no longer used for app writes. A failed
+copy discards only its unpublished staging directory and can retry from the original.
+A crash can leave an unused staging directory; it never becomes the active database.
+Published stores are never recopied or silently reset, including when opening fails.
+This is a one-time local copy, not a bidirectional migration or downgrade mechanism.
 
-The future integration must open both authoritative local stores and recover before
-starting its worker. `HealthExportCoordinator.attach(history:health:)` recovers
-before processing and between passes; drink lookups use history while consent,
-retries and acknowledgements use the local Health container. Production still calls
-`attach(to:)` and retains its combined store. App/store migration wiring is separate. Recovery must not treat an empty, partially restored cloud replica as proof
-that an originally local drink save failed. No cloud configuration or data reset is
-part of this preparation.
+`WateredApp` installs history as the default model container and attaches the worker
+to both stores before views activate it. Health settings, status, cleanup and Debug
+export views receive the Health container. Explicit Debug recovery reads local
+acknowledgements alongside the separate history container. Isolated launch fixtures
+are seeded in memory and copied into the same split shape; personal stores are not
+opened by those fixtures.
 
-### Separate-store deletion recovery
+Drink saves freeze blocked Health intents first, commit history second, then activate
+those intents. Durable history is success even if activation needs retry. Deletion
+commits a history marker first, prepares local cleanup second, then removes hidden
+history. If a Health request is active, the coordinator only hides history, waits for
+the callback, and queues cleanup using fresh history reads. Recovery runs before I/O
+and between passes. Jobs survive history removal; repeated recovery preserves retries
+and acknowledgements. UI state, widgets and success analytics follow durable history.
 
-`SeparatedDrinkDeletion` first commits `deletedAt` in history, then commits local
-cleanup preparation, then purges the hidden history rows. The first commit is the
-visible-deletion success boundary; later failure returns deletion-with-pending-recovery.
-Never-started exports are cancelled. Potentially written uploads become local delete
-jobs that retain their original identity/payload independently of history. Existing
-cleanup jobs keep their retry state; acknowledged cleanup can be removed. Repeated
-recovery is safe after either store commit, including when history has already gone.
-
-This helper performs no Health I/O and is not connected to production yet. Its
-required execution boundary is startup before the worker or an idle worker with no
-live Health request; a persisted `inFlight` upload is treated as an interrupted possible
-write. During live I/O, `HealthExportCoordinator.delete(entryIDs:)` commits only the
-history marker and defers cleanup until the request settles. Late upload callbacks
-re-read history and queue cleanup rather than revive the deleted drink. Both local stores must
-be authoritative: this is not a remote-tombstone protocol or permission to interpret
-an incomplete cloud restore as deletion. No new model or migration is introduced.
-Fixed `wateredLog` messages report marker/cleanup/purge commits and deferred recovery
-through the existing Debug-only logger, without identifiers, payloads or raw errors.
+All stores must be authoritative local data: missing history during an incomplete
+cloud restoration must not be treated as deletion. Remote tombstones, account changes,
+Watch persistence and CloudKit integration remain separate work. Fixed Debug-only
+`wateredLog` messages contain no record identities, payloads or raw errors.
 
 ## Settings and goal history
 

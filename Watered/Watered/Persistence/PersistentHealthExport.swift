@@ -29,6 +29,23 @@ final class PersistentHealthExport {
     /// Set durably before I/O; failure or missing acknowledgement never proves absence.
     var mayHaveWritten: Bool = false
 
+    /// Copies every stored field for the one-time store split, without remapping or saving.
+    /// - Parameter record: The original persisted row, including incomplete or hidden facts.
+    init(copying record: PersistentHealthExport) {
+        self.identity = record.identity
+        self.entryID = record.entryID
+        self.typeID = record.typeID
+        self.payload = record.payload
+        self.policyVersion = record.policyVersion
+        self.syncVersion = record.syncVersion
+        self.operation = record.operation
+        self.status = record.status
+        self.attemptCount = record.attemptCount
+        self.nextAttemptAt = record.nextAttemptAt
+        self.failureCategory = record.failureCategory
+        self.mayHaveWritten = record.mayHaveWritten
+    }
+
     /// Creates an upload record with stable identity and the current mapping policy version.
     /// Does not decode or validate the payload, insert into a context, or save.
     /// - Parameters:
@@ -56,6 +73,14 @@ final class PersistentHealthSyncPreference {
     @Attribute(.unique) var id: String = "healthSync"
     var isEnabled: Bool = false
     var enabledAt: Date?
+
+    /// Copies every stored field for the one-time store split, without remapping or saving.
+    /// - Parameter record: The original persisted row, including incomplete or hidden facts.
+    init(copying record: PersistentHealthSyncPreference) {
+        self.id = record.id
+        self.isEnabled = record.isEnabled
+        self.enabledAt = record.enabledAt
+    }
 
     init() {}
 }

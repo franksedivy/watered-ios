@@ -999,3 +999,39 @@ generic iOS Simulator destination, signing disabled and DerivedData
 (`TEST BUILD SUCCEEDED`). Diff/whitespace checks passed. No simulator suite ran
 locally. Hosted iOS runtime tests, physical Health behaviour, process-kill recovery,
 production store migration and CloudKit integration remain unverified for this slice.
+
+### App separate-store wiring — 6 December 2026 (#175, #210)
+
+Worker CI passed at `975e89658729e290a551833fa3e04a7c8aa52515` before app wiring:
+[hosted run](https://github.com/franksedivy/watered-ios/actions/runs/47705141444).
+The following evidence applies to the uncommitted app-wiring tree based on that revision.
+
+`AppStoresTests` covers raw copying of all five record kinds, incomplete/hidden history,
+duplicate settings, captured consent and Health retries; interruption after each store
+save and before directory publication; retry from the retained original; no recopy on
+later launches; incomplete published stores; and first installation. Debug cases check
+recovery selection across both stores and preservation of isolated Health UI fixtures.
+The separate-store widget publication test compiles with the iOS suite; it has not yet
+executed in hosted CI.
+
+The actual-source temporary macOS package passed 24 tests in four suites (copy, save,
+deletion and worker), including parameterized interruption cases, on macOS 27.2.1
+(26B131), Xcode 27.2 (27B52). Command: `swift test --package-path
+/tmp/watered-175-health-save-tests`; log: `/tmp/watered-175-app-stores-tests.log`.
+Debug Watered `build-for-testing` passed with iOS Simulator SDK 27.2, generic iOS
+Simulator destination, signing disabled and DerivedData `/tmp/watered-175-boundaries`;
+log: `/tmp/watered-175-app-stores-build.log`. Diff/whitespace checks passed. No local
+simulator suite ran; these changes still need hosted iOS runtime coverage.
+
+All exercised databases were synthetic. The next normal app launch performs the
+one-time copy, retains the original database and uses the separate stores afterward.
+Device review remains: confirm existing history, goal/units and Health status after
+first launch and relaunch; log/relaunch/delete a drink; verify Health cleanup, widget
+publication and Debug Health routes. Physical process-kill and disk-full behaviour
+remain unverified. Cloud sync stays disabled; Watch persistence is separate work.
+
+Frank reported the local Dev 15 checks above looked good on 6 December 2026 after
+building this app-wiring tree: existing data/settings, relaunch, add/delete and widget
+checks were requested. This is user-reported device acceptance; no individual logs,
+OS version or exact installed build number were captured. Air verification and the
+Debug recovery routes remain unconfirmed.

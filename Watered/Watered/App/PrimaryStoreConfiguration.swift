@@ -1,10 +1,10 @@
 import SwiftData
 
-/// Keeps the existing unnamed store in the app sandbox when widget App Groups are enabled.
-/// No shared-store discovery, migration, reset or Health export ownership change.
+/// Describes the original unnamed app-sandbox store for one-time copying and combined-store tests.
+/// Production opens separate local stores through AppStores; this definition preserves the source URL.
 @MainActor
 enum PrimaryStoreConfiguration {
-    /// The existing combined schema, retained until a separately validated store migration.
+    /// The original combined schema used to read all five record kinds during the one-time copy.
     static var schema: Schema {
         Schema(StorageModelOwnership.sharedModels + StorageModelOwnership.deviceLocalModels)
     }

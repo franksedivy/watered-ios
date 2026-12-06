@@ -27,6 +27,18 @@ final class PersistentAppSettings {
     /// Only newly created first-run defaults set this to false; a committed edit sets it true.
     var hasUserEdits: Bool = true
     
+    /// Copies every stored field for the one-time store split, without remapping or saving.
+    /// - Parameter record: The original persisted row, including incomplete or hidden facts.
+    init(copying record: PersistentAppSettings) {
+        self.id = record.id
+        self.displayUnitID = record.displayUnitID
+        self.dailyGoalValue = record.dailyGoalValue
+        self.dailyGoalUnitID = record.dailyGoalUnitID
+        self.createdAt = record.createdAt
+        self.updatedAt = record.updatedAt
+        self.hasUserEdits = record.hasUserEdits
+    }
+
     /// Constructs a settings record without inserting or saving it.
     ///
     /// - Parameters:

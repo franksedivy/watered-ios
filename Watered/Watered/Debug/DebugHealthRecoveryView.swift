@@ -6,6 +6,7 @@ import SwiftData
 struct DebugHealthRecoveryView: View {
     let coordinator: HealthExportCoordinator
     @Environment(\.modelContext) private var modelContext
+    @Environment(AppStores.self) private var appStores: AppStores?
     @Environment(\.scenePhase) private var scenePhase
     @State private var session: HealthRecoverySession?
     @State private var firstDay = Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date()
@@ -85,7 +86,7 @@ struct DebugHealthRecoveryView: View {
             let container = modelContext.container
             session = HealthRecoverySession(
                 client: AppleHealthRecoveryClient(enabled: coordinator.client is AppleHealthKitClient),
-                selection: { try HealthRecoverySelectionReader.read(in: container, interval: $0) },
+                selection: { try HealthRecoverySelectionReader.read(in: container, interval: $0, history: appStores?.history) },
                 acquire: { coordinator.beginRecovery() }, release: { coordinator.endRecovery() })
         }
         .onChange(of: firstDay) { session?.invalidate() }
