@@ -19,6 +19,7 @@ final class HealthExportCoordinator {
     /// Presentation uses this to reload durable outcomes from a fresh context.
     private(set) var progressRevision = 0
     @ObservationIgnored private var context: ModelContext?
+    @ObservationIgnored private var historyContainer: ModelContainer?
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var rerunRequested = false
     @ObservationIgnored private var retryRequested = false
@@ -75,6 +76,59 @@ final class HealthExportCoordinator {
         }
         #endif
         self.context = context
+    }
+
+    /// Attaches separate stores without changing the app's existing combined-store attachment.
+    /// - Parameters:
+    ///   - history: Authoritative local drink history, fully opened before processing starts.
+    ///   - health: Device-local consent, jobs, retries and acknowledgements.
+    /// - Important: Recovery runs before I/O. Neither container may represent an incomplete restore.
+    func attach(history: ModelContainer, health: ModelContainer) {
+        guard context == nil else { return }
+        historyContainer = history
+        let local = ModelContext(health)
+        local.autosaveEnabled = false
+        context = local
+        wateredLog("Separate-store Health worker attached.")
+    }
+
+    /// Hides drinks immediately and lets the serialized worker settle any outstanding upload first.
+    /// - Parameter entryIDs: Logical identities requested for deletion.
+    /// - Returns: Durable deletion, with pending recovery when a worker request is still active.
+    /// - Throws: Not-attached or history marker errors before deletion is durable.
+    /// - Important: Use this entry point for separate stores, not direct recovery during live I/O.
+    func delete(entryIDs: Set<UUID>) throws -> SeparatedDrinkDeletion.Outcome {
+        guard let historyContainer, let context else { throw PersistenceError.notAttached }
+        guard !entryIDs.isEmpty else { return .deleted }
+        let result: SeparatedDrinkDeletion.Outcome
+        if isProcessing {
+            try SeparatedDrinkDeletion.hide(entryIDs: entryIDs, history: historyContainer,
+                at: now(), beforeSave: beforeSave)
+            result = .deletedWithPendingRecovery
+            wateredLog("Separate-store cleanup waits for active Health request.")
+        } else {
+            result = try SeparatedDrinkDeletion.delete(entryIDs: entryIDs, history: historyContainer,
+                health: context.container, at: now(), beforeCommit: { _ in try self.beforeSave() })
+        }
+        wake()
+        return result
+    }
+
+    /// Uses fresh history reads for split stores; combined-store callers retain their context.
+    /// - Parameter local: Context owning Health work.
+    /// - Returns: A context that can fetch drink rows.
+    private func historyContext(for local: ModelContext) -> ModelContext {
+        historyContainer.map { ModelContext($0) } ?? local
+    }
+
+    /// Settles interrupted cross-store writes only between Health operations.
+    /// - Parameter local: Context identifying the device-local store.
+    /// - Throws: Recovery persistence errors, preventing further Health I/O in this pass.
+    private func recoverSeparateStores(in local: ModelContext) throws {
+        guard let historyContainer else { return }
+        try SeparatedDrinkSave.recover(history: historyContainer, health: local.container, beforeSave: beforeSave)
+        try SeparatedDrinkDeletion.recover(history: historyContainer, health: local.container,
+            beforeCommit: { _ in try self.beforeSave() })
     }
 
     /// Controls foreground wake-ups and scheduled retries; activation requests a processing pass.
@@ -145,6 +199,7 @@ final class HealthExportCoordinator {
                 rerunRequested = false
                 let force = retryRequested
                 retryRequested = false
+                try recoverSeparateStores(in: context)
                 let scan = ModelContext(context.container)
                 let identities = try scan.fetch(FetchDescriptor<PersistentHealthExport>(sortBy: [SortDescriptor(\.identity)])).map(\.identity)
                 for identity in identities {
@@ -159,19 +214,24 @@ final class HealthExportCoordinator {
                     if record.operation == "delete" { try await cleanup(record, in: attempt) }
                     else { try await upload(record, in: attempt) }
                 }
-                let purge = ModelContext(context.container)
-                try HealthExportPersistence.purgeCompletedDeletions(in: purge)
-                if purge.hasChanges { try commit(purge) }
+                if historyContainer != nil {
+                    try recoverSeparateStores(in: context)
+                } else {
+                    let purge = ModelContext(context.container)
+                    try HealthExportPersistence.purgeCompletedDeletions(in: purge)
+                    if purge.hasChanges { try commit(purge) }
+                }
             } while rerunRequested
         } catch {
             context.rollback()
             persistenceFailed = true
+            if historyContainer != nil { wateredLog("Separate-store Health worker persistence failed; retry needed.") }
         }
     }
 
     private func upload(_ record: PersistentHealthExport, in context: ModelContext) async throws {
         let entryID = record.entryID
-        let entry = try context.fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == entryID })).first
+        let entry = try historyContext(for: context).fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == entryID })).first
         guard let entry, entry.deletedAt == nil else {
             // Conservative recovery if an older caller removed the drink without a tombstone.
             if record.mayHaveWritten {
@@ -230,8 +290,9 @@ final class HealthExportCoordinator {
         guard let current = try acknowledgement.fetch(FetchDescriptor<PersistentHealthExport>(predicate: #Predicate { $0.identity == identity })).first else {
             throw PersistenceError.missingIntent
         }
-        let currentEntry = try acknowledgement.fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == entryID })).first
+        let currentEntry = try historyContext(for: acknowledgement).fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == entryID })).first
         if current.operation == "delete" || currentEntry?.deletedAt != nil || currentEntry == nil {
+            if historyContainer != nil { wateredLog("Separate-store late upload settled into cleanup.") }
             current.operation = "delete"
             current.attemptCount = 0
             rerunRequested = true
@@ -246,7 +307,7 @@ final class HealthExportCoordinator {
 
     private func cleanup(_ record: PersistentHealthExport, in context: ModelContext) async throws {
         let entryID = record.entryID
-        let entry = try context.fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == entryID })).first
+        let entry = try historyContext(for: context).fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == entryID })).first
         guard entry == nil || entry?.deletedAt != nil,
               let type = HealthWriteType(rawValue: record.typeID),
               record.identity == HealthSampleSpecification.syncIdentifier(entryID: entryID, type: type) else {
@@ -282,11 +343,19 @@ final class HealthExportCoordinator {
               current.operation == "delete" else { throw PersistenceError.missingIntent }
         apply(failure, to: current)
         if failure == nil {
-            try HealthExportPersistence.purgeCompletedDeletions(in: acknowledgement)
-            // Orphaned intents from an older caller have no drink left to purge.
-            if entry == nil { acknowledgement.delete(current) }
+            if historyContainer != nil {
+                acknowledgement.delete(current)
+            } else {
+                try HealthExportPersistence.purgeCompletedDeletions(in: acknowledgement)
+                // Orphaned intents from an older caller have no drink left to purge.
+                if entry == nil { acknowledgement.delete(current) }
+            }
         }
         try commit(acknowledgement)
+        if historyContainer != nil {
+            wateredLog(failure == nil ? "Separate-store Health cleanup acknowledged."
+                : "Separate-store Health cleanup remains queued.")
+        }
     }
 
     private func apply(_ failure: HealthExportFailure?, to current: PersistentHealthExport) {

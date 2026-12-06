@@ -95,7 +95,8 @@ for coverage and device checks.
 `SeparatedDrinkSave` provides an independently tested save/recovery boundary for
 future separate history and device-local Health containers. Production still uses
 `DrinkEntryPersistence` with its existing combined store; this helper is not wired
-to app launch, submission or the Health worker yet.
+to production app launch or submission yet. The worker has an explicit separate-store
+attachment for integration tests.
 
 The durable order is frozen Health intents (blocked), local drink commit, then
 Health activation. A failed history save leaves blocked work for recovery to discard.
@@ -105,10 +106,10 @@ intents and leaves pending/in-flight/acknowledged jobs unchanged. It does not re
 permissions or backfill. Calls are synchronous and serialized on the main actor.
 
 The future integration must open both authoritative local stores and recover before
-starting its worker. The existing worker's status allowlist excludes the staging
-states, but its reads/deletion handling still assume a combined store. Separate-store
-deletion/cleanup and worker wiring must be integrated before switching production
-storage. Recovery must not treat an empty, partially restored cloud replica as proof
+starting its worker. `HealthExportCoordinator.attach(history:health:)` recovers
+before processing and between passes; drink lookups use history while consent,
+retries and acknowledgements use the local Health container. Production still calls
+`attach(to:)` and retains its combined store. App/store migration wiring is separate. Recovery must not treat an empty, partially restored cloud replica as proof
 that an originally local drink save failed. No cloud configuration or data reset is
 part of this preparation.
 
@@ -125,7 +126,9 @@ recovery is safe after either store commit, including when history has already g
 This helper performs no Health I/O and is not connected to production yet. Its
 required execution boundary is startup before the worker or an idle worker with no
 live Health request; a persisted `inFlight` upload is treated as an interrupted possible
-write. Live callback ordering belongs to worker integration. Both local stores must
+write. During live I/O, `HealthExportCoordinator.delete(entryIDs:)` commits only the
+history marker and defers cleanup until the request settles. Late upload callbacks
+re-read history and queue cleanup rather than revive the deleted drink. Both local stores must
 be authoritative: this is not a remote-tombstone protocol or permission to interpret
 an incomplete cloud restore as deletion. No new model or migration is introduced.
 Fixed `wateredLog` messages report marker/cleanup/purge commits and deferred recovery

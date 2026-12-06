@@ -28,6 +28,28 @@ enum SeparatedDrinkDeletion {
                        at date: Date = Date(),
                        beforeCommit: (Checkpoint) throws -> Void = { _ in }) throws -> Outcome {
         guard !entryIDs.isEmpty else { return .deleted }
+        try hide(entryIDs: entryIDs, history: history, at: date, beforeSave: {
+            try beforeCommit(.hideHistory)
+        })
+        do {
+            try recover(history: history, health: health, beforeCommit: beforeCommit)
+            return .deleted
+        } catch {
+            wateredLog("Separate-store deletion saved; recovery deferred.")
+            return .deletedWithPendingRecovery
+        }
+    }
+
+    /// Commits only the history marker while the worker may still own an outstanding request.
+    /// - Parameters:
+    ///   - entryIDs: Logical identities to hide.
+    ///   - history: Authoritative local history container.
+    ///   - date: Timestamp for newly hidden records.
+    ///   - beforeSave: Optional failure injection before the marker commit.
+    /// - Throws: Fetch, callback or save errors; the marker transaction rolls back.
+    /// - Important: The worker must subsequently recover cleanup after its current request settles.
+    static func hide(entryIDs: Set<UUID>, history: ModelContainer, at date: Date,
+                     beforeSave: () throws -> Void = {}) throws {
         let context = ModelContext(history)
         context.autosaveEnabled = false
         do {
@@ -36,7 +58,7 @@ enum SeparatedDrinkDeletion {
                 row.deletedAt = date
             }
             if context.hasChanges {
-                try beforeCommit(.hideHistory)
+                try beforeSave()
                 try context.save()
                 wateredLog("Separate-store deletion marker committed.")
             }
@@ -44,13 +66,6 @@ enum SeparatedDrinkDeletion {
             context.rollback()
             wateredLog("Separate-store deletion marker failed.")
             throw error
-        }
-        do {
-            try recover(history: history, health: health, beforeCommit: beforeCommit)
-            return .deleted
-        } catch {
-            wateredLog("Separate-store deletion saved; recovery deferred.")
-            return .deletedWithPendingRecovery
         }
     }
 

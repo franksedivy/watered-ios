@@ -967,3 +967,35 @@ The iOS app/test compile also passed: Debug Watered scheme, generic iOS Simulato
 SDK 27.2, signing off, `build-for-testing`, DerivedData `/tmp/watered-175-boundaries`;
 log `/tmp/watered-175-deletion-build.log` (`TEST BUILD SUCCEEDED`). No simulator suite
 ran locally. Whitespace checks passed; hosted iOS execution remains pending.
+
+### Separate-store Health worker — 6 December 2026 (#175, #210)
+
+`SeparatedHealthWorkerTests` attaches the existing coordinator to independent history
+and Health containers. It covers startup recovery of frozen eligibility, recovery
+failure preventing I/O, deletion during suspended upload (late success and uncertain
+failure), coalesced worker calls/no overlapping I/O, cleanup with consent disabled,
+upload acknowledgement failure and disk reopening, cleanup acknowledgement failure,
+and a combined-store upload/deletion regression check. All I/O uses a recording fake;
+Health sample construction does not open or write a Health store.
+
+The worker's split attachment reads drinks from history and consent/jobs/acks from
+local Health storage. It recovers before I/O and between passes. Its deletion entry
+point hides history while a request is active, then waits for that callback before
+cleanup recovery. Fixed Debug-only messages contain no identifiers, payloads or raw
+errors. Production still uses `attach(to:)`; the current app database, store URLs,
+entitlements and cloud-disabled configuration remain unchanged.
+
+On the uncommitted tree based on `c06ec08f92be1403f7f48194b55f2ca4203917d1`,
+17 tests across save, deletion and worker suites passed on macOS 27.2.1 (26B131),
+Xcode 27.2 (27B52). Actual app/test sources were copied into the existing temporary
+package, with the real coordinator, mapping/factory, logging and Debug harness
+sources; only Health I/O is faked by the test client. Command:
+`swift test --package-path /tmp/watered-175-health-save-tests`; log:
+`/tmp/watered-175-worker-tests.log`.
+
+The final Debug Watered `build-for-testing` passed with iOS Simulator SDK 27.2,
+generic iOS Simulator destination, signing disabled and DerivedData
+`/tmp/watered-175-boundaries`; log `/tmp/watered-175-worker-build.log`
+(`TEST BUILD SUCCEEDED`). Diff/whitespace checks passed. No simulator suite ran
+locally. Hosted iOS runtime tests, physical Health behaviour, process-kill recovery,
+production store migration and CloudKit integration remain unverified for this slice.
