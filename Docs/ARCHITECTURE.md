@@ -94,6 +94,16 @@ for coverage and device checks.
 
 SwiftData stores drink entries, app settings and goal-change records. `PersistentAppSettings` declares schema defaults for all required fields; its explicit initializer still captures locale-aware first-run settings and supplied preferences. Existing rows retain their saved values through automatic store opening; no custom migration or reset is introduced by this defaults change. `AppSettingsPersistence.loadOrCreate` creates first-run settings and a baseline goal record together. Profile edits use a draft; dismissal saves the final changed goal once. Unchanged goals create no additional record. A failed goal save preserves the applied goal.
 
+`AppSettingsResolver` selects the same whole record for app loading and widget
+publication. Valid explicit/legacy preferences outrank untouched first-run defaults;
+then the latest `updatedAt` wins, with deterministic stored-value tie-breakers.
+`hasUserEdits` defaults to true for legacy rows, is false only for new first-run
+records, and becomes true in the same transaction as a changed goal or display unit.
+Failed saves roll it back. Duplicate rows are retained; resolution does not rewrite
+history or merge goal amount/unit across records. App settings reload on foreground.
+This is duplicate selection, not a guarantee about CloudKit field-level merging or
+live remote-change delivery; those remain sync-integration work.
+
 Display-unit persistence is separate from goal changes. Failed saves preserve the applied
 unit used by fresh/restored Add Drink forms and the recent menu. Settings `updatedAt` is not the timestamp of a specific goal change. Retaining goal history does not by itself prove that every historical screen applies historical goals.
 

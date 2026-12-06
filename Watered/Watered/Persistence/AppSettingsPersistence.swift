@@ -13,7 +13,7 @@ import SwiftData
 enum AppSettingsPersistence {
     /// Loads existing settings or commits first-run settings and their initial goal record together.
     ///
-    /// Existing settings return without saving pending edits or adding missing goal history.
+    /// The preferred valid settings return without saving pending edits or adding missing goal history.
     /// For first-run creation, pending edits are saved before inserting either record. A failed
     /// creation save rolls back both insertions while preserving those earlier committed edits.
     /// Initial fetch and pending-edit save failures propagate without rollback here.
@@ -31,7 +31,7 @@ enum AppSettingsPersistence {
     ) throws -> PersistentAppSettings {
         let descriptor = FetchDescriptor<PersistentAppSettings>()
         
-        if let existingSettings = try context.fetch(descriptor).first {
+        if let existingSettings = AppSettingsResolver.preferred(in: try context.fetch(descriptor)) {
             return existingSettings
         }
         
@@ -42,6 +42,7 @@ enum AppSettingsPersistence {
         }
         
         let settings = PersistentAppSettings(appSettings: defaults)
+        settings.hasUserEdits = false
         settings.createdAt = date
         settings.updatedAt = date
         
@@ -108,6 +109,7 @@ enum AppSettingsPersistence {
         settings.dailyGoalValue = goal.amount.value
         settings.dailyGoalUnitID = goalUnitID
         settings.updatedAt = date
+        settings.hasUserEdits = true
         context.insert(PersistentHydrationGoalChange(change: change))
         
         do {
@@ -156,6 +158,7 @@ enum AppSettingsPersistence {
         
         settings.displayUnitID = unitID
         settings.updatedAt = date
+        settings.hasUserEdits = true
         
         do {
             try beforeSave()

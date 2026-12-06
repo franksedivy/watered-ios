@@ -62,6 +62,26 @@ struct WidgetPublicationTests {
         }
     }
 
+    /// App loading and widget publication must select the same restored preference over defaults.
+    /// - Throws: A synthetic container, fetch or save error.
+    @Test func duplicateSettingsMatchAppSelection() throws {
+        let container = try container()
+        let context = ModelContext(container)
+        _ = try AppSettingsPersistence.loadOrCreate(defaults: settings, in: context, at: now)
+        let restored = PersistentAppSettings(displayUnitID: "imperialFluidOunces",
+            dailyGoalValue: 3100, dailyGoalUnitID: "milliliters",
+            createdAt: now.addingTimeInterval(-100), updatedAt: now.addingTimeInterval(-50))
+        context.insert(restored)
+        try context.save()
+        let applied = try AppSettingsPersistence.loadOrCreate(defaults: settings, in: context)
+        #expect(applied === restored)
+        let cache = Cache()
+        cache.coordinator(now: now, calendar: calendar).reconcile(in: container)
+        #expect(cache.value?.goalMillilitres == 3100)
+        #expect(cache.value?.displayUnit == applied.displayUnitID)
+        #expect(try context.fetchCount(FetchDescriptor<PersistentHydrationGoalChange>()) == 1)
+    }
+
     @Test(arguments: [AddDrinkSubmissionMethod.form, .recent])
     func saveFailureAndPublicationFailureHaveIndependentOutcomes(method: AddDrinkSubmissionMethod) throws {
         let container = try container()

@@ -33,7 +33,7 @@ struct AppSettingsStoreUpgradeTests {
     @Test func requiredSettingsAttributesHaveSchemaDefaults() throws {
         let entity = try #require(Schema([PersistentAppSettings.self]).entities.first)
         let attributes = entity.properties.compactMap { $0 as? Schema.Attribute }
-        #expect(attributes.count == 6)
+        #expect(attributes.count == 7)
         for attribute in attributes {
             #expect(!attribute.isOptional)
             #expect(attribute.defaultValue != nil, "Missing schema default: \(attribute.name)")
@@ -104,6 +104,7 @@ struct AppSettingsStoreUpgradeTests {
         let row = try #require(rows.first)
         #expect(rows.count == 1)
         #expect(row.id == "appSettings")
+        #expect(row.hasUserEdits)
         #expect(row.displayUnitID == "usFluidOunces")
         #expect(row.dailyGoalValue == 80)
         #expect(row.dailyGoalUnitID == "imperialFluidOunces")

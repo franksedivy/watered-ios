@@ -22,6 +22,10 @@ final class PersistentAppSettings {
     var dailyGoalUnitID: String = "milliliters"
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
+
+    /// Existing records are conservatively treated as saved preferences during upgrade.
+    /// Only newly created first-run defaults set this to false; a committed edit sets it true.
+    var hasUserEdits: Bool = true
     
     /// Constructs a settings record without inserting or saving it.
     ///

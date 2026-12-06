@@ -197,6 +197,7 @@ struct WateredTabView: View {
                 healthExport?.setActive(phase == .active)
                 if phase == .active {
                     refreshActiveCalendarDay()
+                    loadPersistedAppSettings()
                     widgetPublication?.reconcile(in: modelContext.container)
                 } else {
                     widgetPublication?.flushReload()

@@ -856,3 +856,40 @@ Debug, generic iOS Simulator destination, SDK 27.2, signing off, using
 `/tmp/watered-175-boundaries` as DerivedData. Result: `TEST BUILD SUCCEEDED`;
 log `/tmp/watered-175-settings-build.log`. This compiles the new iOS tests without
 executing them. Diff/new-file whitespace checks passed.
+
+### Duplicate settings resolution — 6 December 2026 (#175, #210)
+
+`AppSettingsResolverTests` covers two first-run records, all six arrival orders of
+restored/default/older records, equal-time concurrent edits, invalid records,
+a local edit before restoration arrives, and rollback of the explicit-edit marker
+on failed saving. Selection preserves one whole goal amount/unit pair and leaves
+other records/history intact. `WidgetPublicationTests.duplicateSettingsMatchAppSelection`
+checks that app loading and widget publication select the same restored record.
+The disk upgrade fixture additionally verifies legacy settings acquire the
+conservative `hasUserEdits = true` default.
+
+On the uncommitted tree based on `466eca33fb65076f64fc4e4689d5c910c8dd5ad5`,
+nine tests in two suites passed on macOS 27.2.1 (26B131), Xcode 27.2 (27B52),
+using actual model, resolver, persistence and logging source copies in
+`/tmp/watered-175-settings-tests` (no model/logging stubs). Command:
+`swift test --package-path /tmp/watered-175-settings-tests`; log
+`/tmp/watered-175-resolver-tests.log`. The widget integration test is outside that
+focused package and requires hosted iOS execution. No simulator suite ran locally.
+
+No custom migration plan, store reset or cloud sync was added. Old records cannot
+reliably distinguish intentional choices from untouched defaults, so all legacy
+records conservatively count as saved preferences. Concurrent explicit edits use
+existing timestamps rather than a custom revision mechanism; clock skew and
+same-record CloudKit field merging are not solved or verified by these tests.
+
+Final app/test compilation passed with `build-for-testing`, Debug Watered scheme,
+generic iOS Simulator destination, SDK 27.2 and signing disabled, using
+`/tmp/watered-175-boundaries` as DerivedData. Log:
+`/tmp/watered-175-resolver-build.log` (`TEST BUILD SUCCEEDED`). This includes
+compilation, but not execution, of the widget integration test. Whitespace checks
+passed; hosted iOS execution and device/sync behaviour remain unverified for this slice.
+
+Frank reported the local settings smoke check looked good on 6 December: changing
+goal/display units, reopening, Today/widget agreement and display-unit independence.
+The installed build/device was not independently identified. This is user-reported
+local acceptance, not duplicate-restoration or cross-device sync verification.

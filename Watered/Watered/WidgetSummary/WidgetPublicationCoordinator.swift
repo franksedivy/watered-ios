@@ -57,7 +57,8 @@ final class WidgetPublicationCoordinator {
         do {
             let context = ModelContext(container)
             context.autosaveEnabled = false
-            guard let settings = try context.fetch(FetchDescriptor<PersistentAppSettings>()).first?.appSettings() else {
+            let settingsRows = try context.fetch(FetchDescriptor<PersistentAppSettings>())
+            guard let settings = AppSettingsResolver.preferred(in: settingsRows)?.appSettings() else {
                 wateredLog("Widget publication skipped: committed settings unavailable.")
                 return
             }
