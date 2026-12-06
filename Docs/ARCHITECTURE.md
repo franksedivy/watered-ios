@@ -90,6 +90,28 @@ See [the Widgets wiki page](https://github.com/franksedivy/watered-ios/wiki/Widg
 for supported layouts and [Testing](TESTING.md#widget-publication-and-timelines-191)
 for coverage and device checks.
 
+## Separate-store save preparation (#175)
+
+`SeparatedDrinkSave` provides an independently tested save/recovery boundary for
+future separate history and device-local Health containers. Production still uses
+`DrinkEntryPersistence` with its existing combined store; this helper is not wired
+to app launch, submission or the Health worker yet.
+
+The durable order is frozen Health intents (blocked), local drink commit, then
+Health activation. A failed history save leaves blocked work for recovery to discard.
+A failed activation after history commits returns saved-with-pending-activation,
+never a failed-drink result. Recovery checks local history, activates only the original
+intents and leaves pending/in-flight/acknowledged jobs unchanged. It does not recapture
+permissions or backfill. Calls are synchronous and serialized on the main actor.
+
+The future integration must open both authoritative local stores and recover before
+starting its worker. The existing worker's status allowlist excludes the staging
+states, but its reads/deletion handling still assume a combined store. Separate-store
+deletion/cleanup and worker wiring must be implemented before switching production
+storage. Recovery must not treat an empty, partially restored cloud replica as proof
+that an originally local drink save failed. No cloud configuration or data reset is
+part of this preparation.
+
 ## Settings and goal history
 
 SwiftData stores drink entries, app settings and goal-change records. `PersistentAppSettings` declares schema defaults for all required fields; its explicit initializer still captures locale-aware first-run settings and supplied preferences. Existing rows retain their saved values through automatic store opening; no custom migration or reset is introduced by this defaults change. `AppSettingsPersistence.loadOrCreate` creates first-run settings and a baseline goal record together. Profile edits use a draft; dismissal saves the final changed goal once. Unchanged goals create no additional record. A failed goal save preserves the applied goal.

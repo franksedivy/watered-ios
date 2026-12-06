@@ -17,6 +17,9 @@ final class PersistentHealthExport {
     /// Current work: `upload`, or `delete` when a possibly written sample needs cleanup.
     var operation: String = "upload"
     /// State of the current operation, not of the drink or permission preference.
+    /// The separate-store save boundary uses `awaitingDrink`/`awaitingDrinkInvalid` to
+    /// block newly captured work until the local history commit is verified. The worker
+    /// must not process these states; recovery alone activates or discards them.
     /// `succeeded` records its acknowledgement once saved; for deletion it permits purge
     /// only when all remaining export records for the hidden drink also acknowledge cleanup.
     var status: String = "pending"

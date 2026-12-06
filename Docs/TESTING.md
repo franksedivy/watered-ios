@@ -893,3 +893,34 @@ Frank reported the local settings smoke check looked good on 6 December: changin
 goal/display units, reopening, Today/widget agreement and display-unit independence.
 The installed build/device was not independently identified. This is user-reported
 local acceptance, not duplicate-restoration or cross-device sync verification.
+
+### Separate-store save recovery — 6 December 2026 (#175, #210)
+
+`SeparatedDrinkSaveTests` uses separate history-only and Health-only disk stores,
+explicitly cloud-disabled. Six cases cover failure before Health staging, failure
+before the history commit, failed activation after durable history, failed recovery
+and repeated recovery, disabled-consent/no-backfill, invalid/acknowledged state,
+and rejection of pre-existing Health work with a reused entry ID. Reopening tests
+release both containers before re-reading the same files. All data is synthetic;
+the permission fake never writes to Health.
+
+On the uncommitted tree based on `c9d3d9acdf5bc6352718a70833baf94d13ca818d`,
+six tests passed on macOS 27.2.1 (26B131), Xcode 27.2 (27B52), using copies of
+17 actual app source files and the repository test file in a temporary Swift package.
+Command: `swift test --package-path /tmp/watered-175-health-save-tests`; log:
+`/tmp/watered-175-health-save-tests.log`. An initial test compilation failure from
+inferred nonthrowing closures was corrected with explicit throwing annotations.
+
+These are injected failures around durable writes and container reopening, not an
+OS-kill/device test or a simulated disk-full SQLite failure. Production submission,
+worker startup, deletion recovery and store migration remain on the combined-store
+path. This slice supplies the separate-store save boundary and recovery tests only;
+no user database was moved or reset, and cloud sync remains disabled. Hosted iOS
+execution, device interruption and full split-store integration remain unverified.
+
+The final iOS app/test build passed on Xcode 27.2, iOS Simulator SDK 27.2,
+with the shared Watered scheme, Debug, generic iOS Simulator destination,
+`CODE_SIGNING_ALLOWED=NO build-for-testing` and DerivedData
+`/tmp/watered-175-boundaries`. Log: `/tmp/watered-175-health-save-build.log`
+(`TEST BUILD SUCCEEDED`). This compiles the tests without running a local simulator
+suite. Diff and new-file whitespace checks passed.
