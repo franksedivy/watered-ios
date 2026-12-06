@@ -941,3 +941,29 @@ six separate-store recovery tests (Xcode 27.2, macOS 27.2.1). Logs:
 `/tmp/watered-175-health-logs-tests.log`. Diff/whitespace checks passed.
 No simulator suite or new device check ran. Separate-store events remain confined
 to that preparation path until production store wiring is implemented.
+
+### Separate-store deletion recovery — 6 December 2026 (#175, #210)
+
+`SeparatedDrinkDeletionTests` exercises separate cloud-disabled disk stores with
+failures before the history marker, local cleanup commit and history purge. Fixtures
+reopen both stores and retry recovery. Cases cover pending/blocked save intents,
+possible writes (including an interrupted upload), already absent history, mixed
+never-started/possibly-written jobs, repeated purge failure, and preservation of
+pending/authorization-blocked/persisted-in-flight cleanup retries and acknowledgements.
+Visible drinks remain untouched. No Health I/O occurs; payload bytes are synthetic.
+
+This boundary requires no live worker request. Tests do not establish callback races,
+physical process-kill/disk-full behaviour, CloudKit tombstones or production migration.
+The combined-store app path remains active. Fixed Debug-only `wateredLog` messages
+contain no IDs, drink/Health facts, payloads or raw errors; Release behaviour continues
+to use the existing logger's compile-time guard.
+
+On the uncommitted tree based on `006353f54813d9041f3bb6ec19820c5f77103eab`,
+11 tests in the save/deletion suites passed on macOS 27.2.1 (26B131), Xcode 27.2
+(27B52), including three checkpoint cases and three cleanup-state cases. The temporary
+package uses actual source/test copies: `swift test --package-path
+/tmp/watered-175-health-save-tests`; log `/tmp/watered-175-deletion-tests.log`.
+The iOS app/test compile also passed: Debug Watered scheme, generic iOS Simulator,
+SDK 27.2, signing off, `build-for-testing`, DerivedData `/tmp/watered-175-boundaries`;
+log `/tmp/watered-175-deletion-build.log` (`TEST BUILD SUCCEEDED`). No simulator suite
+ran locally. Whitespace checks passed; hosted iOS execution remains pending.

@@ -107,10 +107,29 @@ permissions or backfill. Calls are synchronous and serialized on the main actor.
 The future integration must open both authoritative local stores and recover before
 starting its worker. The existing worker's status allowlist excludes the staging
 states, but its reads/deletion handling still assume a combined store. Separate-store
-deletion/cleanup and worker wiring must be implemented before switching production
+deletion/cleanup and worker wiring must be integrated before switching production
 storage. Recovery must not treat an empty, partially restored cloud replica as proof
 that an originally local drink save failed. No cloud configuration or data reset is
 part of this preparation.
+
+### Separate-store deletion recovery
+
+`SeparatedDrinkDeletion` first commits `deletedAt` in history, then commits local
+cleanup preparation, then purges the hidden history rows. The first commit is the
+visible-deletion success boundary; later failure returns deletion-with-pending-recovery.
+Never-started exports are cancelled. Potentially written uploads become local delete
+jobs that retain their original identity/payload independently of history. Existing
+cleanup jobs keep their retry state; acknowledged cleanup can be removed. Repeated
+recovery is safe after either store commit, including when history has already gone.
+
+This helper performs no Health I/O and is not connected to production yet. Its
+required execution boundary is startup before the worker or an idle worker with no
+live Health request; a persisted `inFlight` upload is treated as an interrupted possible
+write. Live callback ordering belongs to worker integration. Both local stores must
+be authoritative: this is not a remote-tombstone protocol or permission to interpret
+an incomplete cloud restore as deletion. No new model or migration is introduced.
+Fixed `wateredLog` messages report marker/cleanup/purge commits and deferred recovery
+through the existing Debug-only logger, without identifiers, payloads or raw errors.
 
 ## Settings and goal history
 
