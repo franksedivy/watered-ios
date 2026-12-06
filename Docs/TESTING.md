@@ -828,3 +828,31 @@ remains pending; no local simulator suite or physical-device check ran. Existing
 `WateredDebug.swift` actor-isolation warnings remain. Diff and new-file whitespace
 checks passed. The build allocator advanced the existing build-number change;
 no database, model fields, store URLs or entitlements were changed by this slice.
+
+### Settings schema defaults — 6 December 2026 (#175, #210)
+
+`AppSettingsStoreUpgradeTests` checks generated defaults for all six required
+settings attributes, explicit first-run preferences for US/UK locales, and a real
+disk upgrade from the previous settings definition. The fixture preserves a saved
+80 imperial fl oz goal, separate US display units, creation/edit timestamps and
+goal-history identity/facts, then saves a display-unit edit and reopens again.
+It uses SwiftData's automatic opening with no custom migration plan or reset.
+
+On the uncommitted tree based on `6305685524b12a4c3c118470ee3bef3339d6a493`,
+three Swift Testing tests (including two locale cases) passed on macOS 27.2.1
+(26B131), Xcode 27.2 (27B52). A temporary Swift package at
+`/tmp/watered-175-settings-tests` compiled copies of the actual eight model/domain
+source files and the repository test file, with no model stubs. Command:
+`swift test --package-path /tmp/watered-175-settings-tests`; log
+`/tmp/watered-175-settings-tests.log`. Only isolated synthetic stores were written.
+
+This is focused macOS evidence, not iOS/watchOS runtime migration or CloudKit
+validation. The fixture contains settings and goal history, not a complete
+five-entity Health store or a split-store migration. Hosted iOS execution of these
+new tests remains pending. No user data was deleted; no simulator suite ran locally.
+
+The same tree also passed `build-for-testing` for the shared Watered scheme,
+Debug, generic iOS Simulator destination, SDK 27.2, signing off, using
+`/tmp/watered-175-boundaries` as DerivedData. Result: `TEST BUILD SUCCEEDED`;
+log `/tmp/watered-175-settings-build.log`. This compiles the new iOS tests without
+executing them. Diff/new-file whitespace checks passed.
