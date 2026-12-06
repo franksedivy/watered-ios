@@ -41,7 +41,7 @@ struct WatchTodayView: View {
         _crownProgress = State(initialValue: max(0, sample.snapshot.hydrationProgress ?? 0))
     }
 
-    /// Temporary sheet destinations; neither route saves or edits drinks.
+    /// Temporary sheet destinations; diagnostic writes are isolated from real history.
     private enum Route: String, Identifiable {
         /// Add Drink placeholder and main review menu.
         case add, menu
@@ -187,6 +187,9 @@ struct WatchTodayView: View {
                         NavigationLink("Today's drinks") {
                             placeholder(title: "Today's drinks", message: "Temporary preview route. This sample screen has no saved drink history.")
                         }
+                        #if DEBUG
+                        NavigationLink("Storage check") { WatchStorageDiagnosticView() }
+                        #endif
                         NavigationLink("Sample states") {
                             samplePicker
                                 .navigationTitle("Samples")

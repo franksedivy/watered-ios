@@ -1072,3 +1072,54 @@ Frank reported the Watch check looked good on 6 December 2026 after the requeste
 launch/relaunch smoke check with Today unchanged. This is user-reported acceptance
 of local opening and the existing screen, not physical save/restart coverage. Exact
 installed revision/build, watchOS version and individual log output were not captured.
+
+### Isolated Watch storage diagnostic — 6 December 2026 (#175, #210)
+
+Debug builds expose **Menu → Storage check**. The diagnostic opens only
+`Application Support/WatchStorageDiagnostic-v1/synthetic.store`; it never uses the
+normal `WatchHistory` container. Both use the same cloud-disabled storage boundary.
+Two fixed synthetic identities and captured facts permit read-back after a real
+relaunch. Verification compares identity, amount/unit, timestamps, source, captured
+snapshot and deletion state. Failure hides the success count and never resets data.
+Reset is explicitly confirmed and deletes only diagnostic rows, not database files.
+
+Device sequence:
+1. Open Storage check; expect **Verified rows: 0** (or explicitly reset an old run).
+2. Tap **Save baseline**; expect **1**. Force-quit/relaunch the app and reopen Storage
+   check; expect **1** with verification success.
+3. Tap **Simulate failed save**; expect rollback verified and **1**. Relaunch again;
+   expect **1**, with the first row's facts intact.
+4. Tap **Retry save**; expect **2**. Relaunch and verify **2**. Save/retry controls are
+   disabled for the completed state, preventing additional rows.
+5. Optionally confirm **Reset synthetic data**; expect **0**. Today remains sample-driven.
+
+The injected error occurs immediately before the second row's commit; it proves
+rollback and retry, not a physical process kill during a database write. No Health
+export, catalogue lookup, sync, or real-history mutation occurs. Logs are fixed,
+Debug-only messages without identifiers, payloads or raw errors. The menu, view and
+diagnostic model are compiled out of Release.
+
+On the uncommitted tree based on `c8853c009449a51158d4b4c9350f95b790d467a1`,
+the actual-source macOS package passed 30 tests in six suites, including diagnostic
+reopen/failure/retry/reset, altered-fact detection and adjacent-store preservation.
+Environment: macOS 27.2.1 (26B131), Xcode 27.2 (27B52). Command:
+`swift test --package-path /tmp/watered-175-health-save-tests`; log:
+`/tmp/watered-175-diagnostic-tests.log`. The tests run in the iOS-hosted unit target
+in CI; they are not watchOS runtime tests. Physical Watch diagnostic execution and
+hosted execution of the new tests remain pending.
+
+Compile-only verification passed for Debug and Release `WateredWatch` (generic watchOS
+Simulator, SDK 27.2, signing off, DerivedData `/tmp/watered-175-watch`) and Debug
+`Watered` `build-for-testing` (generic iOS Simulator, SDK 27.2, signing off, DerivedData
+`/tmp/watered-175-boundaries`). Logs: `/tmp/watered-175-diagnostic-watch-build.log`,
+`/tmp/watered-175-diagnostic-release-build.log`, `/tmp/watered-175-diagnostic-ios-build.log`.
+The Release executable contained none of the diagnostic type, synthetic filename or
+failure-button strings checked. Diff/whitespace checks passed. No local simulator
+suite was executed. An initial non-Equatable amount comparison was corrected before
+these passing checks.
+
+Frank reported the diagnostic sequence looked good on the physical Watch on
+6 December 2026 after the requested baseline save/relaunch, injected failure/relaunch
+and retry/relaunch checks. This is user-reported acceptance; exact installed build,
+watchOS version and individual logs were not captured. Optional reset was not
+separately confirmed. Actual termination during a write remains outside this check.

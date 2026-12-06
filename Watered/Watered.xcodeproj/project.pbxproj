@@ -36,6 +36,8 @@
 		17500000000000000000100C /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17500000000000000000000C /* AppSettings.swift */; };
 		17500000000000000000100D /* WateredDebug.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17500000000000000000000D /* WateredDebug.swift */; };
 		17500000000000000000100E /* WatchLocalStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17500000000000000000000E /* WatchLocalStore.swift */; };
+		175000000000000000003000 /* WatchStorageDiagnostic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 175000000000000000002000 /* WatchStorageDiagnostic.swift */; };
+		175000000000000000003001 /* WatchStorageDiagnosticView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 175000000000000000002001 /* WatchStorageDiagnosticView.swift */; };
 		190000000000000000000003 /* WateredWidget.appex in Embed Widget Extension */ = {isa = PBXBuildFile; fileRef = 190000000000000000000002 /* WateredWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		190000000000000000000030 /* WateredWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190000000000000000000020 /* WateredWidget.swift */; };
 		190000000000000000000031 /* WidgetSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190000000000000000000021 /* WidgetSummary.swift */; };
@@ -123,6 +125,8 @@
 		17500000000000000000000C /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppSettings.swift; path = Watered/App/AppSettings.swift; sourceTree = SOURCE_ROOT; };
 		17500000000000000000000D /* WateredDebug.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WateredDebug.swift; path = Watered/Debug/WateredDebug.swift; sourceTree = SOURCE_ROOT; };
 		17500000000000000000000E /* WatchLocalStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchLocalStore.swift; path = Watered/Watch/Persistence/WatchLocalStore.swift; sourceTree = SOURCE_ROOT; };
+		175000000000000000002000 /* WatchStorageDiagnostic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchStorageDiagnostic.swift; path = Watered/Watch/Debug/WatchStorageDiagnostic.swift; sourceTree = SOURCE_ROOT; };
+		175000000000000000002001 /* WatchStorageDiagnosticView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchStorageDiagnosticView.swift; path = Watered/Watch/Debug/WatchStorageDiagnosticView.swift; sourceTree = SOURCE_ROOT; };
 		190000000000000000000002 /* WateredWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = WateredWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		190000000000000000000020 /* WateredWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WateredWidget.swift; sourceTree = "<group>"; };
 		190000000000000000000021 /* WidgetSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WidgetSummary.swift; path = Watered/WidgetSummary/WidgetSummary.swift; sourceTree = SOURCE_ROOT; };
@@ -265,6 +269,8 @@
 			isa = PBXGroup;
 			children = (
 				212000000000000000000100 /* WateredWatchApp.swift */,
+				175000000000000000002001 /* WatchStorageDiagnosticView.swift */,
+				175000000000000000002000 /* WatchStorageDiagnostic.swift */,
 				17500000000000000000000E /* WatchLocalStore.swift */,
 				17500000000000000000000D /* WateredDebug.swift */,
 				17500000000000000000000C /* AppSettings.swift */,
@@ -579,6 +585,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				212000000000000000000200 /* WateredWatchApp.swift in Sources */,
+				175000000000000000003001 /* WatchStorageDiagnosticView.swift in Sources */,
+				175000000000000000003000 /* WatchStorageDiagnostic.swift in Sources */,
 				17500000000000000000100E /* WatchLocalStore.swift in Sources */,
 				17500000000000000000100D /* WateredDebug.swift in Sources */,
 				17500000000000000000100C /* AppSettings.swift in Sources */,

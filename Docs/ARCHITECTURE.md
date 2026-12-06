@@ -412,3 +412,13 @@ The progress and goal share a trailing edge, including wrapped goal text. Add us
 native circular glass styling normally, retaining opaque outlined controls for
 Increase Contrast or Reduce Transparency. Fluid-ounce label simplification is
 tracked separately in #222 for 0.9; preference transport remains outstanding.
+
+### Debug Watch storage diagnostic
+
+`WatchStorageDiagnostic` exercises `WatchLocalStore` against a dedicated synthetic
+store, opened only through the Debug menu's `WatchStorageDiagnosticView`. It verifies
+fixed captured facts across reopening, injects a pre-commit failure, and permits a
+retry with the same identity. An explicitly confirmed reset touches only diagnostic
+rows. The model, view and menu entry are excluded from Release. Today and the real
+Watch store are not connected to diagnostic operations. See the
+[device sequence](TESTING.md#isolated-watch-storage-diagnostic--6-december-2026-175-210).
