@@ -18,6 +18,21 @@ Domain tests use Swift Testing; UI tests use XCTest. Prefer observable behaviour
 
 ## Running and inspecting tests
 
+### Health import and deletion-cleanup boundary (#176, #215, #177)
+
+`SeparatedHealthWorkerTests` uses cloud-disabled synthetic stores and a fake Health
+client to check imported-row non-eligibility, consent changes without backfill,
+history removal during upload, and durable cleanup after reopen/authorization failure.
+Run alongside `SeparatedDrinkSaveTests` and `SeparatedDrinkDeletionTests` in hosted
+unit CI. No personal Health data or device fixture reset is required.
+
+The partial-import characterization test deliberately demonstrates the current hazard:
+recovery assumes authoritative local history and interprets missing rows as deletion.
+Its passing result does **not** authorize attaching Health processing to an incomplete
+cloud replica. See [the evidence and limitations](review/176/development-cloudkit-evidence.md).
+These tests model delivered history changes directly, not CloudKit delivery itself.
+
+
 ### Reverse arrival ordering: fifth fixture (#176, #210)
 
 This is a new identity `17600000-0000-0000-0000-000000000005`. Do not recreate the

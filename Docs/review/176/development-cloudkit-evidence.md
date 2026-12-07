@@ -376,3 +376,52 @@ to the intended conflict identity, defaults preserve fourth-fixture behavior, an
 the original-three verifier remains independent. README/build-counter edits are
 excluded. #176 remains open pending integrated restoration, repeated-delivery and
 broader conflict evidence, preference convergence, and Health/recovery boundaries.
+
+
+## Health import and deletion-cleanup checks — 7 December 2026
+
+Test-only working-tree follow-up over `23a1c0ab260de21bcbcf9799b1c0a6a4b83c12cc`
+(#176, #215, #177, parent #210). That base passed
+[hosted iOS unit CI](https://github.com/franksedivy/watered-ios/actions/runs/47894868199);
+that run does not cover these new tests.
+
+`SeparatedHealthWorkerTests` now exercises the real separated-store coordinator
+with temporary synthetic history/Health databases, explicit CloudKit `.none`, and
+a recording fake Health client. No personal database, diagnostic device store or
+Apple Health store was opened. Direct history insertion/removal models already-delivered
+changes; it does not simulate CloudKit transport or prove remote notification handling.
+
+- Imported history creates no jobs or Health writes with consent initially enabled
+  or disabled, through subsequent consent changes and repeated processing.
+- History-only removal during a suspended upload preserves the in-flight job until
+  its callback. Both success and temporary failure then clean up the same identity,
+  without overlapping Health operations or repeated cleanup after acknowledgement.
+- An existing cleanup job survives history removal, disk reopen and repeated recovery
+  with its retry state intact. A fake authorization failure preserves cleanup; a later
+  successful retry removes the job. Cleanup needs no retained drink payload and does
+  not create an upload.
+- A characterization test confirms the unsafe partial-replica case: missing history
+  cancels staged local work and turns a previously acknowledged upload into cleanup.
+  This is evidence of the existing authoritative-local-history precondition, not an
+  approved cloud behavior. Green tests here must not be interpreted as resolving it.
+
+### Checks and review
+
+21 tests in three suites passed using current repository sources copied into a
+throwaway macOS Swift package: `SeparatedHealthWorkerTests`, `SeparatedDrinkSaveTests`
+and `SeparatedDrinkDeletionTests`. Four new test functions include two parameterized
+pairs. Environment: macOS 27.2.1 (26B131), Xcode 27.2 (27B52); log:
+`/tmp/watered-176-health-safety-tests.log`. This is a local macOS persistence/worker
+probe, not an iOS simulator suite, hosted run or physical HealthKit acceptance.
+No production behavior or CloudKit configuration changed. Review covered the complete
+focused test diff, including fake-client failure bookkeeping and temporary-store cleanup.
+Unrelated README/build-counter edits remain excluded.
+
+### Remaining safety boundary
+
+Keep the Health worker attached only to authoritative local history. Before personal
+cloud integration, #215/#177 need an explicit contract distinguishing imported history,
+local creation and confirmed deletion from history that has not arrived, while preserving
+device-local consent, captured eligibility and durable cleanup. These checks neither
+select Health export ownership nor establish account-switch/reinstall safety. Existing
+synthetic CloudKit fixtures remain intact; no PR or merge was made.
