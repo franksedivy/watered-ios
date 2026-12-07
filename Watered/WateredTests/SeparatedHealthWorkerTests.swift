@@ -9,6 +9,104 @@ struct SeparatedHealthWorkerTests {
     private enum Failure: Error { case injected }
     private let date = Date(timeIntervalSince1970: 1000)
 
+    /// Missing history preserves captured eligibility across restart and later arrival.
+    @Test func incompleteHistoryWaitsAcrossRestart() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let drink = entry()
+        try autoreleasepool {
+            let (history, health) = try stores(folder: folder)
+            try HealthExportPersistence.setEnabled(true, in: ModelContext(health))
+            _ = try SeparatedDrinkSave.save(drink, history: history, health: health, client: Client())
+            let local = ModelContext(health)
+            let job = try #require(local.fetch(FetchDescriptor<PersistentHealthExport>()).first)
+            job.status = "awaitingDrink"
+            try local.save()
+            try removeHistoryOnly(history)
+            try SeparatedDrinkSave.recover(history: history, health: health, historyPolicy: .incompleteReplica)
+            #expect(try rows(health).first?.status == "awaitingDrink")
+        }
+        let (history, health) = try stores(folder: folder)
+        let client = Client()
+        let worker = HealthExportCoordinator(client: client)
+        worker.attach(history: history, health: health, historyPolicy: .incompleteReplica)
+        await worker.process()
+        #expect(client.writes.isEmpty && client.deletions.isEmpty)
+        #expect(try rows(health).first?.status == "awaitingDrink")
+        let shared = ModelContext(history)
+        shared.insert(PersistentDrinkEntry(drinkEntry: drink))
+        try shared.save()
+        await worker.process()
+        await worker.process()
+        #expect(!worker.persistenceFailed)
+        #expect(client.writes.count == 1 && client.deletions.isEmpty)
+        #expect(try rows(health).first?.status == "succeeded")
+    }
+
+    @Test func missingPendingUploadWaitsWithoutChangingRetryState() async throws {
+        let (history, health) = try stores()
+        let drink = entry()
+        let client = Client()
+        try HealthExportPersistence.setEnabled(true, in: ModelContext(health))
+        _ = try SeparatedDrinkSave.save(drink, history: history, health: health, client: client)
+        try removeHistoryOnly(history)
+        let local = ModelContext(health)
+        let job = try #require(local.fetch(FetchDescriptor<PersistentHealthExport>()).first)
+        job.attemptCount = 2
+        job.failureCategory = "temporary"
+        job.nextAttemptAt = date
+        try local.save()
+        let worker = HealthExportCoordinator(client: client)
+        worker.attach(history: history, health: health, historyPolicy: .incompleteReplica)
+        await worker.process(retryNow: true)
+        await worker.process(retryNow: true)
+        let retained = try #require(rows(health).first)
+        #expect(retained.status == "pending" && retained.attemptCount == 2)
+        #expect(retained.nextAttemptAt == date && retained.failureCategory == "temporary")
+        #expect(client.writes.isEmpty && client.deletions.isEmpty)
+        let shared = ModelContext(history)
+        shared.insert(PersistentDrinkEntry(drinkEntry: drink))
+        try shared.save()
+        await worker.process()
+        #expect(client.writes.count == 1 && client.deletions.isEmpty)
+    }
+
+    /// An absent row after upload is unknown; a durable marker is explicit deletion evidence.
+    @Test(arguments: [false, true])
+    func incompleteHistoryDuringUpload(explicitDeletion: Bool) async throws {
+        let (history, health) = try stores()
+        let drink = entry()
+        let client = Client()
+        client.pauseUpload = true
+        try HealthExportPersistence.setEnabled(true, in: ModelContext(health))
+        _ = try SeparatedDrinkSave.save(drink, history: history, health: health, client: client)
+        let worker = HealthExportCoordinator(client: client)
+        worker.attach(history: history, health: health, historyPolicy: .incompleteReplica)
+        let running = Task { await worker.process() }
+        await client.waitForUpload()
+        if explicitDeletion {
+            _ = try worker.delete(entryIDs: [drink.id])
+        } else {
+            try removeHistoryOnly(history)
+        }
+        #expect(client.deletions.isEmpty)
+        client.resume()
+        await running.value
+        await worker.process()
+        #expect(!worker.persistenceFailed && client.maximumConcurrent == 1)
+        #expect(client.writes.count == 1)
+        if explicitDeletion {
+            #expect(client.deletions.count == 1)
+            #expect(try rows(health).isEmpty)
+            let marker = try ModelContext(history).fetch(FetchDescriptor<PersistentDrinkEntry>()).first
+            #expect(marker?.deletedAt != nil)
+        } else {
+            #expect(client.deletions.isEmpty)
+            #expect(try rows(health).first?.status == "succeeded")
+        }
+    }
+
     /// Models imported rows through direct persistence only; never invokes local creation capture.
     @Test(arguments: [false, true])
     func importedHistoryNeverCapturesHealthEligibility(initiallyEnabled: Bool) async throws {
@@ -65,7 +163,8 @@ struct SeparatedHealthWorkerTests {
     }
 
     /// Cleanup remains device-local after history removal, disk reopen and a permission failure.
-    @Test func importedDeletionPreservesBlockedCleanupAcrossReopen() async throws {
+    @Test(arguments: [HealthHistoryPolicy.authoritativeLocal, .incompleteReplica])
+    func importedDeletionPreservesBlockedCleanupAcrossReopen(policy: HealthHistoryPolicy) async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -91,7 +190,7 @@ struct SeparatedHealthWorkerTests {
             try removeHistoryOnly(history)
         }
         let (history, health) = try stores(folder: folder)
-        for _ in 0..<2 { try SeparatedDrinkDeletion.recover(history: history, health: health) }
+        for _ in 0..<2 { try SeparatedDrinkDeletion.recover(history: history, health: health, historyPolicy: policy) }
         let retained = try #require(rows(health).first)
         #expect(retained.entryID == id && retained.operation == "delete")
         #expect(retained.status == "authorizationBlocked" && retained.attemptCount == 3)
@@ -100,7 +199,7 @@ struct SeparatedHealthWorkerTests {
         let client = Client()
         client.deletionFailure = .authorization
         let worker = HealthExportCoordinator(client: client)
-        worker.attach(history: history, health: health)
+        worker.attach(history: history, health: health, historyPolicy: policy)
         await worker.process()
         #expect(try rows(health).first?.status == "authorizationBlocked")
         #expect(client.writes.isEmpty && client.deletions.count == 1)

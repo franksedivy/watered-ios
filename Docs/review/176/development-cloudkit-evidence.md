@@ -425,3 +425,32 @@ local creation and confirmed deletion from history that has not arrived, while p
 device-local consent, captured eligibility and durable cleanup. These checks neither
 select Health export ownership nor establish account-switch/reinstall safety. Existing
 synthetic CloudKit fixtures remain intact; no PR or merge was made.
+
+
+## Incomplete-history Health contract — 7 December 2026
+
+Working-tree implementation over `348604cf15b1991789049ba8df0e77ba6470d707`.
+An explicit `HealthHistoryPolicy.incompleteReplica` now preserves staged, pending and
+acknowledged local jobs when history is absent. Uploads wait for a present drink;
+absence after an in-flight callback does not manufacture deletion. Existing cleanup
+jobs remain durable evidence of previously prepared deletion and retain retries.
+A persisted `deletedAt` marker authorizes cleanup after any live upload settles.
+Incomplete-history recovery retains that marker rather than purging it. Default
+`.authoritativeLocal` callers keep their existing behavior; no personal caller opts in.
+
+The policy is passed through save recovery, deletion recovery and worker attachment.
+Missing-row retries wait for an explicit processing/wake call after arrival rather than
+spinning on an overdue timer. This slice does not implement CloudKit delivery wake-ups,
+remote tombstone ingestion, deletion-marker retention/compaction policy, account identity,
+or export ownership. A delete request for a row not locally present still cannot create
+a marker; supporting that operation requires a separate durable deletion representation.
+Do not attach personal cloud stores based on these tests alone.
+
+Local verification uses cloud-disabled temporary stores and a fake Health client:
+24 tests in three suites pass on macOS 27.2.1 (26B131), Xcode 27.2 (27B52).
+Log: `/tmp/watered-176-partial-import-tests.log`. New checks cover staged work across
+physical store reopen and delayed arrival, pending retry preservation followed by one
+upload, and absent-versus-explicitly-deleted history during a suspended upload. Existing
+blocked-cleanup/reopen/retry checks run under both policies. No real Health I/O, personal
+data, device fixture mutation or simulator suite was used. These source changes have
+not yet run hosted iOS CI. No PR or merge; README/build-counter edits remain separate.

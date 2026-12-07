@@ -20,6 +20,7 @@ final class HealthExportCoordinator {
     private(set) var progressRevision = 0
     @ObservationIgnored private var context: ModelContext?
     @ObservationIgnored private var historyContainer: ModelContainer?
+    @ObservationIgnored private var historyPolicy: HealthHistoryPolicy = .authoritativeLocal
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var rerunRequested = false
     @ObservationIgnored private var retryRequested = false
@@ -80,12 +81,15 @@ final class HealthExportCoordinator {
 
     /// Attaches separate stores without changing the app's existing combined-store attachment.
     /// - Parameters:
-    ///   - history: Authoritative local drink history, fully opened before processing starts.
+    ///   - history: Open drink history interpreted according to the selected policy.
     ///   - health: Device-local consent, jobs, retries and acknowledgements.
-    /// - Important: Recovery runs before I/O. Neither container may represent an incomplete restore.
-    func attach(history: ModelContainer, health: ModelContainer) {
+    ///   - historyPolicy: Explicit absence semantics; incomplete replicas require durable deletion markers.
+    /// - Important: This policy does not provide CloudKit deletion delivery or account isolation.
+    func attach(history: ModelContainer, health: ModelContainer,
+                historyPolicy: HealthHistoryPolicy = .authoritativeLocal) {
         guard context == nil else { return }
         historyContainer = history
+        self.historyPolicy = historyPolicy
         let local = ModelContext(health)
         local.autosaveEnabled = false
         context = local
@@ -108,7 +112,7 @@ final class HealthExportCoordinator {
             wateredLog("Separate-store cleanup waits for active Health request.")
         } else {
             result = try SeparatedDrinkDeletion.delete(entryIDs: entryIDs, history: historyContainer,
-                health: context.container, at: now(), beforeCommit: { _ in try self.beforeSave() })
+                health: context.container, at: now(), historyPolicy: historyPolicy, beforeCommit: { _ in try self.beforeSave() })
         }
         wake()
         return result
@@ -126,8 +130,8 @@ final class HealthExportCoordinator {
     /// - Throws: Recovery persistence errors, preventing further Health I/O in this pass.
     private func recoverSeparateStores(in local: ModelContext) throws {
         guard let historyContainer else { return }
-        try SeparatedDrinkSave.recover(history: historyContainer, health: local.container, beforeSave: beforeSave)
-        try SeparatedDrinkDeletion.recover(history: historyContainer, health: local.container,
+        try SeparatedDrinkSave.recover(history: historyContainer, health: local.container, historyPolicy: historyPolicy, beforeSave: beforeSave)
+        try SeparatedDrinkDeletion.recover(history: historyContainer, health: local.container, historyPolicy: historyPolicy,
             beforeCommit: { _ in try self.beforeSave() })
     }
 
@@ -232,6 +236,10 @@ final class HealthExportCoordinator {
     private func upload(_ record: PersistentHealthExport, in context: ModelContext) async throws {
         let entryID = record.entryID
         let entry = try historyContext(for: context).fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == entryID })).first
+        if entry == nil && historyPolicy == .incompleteReplica {
+            wateredLog("Health upload deferred pending history arrival.")
+            return
+        }
         guard let entry, entry.deletedAt == nil else {
             // Conservative recovery if an older caller removed the drink without a tombstone.
             if record.mayHaveWritten {
@@ -291,7 +299,7 @@ final class HealthExportCoordinator {
             throw PersistenceError.missingIntent
         }
         let currentEntry = try historyContext(for: acknowledgement).fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == entryID })).first
-        if current.operation == "delete" || currentEntry?.deletedAt != nil || currentEntry == nil {
+        if current.operation == "delete" || currentEntry?.deletedAt != nil || (currentEntry == nil && historyPolicy == .authoritativeLocal) {
             if historyContainer != nil { wateredLog("Separate-store late upload settled into cleanup.") }
             current.operation = "delete"
             current.attemptCount = 0
@@ -308,7 +316,7 @@ final class HealthExportCoordinator {
     private func cleanup(_ record: PersistentHealthExport, in context: ModelContext) async throws {
         let entryID = record.entryID
         let entry = try historyContext(for: context).fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == entryID })).first
-        guard entry == nil || entry?.deletedAt != nil,
+        guard historyPolicy == .incompleteReplica || entry == nil || entry?.deletedAt != nil,
               let type = HealthWriteType(rawValue: record.typeID),
               record.identity == HealthSampleSpecification.syncIdentifier(entryID: entryID, type: type) else {
             apply(.invalidPayload, to: record)
@@ -399,7 +407,14 @@ final class HealthExportCoordinator {
             let context = ModelContext(context.container)
             let enabled = try HealthExportPersistence.isEnabled(in: context)
             let records = try context.fetch(FetchDescriptor<PersistentHealthExport>())
-            let due = records.filter { ($0.operation == "delete" || (enabled && $0.operation == "upload")) && $0.status == "pending" }
+            // Missing replica rows wait for a caller wake after delivery, not a due-date spin.
+            let available: Set<UUID>?
+            if historyPolicy == .incompleteReplica {
+                available = Set(try historyContext(for: context)
+                    .fetch(FetchDescriptor<PersistentDrinkEntry>()).map(\.id))
+            } else { available = nil }
+            let due = records.filter { $0.operation == "delete" || available?.contains($0.entryID) != false }
+                .filter { ($0.operation == "delete" || (enabled && $0.operation == "upload")) && $0.status == "pending" }
                 .compactMap(\.nextAttemptAt).min()
             guard persistenceFailed || due != nil else { return }
             delay = persistenceFailed ? 30 : max(1, due!.timeIntervalSince(now()))

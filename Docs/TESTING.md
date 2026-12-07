@@ -28,8 +28,10 @@ unit CI. No personal Health data or device fixture reset is required.
 
 The partial-import characterization test deliberately demonstrates the current hazard:
 recovery assumes authoritative local history and interprets missing rows as deletion.
-Its passing result does **not** authorize attaching Health processing to an incomplete
-cloud replica. See [the evidence and limitations](review/176/development-cloudkit-evidence.md).
+Its passing result does **not** authorize attaching the default Health processing to an incomplete
+cloud replica. Explicit `.incompleteReplica` tests now cover missing-row deferral, delayed
+arrival after restart, durable deletion markers during upload and cleanup retries.
+This policy still needs real cloud deletion delivery and account isolation before integration. See [the evidence and limitations](review/176/development-cloudkit-evidence.md).
 These tests model delivered history changes directly, not CloudKit delivery itself.
 
 

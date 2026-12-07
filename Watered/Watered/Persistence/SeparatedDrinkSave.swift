@@ -1,11 +1,17 @@
 import Foundation
 import SwiftData
 
+/// Determines whether absent history is evidence of deletion.
+/// Incomplete replicas require a durable `deletedAt` marker; absence remains unknown.
+enum HealthHistoryPolicy {
+    case authoritativeLocal
+    case incompleteReplica
+}
+
 /// Recoverable save boundary for a future shared-history/local-Health store split.
 ///
-/// The production app still uses its combined store. This boundary accepts separate containers
-/// and performs no Health I/O. Save/recovery must run serially on the main actor, before a future
-/// split-store worker starts. There is no suspension between the durable writes.
+/// Accepts separate containers and performs no Health I/O. Save/recovery runs serially
+/// on the main actor between worker operations. There is no suspension between durable writes.
 @MainActor
 enum SeparatedDrinkSave {
     /// Both outcomes mean the drink is durable; activation failure must not invite a duplicate save.
@@ -26,6 +32,7 @@ enum SeparatedDrinkSave {
     ///   - entry: A new drink with its own identity and captured catalogue facts.
     ///   - history: The locally available shared-history container; no network is consulted.
     ///   - health: The device-local Health container, including committed consent.
+    ///   - historyPolicy: Recovery semantics for other staged jobs; defaults to authoritative local history.
     ///   - client: Supplies creation-time write grants without prompting or exporting.
     ///   - beforeCommit: Optional failure injection immediately before each commit.
     /// - Returns: Durable drink success, indicating whether Health activation needs recovery.
@@ -34,6 +41,7 @@ enum SeparatedDrinkSave {
     /// - Important: Callers report success only after return. A pending activation is still success.
     static func save(_ entry: DrinkEntry, history: ModelContainer, health: ModelContainer,
                      client: any HealthKitClient,
+                     historyPolicy: HealthHistoryPolicy = .authoritativeLocal,
                      beforeCommit: (Checkpoint) throws -> Void = { _ in }) throws -> Outcome {
         let historyContext = ModelContext(history)
         historyContext.autosaveEnabled = false
@@ -44,7 +52,7 @@ enum SeparatedDrinkSave {
             throw DrinkEntryPersistence.SaveError.duplicateEntry
         }
         // Settle previously interrupted saves before staging any new work.
-        try recover(history: history, health: health)
+        try recover(history: history, health: health, historyPolicy: historyPolicy)
         let local = ModelContext(health)
         local.autosaveEnabled = false
         guard try local.fetchCount(FetchDescriptor<PersistentHealthExport>(
@@ -78,7 +86,7 @@ enum SeparatedDrinkSave {
             throw error
         }
         do {
-            try recover(history: history, health: health, beforeSave: {
+            try recover(history: history, health: health, historyPolicy: historyPolicy, beforeSave: {
                 try beforeCommit(.activateHealth)
             })
             wateredLog("Separate-store save completed; Health activation settled.")
@@ -92,13 +100,15 @@ enum SeparatedDrinkSave {
     /// Settles only staged intents; never captures new eligibility or changes existing retries/acks.
     ///
     /// - Parameters:
-    ///   - history: The local authoritative drink store for these saves, not a partially restored cloud replica.
+    ///   - history: Drink history interpreted according to the explicit recovery policy.
     ///   - health: The local store containing blocked creation-time intents.
+    ///   - historyPolicy: Whether absence means deletion or pending arrival.
     ///   - beforeSave: Optional failure injection before the local recovery commit.
     /// - Throws: A fetch, callback or save error. Mutations roll back so another attempt is safe.
     /// - Important: Run before the split-store worker and after reopening both stores. Missing/hidden
-    ///   drinks discard never-started work. Repeated recovery leaves activated jobs untouched.
+    ///   drinks discard never-started work only when deletion is known. Incomplete absence waits.
     static func recover(history: ModelContainer, health: ModelContainer,
+                        historyPolicy: HealthHistoryPolicy = .authoritativeLocal,
                         beforeSave: () throws -> Void = {}) throws {
         let local = ModelContext(health)
         local.autosaveEnabled = false
@@ -112,8 +122,9 @@ enum SeparatedDrinkSave {
             for row in pending {
                 let id = row.entryID
                 let visible = try shared.fetch(FetchDescriptor<PersistentDrinkEntry>(
-                    predicate: #Predicate { $0.id == id && $0.deletedAt == nil }))
-                if visible.isEmpty {
+                    predicate: #Predicate { $0.id == id }))
+                if visible.isEmpty && historyPolicy == .incompleteReplica { continue }
+                if visible.isEmpty || visible.contains(where: { $0.deletedAt != nil }) {
                     local.delete(row)
                 } else {
                     row.status = row.status == "awaitingDrinkInvalid" ? "invalid" : "pending"
