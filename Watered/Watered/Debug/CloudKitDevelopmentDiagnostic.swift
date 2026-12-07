@@ -11,18 +11,24 @@ import Observation
 enum CloudKitDevelopmentDiagnostic {
     static let containerIdentifier = "iCloud.com.franksedivy.wateredapp-ios"
     static let initialization = CloudKitSchemaInitializationState()
-    enum Failure: Error { case restartRequired, busy, modelUnavailable, storeUnavailable, verificationFailed }
+    enum Failure: Error { case restartRequired, busy, modelUnavailable, storeUnavailable, verificationFailed, restorationAlreadyExists, restorationMissing }
 
     enum Fixture: String, CaseIterable {
-        case first, offline
+        case first, offline, restorationLocal
 
-        var label: String { self == .first ? "First fixture" : "Offline fixture" }
+        var label: String {
+            switch self {
+            case .first: "First fixture"
+            case .offline: "Offline fixture"
+            case .restorationLocal: "Restoration local fixture"
+            }
+        }
     }
 
-    /// Saves the selected fixed Watch fixture locally without creating Health work.
+    /// Saves the selected fixed diagnostic fixture locally without creating Health work.
     /// - Parameters:
     ///   - container: The isolated diagnostic container; tests must supply cloud-disabled storage.
-    ///   - fixture: First proof or independent offline/reconnect fixture; defaults to the first.
+    ///   - fixture: Proof, offline/reconnect or restoration-local fixture; defaults to the first.
     ///   - beforeSave: Test-only failure hook immediately before committing the insertion.
     /// - Returns: True for a new durable save, false if the exact fixture already exists.
     /// - Throws: Fetch, verification, injected or save errors. Failed insertions roll back.
@@ -79,8 +85,15 @@ enum CloudKitDevelopmentDiagnostic {
 
     /// Returns fixed facts for the selected test, preserving the original fixture unchanged.
     /// - Parameter fixture: The independent proof to save or verify.
-    /// - Returns: A synthetic entry with a distinct UUID and timestamps for each fixture.
+    /// - Returns: A synthetic entry with a distinct UUID; restoration-local deliberately shares the first entry’s facts.
     static func syntheticDrink(for fixture: Fixture) -> DrinkEntry {
+        if fixture == .restorationLocal {
+            let entry = syntheticDrink(for: .first)
+            // Identical captured drink facts are intentional: independent logs must remain separate.
+            return DrinkEntry(id: UUID(uuidString: "17600000-0000-0000-0000-000000000003")!,
+                amount: entry.amount, date: entry.date, createdAt: entry.createdAt,
+                updatedAt: entry.updatedAt, source: entry.source, catalogueSnapshot: entry.catalogueSnapshot)
+        }
         if fixture == .offline {
             return DrinkEntry(id: UUID(uuidString: "17600000-0000-0000-0000-000000000002")!,
                 amount: .init(value: 375, unit: .milliliters),
@@ -137,6 +150,65 @@ enum CloudKitDevelopmentDiagnostic {
             wateredLog("CloudKit synthetic store opening failed; no reset performed.")
             throw error
         }
+    }
+
+    /// Opens the separate receiver without replacing any existing diagnostic database.
+    /// - Parameter create: True reserves a new directory; false requires a previous receiver.
+    /// - Returns: A retained cloud-enabled receiver. Local opening does not confirm restoration.
+    /// - Throws: Existing/missing receiver, exclusion, filesystem or model-container errors.
+    static func openRestorationStore(create: Bool) throws -> ModelContainer {
+        try initialization.beginOpening()
+        let base = try FileManager.default.url(for: .applicationSupportDirectory,
+            in: .userDomainMask, appropriateFor: nil, create: true)
+        let url = try reserveRestorationURL(in: base, create: create)
+        let configuration = ModelConfiguration("CloudKitRestorationDiagnostic",
+            schema: Schema(SharedHistorySchema.models), url: url,
+            allowsSave: true, cloudKitDatabase: .private(containerIdentifier))
+        let container = try ModelContainer(for: Schema(SharedHistorySchema.models), configurations: configuration)
+        wateredLog("CloudKit restoration receiver opened; import unverified.")
+        return container
+    }
+
+    /// Reserves a fixed diagnostic directory; a failed opening is resumed, never silently reset.
+    /// - Parameters:
+    ///   - base: Application Support, or a test-owned temporary directory.
+    ///   - create: Whether this must be a fresh receiver rather than a resume.
+    /// - Returns: The receiver's synthetic database URL.
+    /// - Throws: Existing/missing receiver or directory creation errors.
+    static func reserveRestorationURL(in base: URL, create: Bool) throws -> URL {
+        let directory = base.appendingPathComponent("CloudKitRestorationDiagnostic-v1", isDirectory: true)
+        let exists = FileManager.default.fileExists(atPath: directory.path)
+        if create {
+            guard !exists else { throw Failure.restorationAlreadyExists }
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        } else {
+            guard exists else { throw Failure.restorationMissing }
+        }
+        return directory.appendingPathComponent("synthetic.store")
+    }
+
+    /// Saves an independent local log and checks whether restoration has yet to deliver either fixture.
+    /// - Parameter container: The separate restoration receiver, never personal history.
+    /// - Returns: True only when both original fixtures were absent before a new local insertion.
+    /// - Throws: Verification or save errors; absence is not interpreted as deletion.
+    static func saveRestorationLocalDrink(in container: ModelContainer) throws -> Bool {
+        let firstPresent = try verifyReceivedDrink(in: container, fixture: .first)
+        let offlinePresent = try verifyReceivedDrink(in: container, fixture: .offline)
+        let inserted = try saveSyntheticDrink(in: container, fixture: .restorationLocal)
+        wateredLog("CloudKit restoration local save checked; convergence unverified.")
+        return !firstPresent && !offlinePresent && inserted
+    }
+
+    /// Verifies each expected identity exactly once with unchanged captured facts.
+    /// - Parameter container: The synthetic receiver or original diagnostic store.
+    /// - Returns: False until every expected fixture is present.
+    /// - Throws: Duplicate, changed, deleted or unreadable fixture errors.
+    static func verifyRestoration(in container: ModelContainer) throws -> Bool {
+        var complete = true
+        for fixture in Fixture.allCases {
+            if try !verifyReceivedDrink(in: container, fixture: fixture) { complete = false }
+        }
+        return complete
     }
 
     /// Prepares a dedicated sandbox location containing only the shared history schema.

@@ -8,6 +8,59 @@ import Testing
 struct CloudKitDevelopmentDiagnosticTests {
     private enum Injected: Error { case save }
 
+    @Test func restorationReceiverNeverReplacesExistingStorage() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        #expect(throws: CloudKitDevelopmentDiagnostic.Failure.self) {
+            try CloudKitDevelopmentDiagnostic.reserveRestorationURL(in: root, create: false)
+        }
+        let url = try CloudKitDevelopmentDiagnostic.reserveRestorationURL(in: root, create: true)
+        try Data("preserve".utf8).write(to: url)
+        #expect(throws: CloudKitDevelopmentDiagnostic.Failure.self) {
+            try CloudKitDevelopmentDiagnostic.reserveRestorationURL(in: root, create: true)
+        }
+        #expect(try CloudKitDevelopmentDiagnostic.reserveRestorationURL(in: root, create: false) == url)
+        #expect(try Data(contentsOf: url) == Data("preserve".utf8))
+    }
+
+    /// Local insertion ordering exercises the verifier, not CloudKit import or delivery.
+    @Test func restorationVerifierPreservesIndependentIdenticalDrinkAcrossReopen() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("receiver.store")
+        try autoreleasepool {
+            let receiver = try localContainer(url: url)
+            #expect(try CloudKitDevelopmentDiagnostic.saveRestorationLocalDrink(in: receiver))
+            #expect(try !CloudKitDevelopmentDiagnostic.verifyRestoration(in: receiver))
+            // Simulate availability in a separate context; this is deliberately not an import engine.
+            let context = ModelContext(receiver)
+            for fixture in [CloudKitDevelopmentDiagnostic.Fixture.first, .offline] {
+                context.insert(PersistentDrinkEntry(drinkEntry: CloudKitDevelopmentDiagnostic.syntheticDrink(for: fixture)))
+            }
+            try context.save()
+            #expect(try CloudKitDevelopmentDiagnostic.verifyRestoration(in: receiver))
+            #expect(try !CloudKitDevelopmentDiagnostic.saveRestorationLocalDrink(in: receiver))
+        }
+        let receiver = try localContainer(url: url)
+        #expect(try CloudKitDevelopmentDiagnostic.verifyRestoration(in: receiver))
+        #expect(try ModelContext(receiver).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 3)
+        let context = ModelContext(receiver)
+        context.insert(PersistentDrinkEntry(drinkEntry: CloudKitDevelopmentDiagnostic.syntheticDrink(for: .restorationLocal)))
+        try context.save()
+        #expect(throws: CloudKitDevelopmentDiagnostic.Failure.self) {
+            try CloudKitDevelopmentDiagnostic.verifyRestoration(in: receiver)
+        }
+    }
+
+    @Test func alreadyRestoredFixtureDoesNotClaimPendingImport() throws {
+        let receiver = try localContainer()
+        _ = try CloudKitDevelopmentDiagnostic.saveSyntheticDrink(in: receiver)
+        #expect(try !CloudKitDevelopmentDiagnostic.saveRestorationLocalDrink(in: receiver))
+        #expect(try CloudKitDevelopmentDiagnostic.verifyReceivedDrink(in: receiver, fixture: .restorationLocal))
+    }
+
     @Test func offlineFixtureFailureRetryAndReopenPreserveFirst() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -27,7 +80,7 @@ struct CloudKitDevelopmentDiagnosticTests {
             #expect(try CloudKitDevelopmentDiagnostic.saveSyntheticDrink(in: container, fixture: .offline))
         }
         let reopened = try localContainer(url: url)
-        for fixture in CloudKitDevelopmentDiagnostic.Fixture.allCases {
+        for fixture in [CloudKitDevelopmentDiagnostic.Fixture.first, .offline] {
             #expect(try CloudKitDevelopmentDiagnostic.verifyReceivedDrink(in: reopened, fixture: fixture))
             #expect(try !CloudKitDevelopmentDiagnostic.saveSyntheticDrink(in: reopened, fixture: fixture))
         }

@@ -18,6 +18,39 @@ Domain tests use Swift Testing; UI tests use XCTest. Prefer observable behaviour
 
 ## Running and inspecting tests
 
+### Fresh synthetic receiver restoration (#176, #210)
+
+Use a Development-signed build on one iPhone and the existing Watch diagnostic.
+Do not uninstall the app, delete stores or initialize the schema again. The first
+and offline fixtures must already exist in the Development private cloud.
+
+1. Relaunch the iPhone app. Open **CloudKit check**, leaving **Open synthetic store**
+   untouched. With networking available, tap **Start fresh restoration and save local drink**.
+2. Record the status. The success status records that both restored fixtures were absent at the
+   pre-save check. Import can advance during saving; this does not timestamp import completion. If import won the
+   race, the UI says this attempt does not prove that ordering; do not reset to hide it.
+3. Keep the screen open and tap **Verify restored and local drinks** until all three
+   fixtures match exactly once. Record failures or a timeout rather than assuming success.
+4. Relaunch, choose **Resume restoration store**, then verify again. Resume does not insert.
+5. On Watch, open the original synthetic store and **Verify all three fixtures** to
+   check that the iPhone-created entry also reaches the other device unchanged.
+
+The receiver uses `CloudKitRestorationDiagnostic-v1/synthetic.store`; the original
+`CloudKitDevelopmentDiagnostic-v1` store remains intact. Start reserves the receiver
+once, even if opening fails. Resume and an explicit retry-save action permit recovery.
+Run this fixed third identity from only one iPhone. Previous cloud copies affect repeat
+runs; this is not a general multiwriter deduplication solution. The third fixture has
+the first fixture's identical facts but its own UUID. Verification checks each expected
+identity exactly once, including unknown/zero estimates and timestamps.
+
+Cloud-disabled tests cover directory preservation, local-save ordering, delayed local
+availability, reopen, and duplicate rejection. They do not simulate CloudKit transport.
+Frank reported successful physical restoration, relaunch verification and reverse Watch
+delivery on 7 December 2026; see [recorded evidence](review/176/development-cloudkit-evidence.md).
+An isolated fresh store is not
+proof of a full new-install migration, account changes, deletion safety or Health cleanup.
+Native sync remains as described in [Apple's SwiftData guidance](https://developer.apple.com/documentation/swiftdata/syncing-model-data-across-a-persons-devices).
+
 ### Isolated CloudKit diagnostic fixture (#176, #210)
 
 Debug **CloudKit check** offers Watch-only **Save synthetic drink** and iPhone-only

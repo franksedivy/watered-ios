@@ -5,6 +5,7 @@ import SwiftUI
 /// Explicit entry point for development cloud validation, separate from app history and Health.
 struct CloudKitDevelopmentDiagnosticView: View {
     @State private var container: ModelContainer?
+    @State private var restorationContainer: ModelContainer?
     @State private var message = "Store not opened."
     @State private var initialization = CloudKitDevelopmentDiagnostic.initialization
 
@@ -33,7 +34,7 @@ struct CloudKitDevelopmentDiagnosticView: View {
 
             Section {
                 Button("Open synthetic store") { openStore() }
-                    .disabled(container != nil || initialization.isInitializing || initialization.requiresRestart)
+                    .disabled(container != nil || restorationContainer != nil || initialization.isInitializing || initialization.requiresRestart)
                 #if os(watchOS)
                 Button("Save synthetic drink") { saveSyntheticDrink(.first) }
                     .disabled(container == nil || initialization.isInitializing)
@@ -45,9 +46,40 @@ struct CloudKitDevelopmentDiagnosticView: View {
                 Button("Verify offline fixture") { verifyReceivedDrink(.offline) }
                     .disabled(container == nil || initialization.isInitializing)
                 #endif
+                Button("Verify all three fixtures") {
+                    guard let container else { return }
+                    do {
+                        message = try CloudKitDevelopmentDiagnostic.verifyRestoration(in: container)
+                            ? "All three fixtures match exactly once."
+                            : "Not all three fixtures are present yet."
+                    } catch { message = "Fixture verification failed. No data was changed." }
+                }
+                .disabled(container == nil || initialization.isInitializing)
             } footer: {
-                Text("Two independent fixed test drinks. A matching record can remain from an earlier run.")
+                Text("Two original fixed test drinks, plus the iPhone restoration fixture when created. A matching record can remain from an earlier run.")
             }
+            #if os(iOS)
+            Section {
+                Button("Start fresh restoration and save local drink") { openRestoration(create: true) }
+                    .disabled(restorationContainer != nil || container != nil || initialization.isInitializing || initialization.requiresRestart)
+                Button("Resume restoration store") { openRestoration(create: false) }
+                    .disabled(restorationContainer != nil || container != nil || initialization.isInitializing || initialization.requiresRestart)
+                Button("Retry restoration local save") { saveRestorationLocal() }
+                    .disabled(restorationContainer == nil)
+                Button("Verify restored and local drinks") {
+                    guard let restorationContainer else { return }
+                    do {
+                        message = try CloudKitDevelopmentDiagnostic.verifyRestoration(in: restorationContainer)
+                            ? "All three fixtures match exactly once. Relaunch and verify again."
+                            : "Restoration incomplete. Keep this screen open and verify again later."
+                    } catch { message = "Restoration verification failed. No data was changed." }
+                }
+                .disabled(restorationContainer == nil)
+            } footer: {
+                Text("Separate receiving store. Start once on one iPhone; resume after relaunch. Existing fixtures and stores are preserved. Prior cloud copies can affect repeat tests.")
+            }
+            #endif
+
         }
         .navigationTitle("CloudKit check")
     }
@@ -76,6 +108,28 @@ struct CloudKitDevelopmentDiagnosticView: View {
         } catch {
             message = "\(fixture.label): Verification failed: unable to read one exact matching fixture. No data was changed."
         }
+    }
+    #endif
+
+    #if os(iOS)
+    private func openRestoration(create: Bool) {
+        do {
+            restorationContainer = try CloudKitDevelopmentDiagnostic.openRestorationStore(create: create)
+            if create { saveRestorationLocal() }
+            else { message = "Restoration store resumed. Verify restored and local drinks." }
+        } catch {
+            message = "Receiver could not open. Start requires a new receiver; resume requires an existing one. No data was reset."
+        }
+    }
+
+    private func saveRestorationLocal() {
+        guard let restorationContainer else { return }
+        do {
+            let pending = try CloudKitDevelopmentDiagnostic.saveRestorationLocalDrink(in: restorationContainer)
+            message = pending
+                ? "Local drink saved. Both restored fixtures were absent at the pre-save check. Cloud convergence unverified."
+                : "Local fixture matches, but this attempt does not prove saving before restoration."
+        } catch { message = "Local save failed. Retry is available; no success confirmed." }
     }
     #endif
 

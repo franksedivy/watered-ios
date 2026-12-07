@@ -175,3 +175,50 @@ Final diff/whitespace and local documentation-link checks passed.
 After that acceptance, the progress indicator was moved into the trailing side of the
 initialization button at Frank's request. This is a layout-only adjustment; its final
 device appearance remains to be reviewed.
+
+
+## Fresh receiver follow-up — 7 December 2026
+
+Implemented as working-tree changes over `a03ec28266437c98df9857cc02ade58e1c0cf5a9`.
+That base passed [hosted iOS unit CI](https://github.com/franksedivy/watered-ios/actions/runs/47797897674).
+The new receiver and third identity are synthetic only; no existing store is removed.
+The local fixture intentionally matches the first fixture's facts with a different UUID.
+The pre-save absence check establishes observed ordering, not exact import timing.
+
+Validation of this follow-up: 11 focused tests in two suites passed using a temporary
+macOS package with cloud-disabled stores (Xcode 27.2, 27B52). iOS and watchOS 27 SDK
+source typechecks passed. Diff whitespace check passed. These are local tests and
+compiler checks, not simulator suites or CloudKit delivery evidence. Hosted tests
+have not run on these new edits at the time of local validation. Device results follow;
+general UI/accessibility review remains pending.
+No personal-store integration, PR, merge or production schema changes were made.
+
+### Physical-device acceptance reported by Frank
+
+On 7 December 2026 Frank rebuilt both apps and reported this sequence:
+
+1. On the iPhone, starting the separate fresh receiver saved the local third fixture;
+   both restored fixtures were absent at the pre-save check.
+2. The receiver subsequently reported all three fixtures matching exactly once.
+3. After app relaunch and **Resume restoration store**, all three still matched exactly once.
+4. The Watch's original synthetic store also reported all three matching exactly once.
+
+The verifier compares UUID, amount/unit, logged/created/updated timestamps, source
+and captured catalogue facts. The third fixture deliberately has the first fixture's
+facts but a separate identity. This supports synthetic fresh-store restoration with
+local saving, durable receiver convergence and reverse delivery to Watch. The absence
+check does not establish the precise instant of CloudKit import relative to the save.
+
+These are user-reported physical-device results, not agent-observed device logs.
+Exact installed build numbers, device models/OS versions and binary hashes were not
+recaptured for this follow-up; earlier device metadata must not be treated as fresh
+attestation. The source was the restoration working tree over `a03ec28`. No store reset
+or production setup was requested. New-install personal-history migration, account
+changes, concurrent deletion, repeated/stale deliveries, preferences and Health
+cleanup remain outside this evidence. #176 is not complete.
+
+Focused review found no blocking issue in this slice. The receiver refuses a second
+fresh start, resume preserves storage, cloud selection is explicit, and all changes
+remain Debug-only. Automated local insertion ordering is not described as cloud
+transport coverage. README and existing build-counter edits are excluded from this
+focused commit.
