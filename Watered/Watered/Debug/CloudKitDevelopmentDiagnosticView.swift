@@ -163,6 +163,21 @@ struct CloudKitDevelopmentDiagnosticView: View {
             }
             .disabled(initialization.isInitializing || initialization.requiresRestart)
 
+            Section {
+                #if os(iOS)
+                Button("Create eighth fixture — setup only") { retainedMarkerAction(.create) }
+                Button("Mark eighth fixture deleted", role: .destructive) { retainedMarkerAction(.mark) }
+                #elseif os(watchOS)
+                Button("Save stale eighth-fixture edit") { retainedMarkerAction(.edit) }
+                #endif
+                Button("Check eighth fixture locally") { retainedMarkerAction(nil) }
+            } header: {
+                Text("Retained marker versus stale edit")
+            } footer: {
+                Text("Eighth fixture only. Use Open marker writer on Watch and Open fake Health receiver on iPhone. No Health job is seeded for this fixture. Confirm original on both before disconnecting Watch. Never recreate after deletion.")
+            }
+            .disabled(retainedMarkerStore == nil || initialization.isInitializing || initialization.requiresRestart)
+
         }
         .navigationTitle("CloudKit check")
         .onChange(of: scenePhase) { _, phase in
@@ -170,6 +185,23 @@ struct CloudKitDevelopmentDiagnosticView: View {
             if phase == .active { Task { await healthReceiver?.reconcile() } }
             #endif
         }
+    }
+
+    private var retainedMarkerStore: ModelContainer? {
+        #if os(iOS)
+        healthReceiver?.history
+        #else
+        healthWriter
+        #endif
+    }
+
+    private func retainedMarkerAction(_ action: CloudKitRetainedMarkerDiagnostic.Action?) {
+        guard let store = retainedMarkerStore else { return }
+        do {
+            if let action { try CloudKitRetainedMarkerDiagnostic.perform(action, in: store) }
+            message = try CloudKitRetainedMarkerDiagnostic.state(in: store).message
+            wateredLog("CloudKit eighth-fixture local state checked; cloud convergence unverified.")
+        } catch { message = "Eighth-fixture action refused or failed: missing, marked, duplicate or unexpected data. No success confirmed." }
     }
 
     private func healthWriterAction(_ kind: CloudKitHealthFixtures.Kind, delete: Bool) {

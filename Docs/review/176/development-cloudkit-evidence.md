@@ -533,3 +533,59 @@ identities, retained marker validation, guarded seeding, observer coalescing and
 receipts. No blocking issue found within this diagnostic scope. Existing account,
 compaction, ownership and personal-integration limitations remain open. README/build-counter
 changes are excluded from the commit. No PR or merge is requested.
+
+
+## Retained-marker stale-edit probe — implementation, 7 December 2026
+
+Working tree over `83dbec50bbd8b2b7e141ae2aeaa8f769eeb1c832`. New eighth UUID only;
+existing synthetic stores are reused without resetting or changing earlier identities.
+iPhone creates/marks; offline Watch changes only the original row's `updatedAt`.
+The verifier distinguishes absence, original, marker-free edit, marked original and
+marked edit, validating all other captured facts and exact marker/edit dates. It reports
+no global convergence result. Setup refuses post-original states; stale edit refuses a
+locally marked/missing row; marking refuses an already edited row, preventing test actions
+from concealing a bad outcome. No Health jobs are created for fixture eight.
+
+31 local macOS tests in four suites passed on Xcode 27.2 (27B52), macOS 27.2.1 (26B131).
+Log: `/tmp/watered-176-retained-marker-tests.log`. Added isolation/preservation, mutation
+rollback, recreation refusal and state-verifier coverage; the simulated merged row in
+unit tests is not native CloudKit conflict evidence. iOS/watchOS SDK 27.2 source typechecks
+passed (the unchanged iOS debug logger still emits its actor-isolation warning),
+separately from physical acceptance. No hosted CI pass for this change is claimed here.
+Physical procedure is in `Docs/TESTING.md`; the subsequent device results follow below. No personal data, PR,
+merge, production schema change or fixture reset. README/build-counter edits stay separate.
+
+
+### Eighth-fixture physical acceptance reported by Frank
+
+On 7 December 2026, with both apps rebuilt from this working tree over `83dbec5`:
+
+1. Both devices reported the original eighth fixture exactly once with marker absent.
+   Development CloudKit Console confirmed its matching `CD_id` and empty `CD_deletedAt`.
+2. Watch Wi-Fi/cellular were disabled. iPhone Bluetooth was disabled in Settings and
+   iPhone remained on Wi-Fi. iPhone marked the eighth fixture deleted; the retained
+   marker with original timestamp survived iPhone relaunch/reopen.
+3. While Watch remained offline and untouched, Console confirmed the retained eighth
+   row with `CD_deletedAt` = 14 November 2023 22:20:00 UTC (1700000400).
+4. Offline Watch saved the stale timestamp edit. Marker-free edited state survived
+   Watch relaunch/reopen while Watch networking and iPhone Bluetooth remained off.
+5. Watch Wi-Fi was enabled, cellular stayed off, and iPhone Bluetooth remained off.
+   Both devices subsequently reported exactly one row retaining the marker and stale
+   edited timestamp. Console confirmed both `CD_deletedAt` = 1700000400 and
+   `CD_updatedAt` = 14 November 2023 22:21:40 UTC (1700000500) on the eighth row.
+6. After relaunching/reopening both stores with connectivity unchanged, both still
+   reported the retained marker and edited timestamp exactly once.
+
+This demonstrates retained-marker convergence alongside the tested timestamp-only
+stale edit, including after relaunch, with no observed resurrection. It is not proof for
+full-record replacement, arbitrary content edits, the reverse ordering, long-offline
+marker compaction or every conflict. No Health job was seeded for eight. Earlier fixture
+contents were not re-audited during this physical sequence; local isolation tests cover
+preservation of the other seven fixtures. Device results are user-reported; exact installed
+build numbers, binary hashes, device models/OS versions and convergence latency were not
+recaptured. No personal store or Apple Health data was used by these actions.
+
+Focused review covered the full source/UI/test diff, fixed eighth-identity selection,
+precondition guards, rollback and independent marker/edit verification. No blocking issue
+found within this diagnostic scope. Existing logger warning remains outside this change.
+README and build-counter edits are excluded; no PR or merge.

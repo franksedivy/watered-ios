@@ -7,6 +7,57 @@ import Testing
 
 @MainActor
 struct CloudKitHealthDiagnosticTests {
+    @Test func retainedMarkerProbePreservesOtherFixturesAndRejectsRecreation() throws {
+        let folder = try directory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let receiver = try make(folder)
+        for fixture in CloudKitDevelopmentDiagnostic.Fixture.allCases {
+            _ = try CloudKitDevelopmentDiagnostic.saveSyntheticDrink(in: receiver.history, fixture: fixture)
+        }
+        try CloudKitHealthFixtures.create(.deletion, in: receiver.history)
+        try CloudKitHealthFixtures.create(.arrival, in: receiver.history)
+        try CloudKitHealthFixtures.markDeleted(in: receiver.history)
+        try CloudKitRetainedMarkerDiagnostic.perform(.create, in: receiver.history)
+        #expect(try CloudKitRetainedMarkerDiagnostic.state(in: receiver.history) == .original)
+        try CloudKitRetainedMarkerDiagnostic.perform(.mark, in: receiver.history)
+        #expect(try CloudKitRetainedMarkerDiagnostic.state(in: receiver.history) == .markedOriginal)
+        #expect(throws: (any Error).self) { try CloudKitRetainedMarkerDiagnostic.perform(.edit, in: receiver.history) }
+        #expect(throws: (any Error).self) { try CloudKitRetainedMarkerDiagnostic.perform(.create, in: receiver.history) }
+        for fixture in CloudKitDevelopmentDiagnostic.Fixture.allCases {
+            #expect(try CloudKitDevelopmentDiagnostic.verifyReceivedDrink(in: receiver.history, fixture: fixture))
+        }
+        #expect(try CloudKitHealthFixtures.state(.deletion, in: receiver.history) == true)
+        #expect(try CloudKitHealthFixtures.state(.arrival, in: receiver.history) == false)
+        #expect(try jobs(receiver).isEmpty)
+    }
+
+    @Test func retainedMarkerProbeDistinguishesEditFromMergedMarkerAndRollsBack() throws {
+        enum Failure: Error { case injected }
+        let folder = try directory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let receiver = try make(folder)
+        #expect(throws: (any Error).self) { try CloudKitRetainedMarkerDiagnostic.perform(.edit, in: receiver.history) }
+        try CloudKitRetainedMarkerDiagnostic.perform(.create, in: receiver.history)
+        for action in [CloudKitRetainedMarkerDiagnostic.Action.mark, .edit] {
+            #expect(throws: Failure.self) {
+                try CloudKitRetainedMarkerDiagnostic.perform(action, in: receiver.history) { throw Failure.injected }
+            }
+            #expect(try CloudKitRetainedMarkerDiagnostic.state(in: receiver.history) == .original)
+        }
+        try CloudKitRetainedMarkerDiagnostic.perform(.edit, in: receiver.history)
+        #expect(try CloudKitRetainedMarkerDiagnostic.state(in: receiver.history) == .edited)
+        #expect(throws: (any Error).self) { try CloudKitRetainedMarkerDiagnostic.perform(.mark, in: receiver.history) }
+        // Models a delivered merged row for verifier coverage; this is not a CloudKit merge test.
+        let context = ModelContext(receiver.history)
+        let row = try #require(context.fetch(FetchDescriptor<PersistentDrinkEntry>()).first)
+        row.deletedAt = CloudKitRetainedMarkerDiagnostic.markerDate
+        try context.save()
+        #expect(try CloudKitRetainedMarkerDiagnostic.state(in: receiver.history) == .markedEdited)
+        row.deletedAt = Date(timeIntervalSince1970: 1)
+        try context.save()
+        #expect(throws: (any Error).self) { try CloudKitRetainedMarkerDiagnostic.state(in: receiver.history) }
+    }
+
     @Test func markerCleanupAndReceiptsSurviveReopen() async throws {
         let folder = try directory()
         defer { try? FileManager.default.removeItem(at: folder) }

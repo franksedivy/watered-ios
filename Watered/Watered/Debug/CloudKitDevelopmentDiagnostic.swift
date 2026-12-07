@@ -420,6 +420,104 @@ enum CloudKitHealthFixtures {
     }
 }
 
+/// Eighth identity only. Measures native field convergence; never resolves conflicts itself.
+@MainActor
+enum CloudKitRetainedMarkerDiagnostic {
+    static let id = UUID(uuidString: "17600000-0000-0000-0000-000000000008")!
+    static let markerDate = Date(timeIntervalSince1970: 1700000400)
+    static let editDate = Date(timeIntervalSince1970: 1700000500)
+    enum State: Equatable {
+        case absent, original, edited, markedOriginal, markedEdited
+        var message: String {
+            switch self {
+            case .absent: "Eighth fixture absent locally. No convergence confirmed."
+            case .original: "Original eighth fixture matches exactly once; marker absent."
+            case .edited: "Edited eighth fixture matches exactly once; marker absent. If deletion was confirmed, this may be delayed convergence or resurrection."
+            case .markedOriginal: "Eighth marker retained; original timestamp; exactly one row. Stale edit not observed here."
+            case .markedEdited: "Eighth marker retained with stale edited timestamp; exactly one row. Compare both devices and cloud."
+            }
+        }
+    }
+    enum Action { case create, mark, edit }
+
+    static var drink: DrinkEntry {
+        let entry = CloudKitHealthFixtures.drink(.arrival)
+        return DrinkEntry(id: id, amount: entry.amount, date: entry.date,
+            createdAt: entry.createdAt, updatedAt: entry.updatedAt, source: entry.source,
+            catalogueSnapshot: entry.catalogueSnapshot)
+    }
+
+    /// Reads marker and edit independently; a marker-free edit never counts as successful deletion.
+    /// - Parameter history: Explicitly opened synthetic history.
+    /// - Returns: Validated local state, including absence.
+    /// - Throws: Duplicate, unexpected facts/marker/timestamp or fetch errors.
+    static func state(in history: ModelContainer) throws -> State {
+        try state(rows: rows(in: ModelContext(history)))
+    }
+
+    private static func rows(in context: ModelContext) throws -> [PersistentDrinkEntry] {
+        let identity = id
+        return try context.fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == identity }))
+    }
+
+    private static func state(rows: [PersistentDrinkEntry]) throws -> State {
+        guard !rows.isEmpty else { return .absent }
+        guard rows.count == 1 else { throw CloudKitDevelopmentDiagnostic.Failure.verificationFailed }
+        let row = rows[0]
+        let copy = PersistentDrinkEntry(copying: row)
+        copy.deletedAt = nil
+        let expected = drink
+        guard let actual = copy.drinkEntry(), actual.id == id,
+              actual.amount.value == expected.amount.value, actual.amount.unit == expected.amount.unit,
+              actual.date == expected.date, actual.createdAt == expected.createdAt,
+              actual.source == expected.source, actual.catalogueSnapshot == expected.catalogueSnapshot,
+              actual.updatedAt == expected.updatedAt || actual.updatedAt == editDate,
+              row.deletedAt == nil || row.deletedAt == markerDate else {
+            throw CloudKitDevelopmentDiagnostic.Failure.verificationFailed
+        }
+        if row.deletedAt != nil { return actual.updatedAt == editDate ? .markedEdited : .markedOriginal }
+        return actual.updatedAt == editDate ? .edited : .original
+    }
+
+    /// Mutates only fixture eight, preserving the marker during all stale-edit actions.
+    /// - Parameters:
+    ///   - action: Setup, retained deletion or timestamp-only stale edit.
+    ///   - history: Synthetic store; never personal history.
+    ///   - beforeSave: Test-only failure injection before the durable commit.
+    /// - Throws: Invalid precondition, fetch or save errors; mutations roll back on failure.
+    /// - Important: Edit requires an unmarked original on this device. It never clears a marker,
+    ///   reinserts a missing row or repairs a conflict. Create refuses all post-original states.
+    static func perform(_ action: Action, in history: ModelContainer,
+                        beforeSave: () throws -> Void = {}) throws {
+        let context = ModelContext(history)
+        context.autosaveEnabled = false
+        let rows = try rows(in: context)
+        let current = try state(rows: rows)
+        switch action {
+        case .create:
+            if current == .original { return }
+            guard current == .absent else { throw CloudKitDevelopmentDiagnostic.Failure.verificationFailed }
+            context.insert(PersistentDrinkEntry(drinkEntry: drink))
+        case .mark:
+            if current == .markedOriginal || current == .markedEdited { return }
+            guard current == .original else { throw CloudKitDevelopmentDiagnostic.Failure.verificationFailed }
+            rows[0].deletedAt = markerDate
+        case .edit:
+            if current == .edited { return }
+            guard current == .original else { throw CloudKitDevelopmentDiagnostic.Failure.verificationFailed }
+            rows[0].updatedAt = editDate
+        }
+        do {
+            try beforeSave()
+            try context.save()
+            wateredLog("CloudKit retained-marker fixture mutation saved locally; convergence unverified.")
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+}
+
 /// Observes process-wide native events after an explicit diagnostic action, before store opening.
 /// SwiftData does not expose its backing CloudKit container here, so these events are not
 /// attributed to a particular store or fixture. No payloads, identifiers or error text are logged.

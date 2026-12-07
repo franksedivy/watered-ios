@@ -18,6 +18,37 @@ Domain tests use Swift Testing; UI tests use XCTest. Prefer observable behaviour
 
 ## Running and inspecting tests
 
+### Retained deletion marker versus stale edit (#176)
+
+Use the existing isolated marker-writer/fake-receiver stores, but new UUID
+`17600000-0000-0000-0000-000000000008`. No Health job is seeded for eight.
+Do not recreate or modify fixtures one through seven.
+
+1. Rebuild both Development apps. Open **Open fake Health receiver** on iPhone and
+   **Open marker writer** on Watch. On iPhone, **Create eighth fixture — setup only**.
+   **Check eighth fixture locally** on both must show original exactly once, marker absent.
+   Confirm its `CD_id` in the Development private Core Data zone.
+2. Disable Watch Wi-Fi and cellular; disable iPhone Bluetooth to prevent a phone relay.
+   Keep iPhone on Wi-Fi. Leave Watch's original untouched.
+3. On iPhone, **Mark eighth fixture deleted**. Relaunch/reopen and check marker retained,
+   original timestamp. Confirm the cloud row remains with `CD_deletedAt` =
+   14 November 2023 22:20:00 UTC (1700000400) before editing Watch.
+4. With Watch still offline, **Save stale eighth-fixture edit**. Expect edited exactly
+   once, marker absent locally. Relaunch/reopen Watch and confirm that state persists.
+   This edits only `updatedAt` to 14 November 2023 22:21:40 UTC (1700000500).
+5. Enable Watch Wi-Fi, keeping iPhone Bluetooth off. Check both devices and cloud.
+   Record whether the marker is retained with original or edited timestamp, remains
+   missing, or an unexpected/duplicate state appears. Do not repair the outcome.
+6. After convergence, relaunch/reopen both and recheck. A merged row with the exact marker
+   and edited timestamp on both and in cloud establishes delivery of both fields. A
+   retained marker with original timestamp requires further evidence that Watch's edit
+   actually uploaded; marker absence after confirmed deletion remains unresolved/possible
+   resurrection. Record latency if measured, rather than treating a timeout as a verdict.
+
+This probes a timestamp-only stale edit after the marker reached cloud, not full-record
+replacement, arbitrary content edits, marker compaction or all conflict orderings.
+
+
 ### Durable marker and arrival wake-up diagnostic (#176, #215, #177)
 
 Use Development-signed builds and the new **Durable deletion and arrival** section.
