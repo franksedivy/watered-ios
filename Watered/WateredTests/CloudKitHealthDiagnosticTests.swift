@@ -7,6 +7,54 @@ import Testing
 
 @MainActor
 struct CloudKitHealthDiagnosticTests {
+    @Test func markChangesOnlyMarkerAndTenthPreservesUnexpectedNinth() throws {
+        let folder = try directory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let receiver = try make(folder)
+        // Exercise the original ninth button's actual .mark/.edit mutation branches.
+        try CloudKitRetainedMarkerDiagnostic.perform(.create, in: receiver.history, scenario: .editFirst)
+        try CloudKitRetainedMarkerDiagnostic.perform(.edit, in: receiver.history, scenario: .editFirst)
+        #expect(throws: (any Error).self) {
+            try CloudKitRetainedMarkerDiagnostic.perform(.mark, in: receiver.history, scenario: .editFirst)
+        }
+        try CloudKitRetainedMarkerDiagnostic.perform(.create, in: receiver.history, scenario: .editFirstRestart)
+        try CloudKitRetainedMarkerDiagnostic.perform(.mark, in: receiver.history, scenario: .editFirstRestart)
+        #expect(try CloudKitRetainedMarkerDiagnostic.state(in: receiver.history, scenario: .editFirstRestart) == .markedOriginal)
+        #expect(try CloudKitRetainedMarkerDiagnostic.state(in: receiver.history, scenario: .editFirst) == .edited)
+        #expect(try jobs(receiver).isEmpty)
+        #expect(CloudKitRetainedMarkerDiagnostic.Scenario.editFirst.id != CloudKitRetainedMarkerDiagnostic.Scenario.editFirstRestart.id)
+    }
+
+    @Test func ninthScenarioKeepsEighthMarkerAndTargetsOnlyNinth() throws {
+        enum Failure: Error { case injected }
+        let folder = try directory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let receiver = try make(folder)
+        try CloudKitRetainedMarkerDiagnostic.perform(.create, in: receiver.history)
+        try CloudKitRetainedMarkerDiagnostic.perform(.mark, in: receiver.history)
+        try CloudKitRetainedMarkerDiagnostic.perform(.create, in: receiver.history, scenario: .editFirst)
+        #expect(CloudKitRetainedMarkerDiagnostic.drink.id != CloudKitRetainedMarkerDiagnostic.drink(for: .editFirst).id)
+        for action in [CloudKitRetainedMarkerDiagnostic.Action.mark, .edit] {
+            #expect(throws: Failure.self) {
+                try CloudKitRetainedMarkerDiagnostic.perform(action, in: receiver.history, scenario: .editFirst) { throw Failure.injected }
+            }
+            #expect(try CloudKitRetainedMarkerDiagnostic.state(in: receiver.history, scenario: .editFirst) == .original)
+        }
+        try CloudKitRetainedMarkerDiagnostic.perform(.edit, in: receiver.history, scenario: .editFirst)
+        #expect(try CloudKitRetainedMarkerDiagnostic.state(in: receiver.history, scenario: .editFirst) == .edited)
+        #expect(try CloudKitRetainedMarkerDiagnostic.state(in: receiver.history) == .markedOriginal)
+        let context = ModelContext(receiver.history)
+        let id = CloudKitRetainedMarkerDiagnostic.Scenario.editFirst.id
+        let row = try #require(context.fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == id })).first)
+        // Simulates delivery only to test the verifier, not native CloudKit merge behavior.
+        row.deletedAt = CloudKitRetainedMarkerDiagnostic.markerDate
+        try context.save()
+        #expect(try CloudKitRetainedMarkerDiagnostic.state(in: receiver.history, scenario: .editFirst) == .markedEdited)
+        #expect(try CloudKitRetainedMarkerDiagnostic.state(in: receiver.history) == .markedOriginal)
+        #expect(throws: (any Error).self) { try CloudKitRetainedMarkerDiagnostic.perform(.create, in: receiver.history, scenario: .editFirst) }
+        #expect(try jobs(receiver).isEmpty)
+    }
+
     @Test func retainedMarkerProbePreservesOtherFixturesAndRejectsRecreation() throws {
         let folder = try directory()
         defer { try? FileManager.default.removeItem(at: folder) }

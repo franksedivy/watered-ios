@@ -18,6 +18,32 @@ Domain tests use Swift Testing; UI tests use XCTest. Prefer observable behaviour
 
 ## Running and inspecting tests
 
+### Retained marker: reverse arrival, tenth fixture (#176)
+
+Use existing marker-writer/fake-receiver stores, new UUID
+`17600000-0000-0000-0000-000000000010`. Preserve fixtures one through nine.
+No Health job is seeded for ten. The eighth scenario remains unchanged.
+
+1. Rebuild both Development apps. Open fake Health receiver on iPhone and marker
+   writer on Watch. **Create tenth fixture — setup only** on iPhone. Check original
+   exactly once/marker absent on both, and confirm matching `CD_id` with empty
+   `CD_deletedAt` in Development private CloudKit.
+2. Disable iPhone Wi-Fi, cellular and Bluetooth in Settings; keep Watch on Wi-Fi.
+3. On offline iPhone, **Mark tenth fixture deleted**. Relaunch/reopen/check: marker
+   retained, original timestamp. Leave iPhone offline.
+4. Watch **Save tenth-fixture edit**; check edited exactly once/marker absent. Confirm
+   cloud `CD_updatedAt` = 14 November 2023 22:21:40 UTC (1700000500), with marker
+   still empty, before reconnecting iPhone. This establishes edit-first server arrival.
+5. Enable only iPhone Wi-Fi. Check both devices and cloud for the marker plus edited
+   timestamp, exactly one row. Expected `CD_deletedAt` = 14 November 2023 22:20:00 UTC
+   (1700000400). Do not repair or recreate unexpected outcomes.
+6. Relaunch/reopen both; verify the combined state persists and compare cloud again.
+   Record timing if measured. A local edit alone or a framework event is not cloud proof.
+
+The ninth run is unresolved and preserved read-only. Use only tenth actions; do not
+reset or repair ninth. Same fixed dates as eight/nine, distinct identity. This is a timestamp-only edit-first
+ordering, not a general conflict policy, arbitrary full-record write or marker-compaction test.
+
 ### Retained deletion marker versus stale edit (#176)
 
 Use the existing isolated marker-writer/fake-receiver stores, but new UUID

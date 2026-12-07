@@ -589,3 +589,88 @@ Focused review covered the full source/UI/test diff, fixed eighth-identity selec
 precondition guards, rollback and independent marker/edit verification. No blocking issue
 found within this diagnostic scope. Existing logger warning remains outside this change.
 README and build-counter edits are excluded; no PR or merge.
+
+
+## Ninth-fixture retained-marker reverse arrival — implementation, 7 December 2026
+
+Working tree over `379cd54279290d5a3adbe9ff927266f94b7d78af`. Explicit scenario selection
+adds UUID ending `0009` to the retained-marker diagnostic; existing callers default to
+fixture eight. All fact checks, marker/edit dates, precondition guards and rollback remain
+shared. New UI controls select nine only. No new Health job, store reset or personal data.
+
+32 local macOS tests in four suites passed using Xcode 27.2 (27B52), macOS 27.2.1 (26B131),
+with cloud-disabled temporary stores. Added ninth-identity isolation against a retained
+eighth marker, rollback, distinct edited/merged-state verification and recreation refusal.
+Log: `/tmp/watered-176-ninth-tests.log`. The simulated merged row tests the verifier only;
+physical reverse-arrival acceptance remains pending. Procedure is in `Docs/TESTING.md`.
+iOS/watchOS SDK 27.2 source typechecks passed; the unchanged iOS debug logger retains
+its actor-isolation warning. These checks are separate from hosted CI and device evidence.
+No hosted test or physical convergence result is claimed for this working tree. No PR or
+merge; README/build-counter edits remain separate.
+
+
+## Ninth wiring review and fresh tenth restart — 7 December 2026
+
+Frank reported both devices/cloud initially had the original ninth fixture without a
+marker. With iPhone Wi-Fi/cellular/Bluetooth off and Watch online but reportedly untouched,
+iPhone then reported edited ninth, marker absent when the marker step was attempted;
+a read-only recheck returned the same state. Cloud values at that point were not supplied.
+No deletion marker or reverse-order convergence was established. Preserve this as an
+unresolved run, not a passing test or proof of resurrection.
+
+Source review found iPhone ninth Mark wired to `.mark` with `.editFirst`; that branch
+changes only `deletedAt` and refuses an already edited row. Watch Edit alone changes
+`updatedAt`. No source wiring defect was identified. This does not verify the installed
+binary or establish the cause of the observed state. No device store was read or changed
+by the agent. Ninth mutation controls are removed from the UI; its read-only check remains.
+
+A new `.editFirstRestart` selects UUID `17600000-0000-0000-0000-000000000010` with separate
+tenth controls. Existing identities/facts remain unchanged. Fixed Debug logs distinguish
+create/mark/edit requests without payloads. A regression test preserves a synthetic edited
+ninth row while marking tenth, checks marked-original state (timestamp unchanged), and
+confirms marking the edited ninth is refused. No real stores or Health samples are touched.
+
+33 local macOS tests in four suites passed on Xcode 27.2 (27B52), macOS 27.2.1 (26B131).
+Log: `/tmp/watered-176-tenth-tests.log`. iOS/watchOS typechecks and the new UI wiring are
+checked separately from physical acceptance. Tenth device proof and hosted CI remain pending.
+The procedure now targets ten; no PR, merge, reset or commit was requested. Unrelated
+README/build-counter changes remain untouched.
+
+
+## Tenth-fixture reverse-order device evidence — 8 December 2026
+
+Frank reported the following physical-device sequence on the ninth/tenth working tree
+based on `379cd54279290d5a3adbe9ff927266f94b7d78af`, after rebuilding both apps:
+
+1. Fixture `17600000-0000-0000-0000-000000000010` was original exactly once on both
+   devices and present with matching `CD_id` and empty `CD_deletedAt` in Development
+   private CloudKit.
+2. iPhone Wi-Fi, cellular and Bluetooth were disabled; Watch stayed on Wi-Fi.
+   iPhone retained the marker with original timestamp, exactly one row, including
+   after relaunch/reopening the fake Health receiver while still fully offline.
+3. Watch saved its timestamp-only edit. Before iPhone reconnection, Console showed
+   `CD_updatedAt` = 14 November 2023 22:21:40 UTC (1700000500), with `CD_deletedAt`
+   empty. This establishes edit-first server arrival despite the earlier local marker.
+4. Only iPhone Wi-Fi was re-enabled; cellular and Bluetooth remained off. Both devices
+   reported “Tenth marker retained with stale edited timestamp; exactly one row.”
+   Console retained `CD_deletedAt` = 14 November 2023 22:20:00 UTC (1700000400) and
+   `CD_updatedAt` = 14 November 2023 22:21:40 UTC (1700000500).
+5. After relaunch and reopening both stores, both devices still reported that combined
+   state exactly once. Connectivity was unchanged; no further edits were reported.
+
+This completes the timestamp-only edit-first retained-marker proof. No resurrection
+was observed in this sequence. It does not prove arbitrary product edits/full-record
+writes, long-offline safety, marker compaction or product integration. Ninth remains an
+unresolved preserved anomaly; tenth does not explain or repair it. No Health job was
+seeded for tenth. Existing fixtures were preserved by scoped actions and local isolation
+tests, not re-audited in this physical sequence. Personal data was outside these stores.
+
+Evidence is user-reported. Exact installed binary hashes, device models/OS versions and
+build numbers were not recaptured for this sequence; convergence latency was not measured.
+The existing 33-test macOS result and SDK typechecks above cover the unchanged source;
+no local simulator suite was run. Full focused source/UI/test/documentation diff reviewed:
+scenario identities, read-only ninth UI, tenth action routing, scoped field writes,
+preconditions, rollback and independent marker/edit verification. No blocking finding in
+this diagnostic scope. Whitespace and changed documentation link targets checked before
+commit. Hosted CI for the resulting commit is recorded on #176 separately. README and
+BuildNumber.txt remain excluded; no PR or merge.

@@ -178,6 +178,30 @@ struct CloudKitDevelopmentDiagnosticView: View {
             }
             .disabled(retainedMarkerStore == nil || initialization.isInitializing || initialization.requiresRestart)
 
+            Section {
+                Button("Check ninth fixture locally") { retainedMarkerAction(nil, scenario: .editFirst) }
+            } header: {
+                Text("Ninth fixture — preserved investigation")
+            } footer: {
+                Text("Unexpected edited state; cause unresolved. Read-only here. Use the fresh tenth fixture to restart.")
+            }
+            .disabled(retainedMarkerStore == nil || initialization.isInitializing || initialization.requiresRestart)
+
+            Section {
+                #if os(iOS)
+                Button("Create tenth fixture — setup only") { retainedMarkerAction(.create, scenario: .editFirstRestart) }
+                Button("Mark tenth fixture deleted", role: .destructive) { retainedMarkerAction(.mark, scenario: .editFirstRestart) }
+                #elseif os(watchOS)
+                Button("Save tenth-fixture edit") { retainedMarkerAction(.edit, scenario: .editFirstRestart) }
+                #endif
+                Button("Check tenth fixture locally") { retainedMarkerAction(nil, scenario: .editFirstRestart) }
+            } header: {
+                Text("Retained marker — fresh reverse arrival")
+            } footer: {
+                Text("Tenth fixture only. Queue the marker on offline iPhone, confirm Watch edit in cloud first, then reconnect iPhone. Never recreate after deletion. No Health job is seeded.")
+            }
+            .disabled(retainedMarkerStore == nil || initialization.isInitializing || initialization.requiresRestart)
+
         }
         .navigationTitle("CloudKit check")
         .onChange(of: scenePhase) { _, phase in
@@ -195,13 +219,19 @@ struct CloudKitDevelopmentDiagnosticView: View {
         #endif
     }
 
-    private func retainedMarkerAction(_ action: CloudKitRetainedMarkerDiagnostic.Action?) {
+    private func retainedMarkerAction(_ action: CloudKitRetainedMarkerDiagnostic.Action?,
+                                      scenario: CloudKitRetainedMarkerDiagnostic.Scenario = .markerFirst) {
         guard let store = retainedMarkerStore else { return }
         do {
-            if let action { try CloudKitRetainedMarkerDiagnostic.perform(action, in: store) }
-            message = try CloudKitRetainedMarkerDiagnostic.state(in: store).message
-            wateredLog("CloudKit eighth-fixture local state checked; cloud convergence unverified.")
+            if let action { try CloudKitRetainedMarkerDiagnostic.perform(action, in: store, scenario: scenario) }
+            message = try CloudKitRetainedMarkerDiagnostic.state(in: store, scenario: scenario).message
+            wateredLog("CloudKit retained-marker local state checked; cloud convergence unverified.")
         } catch { message = "Eighth-fixture action refused or failed: missing, marked, duplicate or unexpected data. No success confirmed." }
+        if scenario != .markerFirst {
+            let ordinal = scenario == .editFirst ? "Ninth" : "Tenth"
+            message = message.replacingOccurrences(of: "Eighth", with: ordinal)
+                .replacingOccurrences(of: "eighth", with: ordinal.lowercased())
+        }
     }
 
     private func healthWriterAction(_ kind: CloudKitHealthFixtures.Kind, delete: Bool) {

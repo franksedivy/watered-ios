@@ -420,10 +420,23 @@ enum CloudKitHealthFixtures {
     }
 }
 
-/// Eighth identity only. Measures native field convergence; never resolves conflicts itself.
+/// Explicit eighth/ninth/tenth identities only. Measures native field convergence; never resolves conflicts itself.
 @MainActor
 enum CloudKitRetainedMarkerDiagnostic {
-    static let id = UUID(uuidString: "17600000-0000-0000-0000-000000000008")!
+    enum Scenario {
+        case markerFirst, editFirst, editFirstRestart
+        var id: UUID {
+            let value: String
+            switch self {
+            case .markerFirst: value = "17600000-0000-0000-0000-000000000008"
+            case .editFirst: value = "17600000-0000-0000-0000-000000000009"
+            case .editFirstRestart: value = "17600000-0000-0000-0000-000000000010"
+            }
+            return UUID(uuidString: value)!
+        }
+    }
+
+    static let id = Scenario.markerFirst.id
     static let markerDate = Date(timeIntervalSince1970: 1700000400)
     static let editDate = Date(timeIntervalSince1970: 1700000500)
     enum State: Equatable {
@@ -440,34 +453,38 @@ enum CloudKitRetainedMarkerDiagnostic {
     }
     enum Action { case create, mark, edit }
 
-    static var drink: DrinkEntry {
+    static var drink: DrinkEntry { drink(for: .markerFirst) }
+
+    static func drink(for scenario: Scenario) -> DrinkEntry {
         let entry = CloudKitHealthFixtures.drink(.arrival)
-        return DrinkEntry(id: id, amount: entry.amount, date: entry.date,
+        return DrinkEntry(id: scenario.id, amount: entry.amount, date: entry.date,
             createdAt: entry.createdAt, updatedAt: entry.updatedAt, source: entry.source,
             catalogueSnapshot: entry.catalogueSnapshot)
     }
 
     /// Reads marker and edit independently; a marker-free edit never counts as successful deletion.
-    /// - Parameter history: Explicitly opened synthetic history.
+    /// - Parameters:
+    ///   - history: Explicitly opened synthetic history.
+    ///   - scenario: Explicit eighth, ninth or fresh tenth identity.
     /// - Returns: Validated local state, including absence.
     /// - Throws: Duplicate, unexpected facts/marker/timestamp or fetch errors.
-    static func state(in history: ModelContainer) throws -> State {
-        try state(rows: rows(in: ModelContext(history)))
+    static func state(in history: ModelContainer, scenario: Scenario = .markerFirst) throws -> State {
+        try state(rows: rows(in: ModelContext(history), scenario: scenario), scenario: scenario)
     }
 
-    private static func rows(in context: ModelContext) throws -> [PersistentDrinkEntry] {
-        let identity = id
+    private static func rows(in context: ModelContext, scenario: Scenario) throws -> [PersistentDrinkEntry] {
+        let identity = scenario.id
         return try context.fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == identity }))
     }
 
-    private static func state(rows: [PersistentDrinkEntry]) throws -> State {
+    private static func state(rows: [PersistentDrinkEntry], scenario: Scenario) throws -> State {
         guard !rows.isEmpty else { return .absent }
         guard rows.count == 1 else { throw CloudKitDevelopmentDiagnostic.Failure.verificationFailed }
         let row = rows[0]
         let copy = PersistentDrinkEntry(copying: row)
         copy.deletedAt = nil
-        let expected = drink
-        guard let actual = copy.drinkEntry(), actual.id == id,
+        let expected = drink(for: scenario)
+        guard let actual = copy.drinkEntry(), actual.id == scenario.id,
               actual.amount.value == expected.amount.value, actual.amount.unit == expected.amount.unit,
               actual.date == expected.date, actual.createdAt == expected.createdAt,
               actual.source == expected.source, actual.catalogueSnapshot == expected.catalogueSnapshot,
@@ -479,25 +496,32 @@ enum CloudKitRetainedMarkerDiagnostic {
         return actual.updatedAt == editDate ? .edited : .original
     }
 
-    /// Mutates only fixture eight, preserving the marker during all stale-edit actions.
+    /// Mutates only the selected fixture, preserving the marker during all stale-edit actions.
     /// - Parameters:
     ///   - action: Setup, retained deletion or timestamp-only stale edit.
     ///   - history: Synthetic store; never personal history.
+    ///   - scenario: Selects one identity; existing eighth-fixture callers retain their behavior.
     ///   - beforeSave: Test-only failure injection before the durable commit.
     /// - Throws: Invalid precondition, fetch or save errors; mutations roll back on failure.
     /// - Important: Edit requires an unmarked original on this device. It never clears a marker,
     ///   reinserts a missing row or repairs a conflict. Create refuses all post-original states.
     static func perform(_ action: Action, in history: ModelContainer,
+                        scenario: Scenario = .markerFirst,
                         beforeSave: () throws -> Void = {}) throws {
         let context = ModelContext(history)
         context.autosaveEnabled = false
-        let rows = try rows(in: context)
-        let current = try state(rows: rows)
+        let rows = try rows(in: context, scenario: scenario)
+        let current = try state(rows: rows, scenario: scenario)
+        switch action {
+        case .create: wateredLog("CloudKit retained-marker create action requested.")
+        case .mark: wateredLog("CloudKit retained-marker mark action requested.")
+        case .edit: wateredLog("CloudKit retained-marker edit action requested.")
+        }
         switch action {
         case .create:
             if current == .original { return }
             guard current == .absent else { throw CloudKitDevelopmentDiagnostic.Failure.verificationFailed }
-            context.insert(PersistentDrinkEntry(drinkEntry: drink))
+            context.insert(PersistentDrinkEntry(drinkEntry: drink(for: scenario)))
         case .mark:
             if current == .markedOriginal || current == .markedEdited { return }
             guard current == .original else { throw CloudKitDevelopmentDiagnostic.Failure.verificationFailed }
