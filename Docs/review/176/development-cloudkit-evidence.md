@@ -222,3 +222,107 @@ fresh start, resume preserves storage, cloud selection is explicit, and all chan
 remain Debug-only. Automated local insertion ordering is not described as cloud
 transport coverage. README and existing build-counter edits are excluded from this
 focused commit.
+
+
+## Deletion conflict diagnostic — implementation, 7 December 2026
+
+Working-tree follow-up over `dab99589948c852f5557018d84b0996907ac9c31`.
+A fourth fixed identity is created explicitly on iPhone for a one-run physical
+row-delete versus disconnected Watch timestamp-update experiment. The original
+three fixtures and their verification remain unchanged. No Health jobs, custom
+conflict resolver, tombstone, production configuration or automatic reset is added.
+
+13 focused cloud-disabled macOS tests passed on Xcode 27.2 (27B52), including failed
+mutation rollback, preservation of the original fixtures, missing-row update refusal,
+reopen and duplicate rejection. Log: `/tmp/watered-176-conflict-tests.log`.
+These tests validate local diagnostic operations, not server conflict behavior.
+At initial implementation, physical deletion propagation, stale update reconciliation
+and post-relaunch results were pending; subsequent observations are recorded below. Follow the ordered procedure in `Docs/TESTING.md`; never recreate the
+fourth identity after deleting it during the run. No acceptance checkbox is closed.
+
+Both iOS and watchOS SDK 27.2 source typechecks passed. Full focused diff and
+whitespace review passed. These edits remain uncommitted and have not run hosted CI.
+The explicit setup button must not be reused after deletion; it is not a durable
+anti-resurrection mechanism. A returned fourth record must be recorded as an outcome,
+not removed or recreated to produce a passing result.
+
+
+### Fourth-fixture physical observation: unresolved convergence
+
+Frank reported the following sequence on 7 December 2026 after rebuilding both apps:
+
+- Original fourth fixture matched on both devices and its `CD_id` was present in
+  the Development private Core Data zone.
+- iPhone Wi-Fi, cellular and Bluetooth were disabled; Watch Wi-Fi/cellular were off.
+  iPhone deleted the fourth row locally and it remained absent after app relaunch.
+- Only iPhone Wi-Fi was restored, with Bluetooth still off and Watch isolated.
+  CloudKit then showed only the original three records; the fourth was absent.
+- Watch saved its stale fourth-row timestamp edit while offline. After relaunch
+  the updated fixture still matched locally.
+- Watch Wi-Fi was restored. iPhone and CloudKit remained without the fourth row,
+  but Watch continued reporting the updated fourth row, including after relaunch.
+- A button-entry Debug log confirmed that the local check action executed. Frank
+  subsequently left the Watch diagnostic open for two minutes; no CoreData+CloudKit
+  messages appeared, only the button log. Watch remained updated; cloud had three rows.
+
+Interim outcome: **unresolved convergence**. No server resurrection was observed, but Watch
+had not converged with the confirmed cloud deletion. This is neither a pass nor proof
+of an eventual resurrection. Absence of console messages does not prove sync ran or
+identify a cause. Exact elapsed reconnect time, installed binary/build and OS metadata
+were not recaptured. No follow-up data mutation or cleanup is authorized by this result.
+
+A Debug-only observer now registers before explicit diagnostic store opening/schema
+initialization. It observes Apple's process-wide `eventChangedNotification`, logging
+setup/import/export start and completion plus sanitized fixed error categories. It does
+not open stores itself, request sync, fetch event history or associate an event with a
+fixture. No UUIDs, store identifiers, error descriptions or userInfo contents are logged.
+Wrapped errors are inspected to a bounded depth; partial-record error details are omitted.
+This will observe future notifications, not retrospectively diagnose the preceding run.
+Existing stores and fixtures remain intact. Subsequent physical observations follow.
+
+Event diagnostics validation: 16 focused cloud-disabled macOS tests in three suites
+passed on Xcode 27.2 (27B52), including observer registration/removal, start-versus-end
+classification and sanitized wrapped/partial errors. Both iOS and watchOS SDK 27.2
+source typechecks and whitespace checks passed. Log: `/tmp/watered-176-event-tests.log`.
+These working-tree changes over `dab9958` have not run hosted CI and are uncommitted.
+No simulator suite or physical cloud operation was run by the agent for this addition.
+
+
+### Subsequent outcome: delayed convergence, no resurrection observed
+
+On 7 December 2026 Frank supplied Watch console output showing successful setup,
+import and export event completions after reopening the existing store. Background
+scheduler messages about an already running/updated export task also appeared.
+These process-wide events alone do not establish delivery of a particular fixture.
+
+The subsequent fixture checks supplied the outcome evidence:
+
+- Watch reported the fourth fixture absent locally.
+- Frank confirmed that iPhone and CloudKit Console still showed it absent.
+- After relaunching both apps and reopening the same stores, the fourth fixture
+  remained absent on both devices; all three original fixtures matched exactly once.
+
+Result: **delayed convergence with no resurrection observed** for this deletion-first
+ordering. The initial stale Watch observation remains part of the evidence rather
+than being discarded. Total reconnect-to-convergence latency was not measured; the
+intervening rebuild/relaunch and observation steps prevent attributing resolution to
+a single trigger. This finite observation does not prove permanent non-resurrection,
+reverse arrival ordering, arbitrary stale devices, or Health cleanup correctness.
+The experiment tested native physical deletion with a timestamp-only stale edit,
+not the Health-retained hidden-record path. #176 remains open.
+
+A read-only inspection of the latest local Watch artifact found version 0.7 (1),
+Xcode build 27B52, SDK watchos27.2, executable modified 7 December 2026 17:53:05 UTC,
+SHA-256 `610afeaae534bc1564dfbf61ea475604948528d0df1bce702bf61bb32a689913`.
+The signature validated. Signed entitlements selected Development, development APNs,
+and `iCloud.com.franksedivy.wateredapp-ios`; the embedded development profile permitted
+these and expired 6 December 2027 23:16:59 UTC. Built background modes included
+`remote-notification`. Source explicitly opened the existing synthetic path with the
+private container, registering the observer first. This was local artifact inspection,
+not a hash comparison with the installed Watch binary. No stores were altered.
+
+Focused review found no blocking issue in the diagnostic slice. Expected limitations
+remain explicit: setup can recreate the fixed identity if manually misused, observations
+are process-wide, event errors omit private details, and successful events are not
+fixture acknowledgements. No product conflict policy or personal-store integration was
+added. README and build-counter changes are excluded from this commit.

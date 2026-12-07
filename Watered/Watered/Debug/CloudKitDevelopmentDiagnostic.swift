@@ -11,16 +11,18 @@ import Observation
 enum CloudKitDevelopmentDiagnostic {
     static let containerIdentifier = "iCloud.com.franksedivy.wateredapp-ios"
     static let initialization = CloudKitSchemaInitializationState()
+    static let eventMonitor = CloudKitDiagnosticEventMonitor()
     enum Failure: Error { case restartRequired, busy, modelUnavailable, storeUnavailable, verificationFailed, restorationAlreadyExists, restorationMissing }
 
     enum Fixture: String, CaseIterable {
-        case first, offline, restorationLocal
+        case first, offline, restorationLocal, deletionConflict
 
         var label: String {
             switch self {
             case .first: "First fixture"
             case .offline: "Offline fixture"
             case .restorationLocal: "Restoration local fixture"
+            case .deletionConflict: "Deletion conflict fixture"
             }
         }
     }
@@ -28,11 +30,11 @@ enum CloudKitDevelopmentDiagnostic {
     /// Saves the selected fixed diagnostic fixture locally without creating Health work.
     /// - Parameters:
     ///   - container: The isolated diagnostic container; tests must supply cloud-disabled storage.
-    ///   - fixture: Proof, offline/reconnect or restoration-local fixture; defaults to the first.
+    ///   - fixture: Selected synthetic identity, including explicit conflict-test setup; defaults to the first.
     ///   - beforeSave: Test-only failure hook immediately before committing the insertion.
     /// - Returns: True for a new durable save, false if the exact fixture already exists.
     /// - Throws: Fetch, verification, injected or save errors. Failed insertions roll back.
-    /// - Important: Local success does not establish upload. Use one Watch for this fixed fixture;
+    /// - Important: Local success does not establish upload. Use one designated writer for each fixed fixture;
     ///   concurrent offline writers are not deduplicated by this diagnostic.
     static func saveSyntheticDrink(in container: ModelContainer, fixture: Fixture = .first, beforeSave: () throws -> Void = {}) throws -> Bool {
         if try verifyReceivedDrink(in: container, fixture: fixture) { return false }
@@ -68,16 +70,99 @@ enum CloudKitDevelopmentDiagnostic {
             wateredLog("CloudKit synthetic drink not present locally.")
             return false
         }
-        guard rows.count == 1, let actual = rows[0].drinkEntry(),
-              actual.id == expected.id, actual.amount.value == expected.amount.value,
-              actual.amount.unit == expected.amount.unit, actual.date == expected.date,
-              actual.createdAt == expected.createdAt, actual.updatedAt == expected.updatedAt,
-              actual.source == expected.source, actual.catalogueSnapshot == expected.catalogueSnapshot else {
+        guard rows.count == 1, let actual = rows[0].drinkEntry(), matches(actual, expected) else {
             wateredLog("CloudKit synthetic drink verification failed.")
             throw Failure.verificationFailed
         }
         wateredLog("CloudKit synthetic drink identity and captured facts verified locally.")
         return true
+    }
+
+    private static func matches(_ actual: DrinkEntry, _ expected: DrinkEntry) -> Bool {
+        actual.id == expected.id && actual.amount.value == expected.amount.value
+            && actual.amount.unit == expected.amount.unit && actual.date == expected.date
+            && actual.createdAt == expected.createdAt && actual.updatedAt == expected.updatedAt
+            && actual.source == expected.source && actual.catalogueSnapshot == expected.catalogueSnapshot
+    }
+
+    enum ConflictState: Equatable { case absent, original, updated }
+
+    /// Reads only the fourth identity; absence alone never establishes cloud deletion.
+    /// - Parameter container: An explicitly opened synthetic diagnostic store.
+    /// - Returns: Local absence, original facts or the exact stale-update facts.
+    /// - Throws: Fetch errors or any duplicate, hidden, malformed or unexpected version.
+    static func conflictState(in container: ModelContainer) throws -> ConflictState {
+        let context = ModelContext(container)
+        return try conflictState(rows: conflictRows(in: context))
+    }
+
+    private static func conflictRows(in context: ModelContext) throws -> [PersistentDrinkEntry] {
+        let id = syntheticDrink(for: .deletionConflict).id
+        return try context.fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == id }))
+    }
+
+    private static func conflictState(rows: [PersistentDrinkEntry]) throws -> ConflictState {
+        guard !rows.isEmpty else { return .absent }
+        guard rows.count == 1, let actual = rows[0].drinkEntry() else { throw Failure.verificationFailed }
+        let original = syntheticDrink(for: .deletionConflict)
+        if matches(actual, original) { return .original }
+        let updated = DrinkEntry(id: original.id, amount: original.amount, date: original.date,
+            createdAt: original.createdAt, updatedAt: original.updatedAt.addingTimeInterval(60),
+            source: original.source, catalogueSnapshot: original.catalogueSnapshot)
+        guard matches(actual, updated) else { throw Failure.verificationFailed }
+        return .updated
+    }
+
+    /// Physically deletes only the original fourth fixture, using native framework mirroring.
+    /// - Parameters:
+    ///   - container: Synthetic store with no Health work.
+    ///   - beforeSave: Test-only failure injection before the durable save.
+    /// - Returns: True for a committed deletion, false if already absent locally.
+    /// - Throws: Unexpected/duplicate facts, fetch, injected or save errors; mutations roll back.
+    static func deleteConflictFixture(in container: ModelContainer, beforeSave: () throws -> Void = {}) throws -> Bool {
+        let context = ModelContext(container)
+        context.autosaveEnabled = false
+        let rows = try conflictRows(in: context)
+        let state = try conflictState(rows: rows)
+        if state == .absent { return false }
+        guard state == .original else { throw Failure.verificationFailed }
+        do {
+            context.delete(rows[0])
+            try beforeSave()
+            try context.save()
+            wateredLog("CloudKit conflict fixture deleted locally; cloud deletion unverified.")
+            return true
+        } catch {
+            context.rollback()
+            wateredLog("CloudKit conflict fixture deletion failed; rolled back.")
+            throw error
+        }
+    }
+
+    /// Updates the fourth row already present on a disconnected stale device; never reinserts it.
+    /// - Parameters:
+    ///   - container: Synthetic store containing the original fourth fixture.
+    ///   - beforeSave: Test-only failure injection before the durable save.
+    /// - Returns: True for a committed timestamp edit, false if that edit already exists.
+    /// - Throws: Missing/unexpected/duplicate facts, fetch, injected or save errors; mutations roll back.
+    static func updateStaleConflictFixture(in container: ModelContainer, beforeSave: () throws -> Void = {}) throws -> Bool {
+        let context = ModelContext(container)
+        context.autosaveEnabled = false
+        let rows = try conflictRows(in: context)
+        let state = try conflictState(rows: rows)
+        if state == .updated { return false }
+        guard state == .original else { throw Failure.verificationFailed }
+        do {
+            rows[0].updatedAt = syntheticDrink(for: .deletionConflict).updatedAt.addingTimeInterval(60)
+            try beforeSave()
+            try context.save()
+            wateredLog("CloudKit stale fixture updated locally; conflict outcome unverified.")
+            return true
+        } catch {
+            context.rollback()
+            wateredLog("CloudKit stale fixture update failed; rolled back.")
+            throw error
+        }
     }
 
     /// Stable synthetic facts allow comparison after relaunch without reading any real history.
@@ -87,10 +172,11 @@ enum CloudKitDevelopmentDiagnostic {
     /// - Parameter fixture: The independent proof to save or verify.
     /// - Returns: A synthetic entry with a distinct UUID; restoration-local deliberately shares the first entry’s facts.
     static func syntheticDrink(for fixture: Fixture) -> DrinkEntry {
-        if fixture == .restorationLocal {
+        if fixture == .restorationLocal || fixture == .deletionConflict {
             let entry = syntheticDrink(for: .first)
             // Identical captured drink facts are intentional: independent logs must remain separate.
-            return DrinkEntry(id: UUID(uuidString: "17600000-0000-0000-0000-000000000003")!,
+            return DrinkEntry(id: UUID(uuidString: fixture == .restorationLocal
+                ? "17600000-0000-0000-0000-000000000003" : "17600000-0000-0000-0000-000000000004")!,
                 amount: entry.amount, date: entry.date, createdAt: entry.createdAt,
                 updatedAt: entry.updatedAt, source: entry.source, catalogueSnapshot: entry.catalogueSnapshot)
         }
@@ -124,6 +210,7 @@ enum CloudKitDevelopmentDiagnostic {
     ///   temporary schema records. A serial background operation finishes and unloads before
     ///   SwiftData can open the store. Cancellation does not release that exclusion early.
     static func initializeDevelopmentSchema() async throws {
+        eventMonitor.start()
         let configuration = try makeConfiguration()
         let url = configuration.url
         let identifier = containerIdentifier
@@ -138,6 +225,7 @@ enum CloudKitDevelopmentDiagnostic {
     /// - Important: Opening can start CloudKit activity. Success confirms local opening,
     ///   not server schema acceptance, upload completion or cross-device delivery.
     static func openStore() throws -> ModelContainer {
+        eventMonitor.start()
         try initialization.beginOpening()
         wateredLog("CloudKit synthetic store opening requested.")
         do {
@@ -157,6 +245,7 @@ enum CloudKitDevelopmentDiagnostic {
     /// - Returns: A retained cloud-enabled receiver. Local opening does not confirm restoration.
     /// - Throws: Existing/missing receiver, exclusion, filesystem or model-container errors.
     static func openRestorationStore(create: Bool) throws -> ModelContainer {
+        eventMonitor.start()
         try initialization.beginOpening()
         let base = try FileManager.default.url(for: .applicationSupportDirectory,
             in: .userDomainMask, appropriateFor: nil, create: true)
@@ -205,7 +294,7 @@ enum CloudKitDevelopmentDiagnostic {
     /// - Throws: Duplicate, changed, deleted or unreadable fixture errors.
     static func verifyRestoration(in container: ModelContainer) throws -> Bool {
         var complete = true
-        for fixture in Fixture.allCases {
+        for fixture in [Fixture.first, .offline, .restorationLocal] {
             if try !verifyReceivedDrink(in: container, fixture: fixture) { complete = false }
         }
         return complete
@@ -226,6 +315,92 @@ enum CloudKitDevelopmentDiagnostic {
             schema: Schema(SharedHistorySchema.models),
             url: directory.appendingPathComponent("synthetic.store"),
             allowsSave: true, cloudKitDatabase: .private(containerIdentifier))
+    }
+}
+
+/// Observes process-wide native events after an explicit diagnostic action, before store opening.
+/// SwiftData does not expose its backing CloudKit container here, so these events are not
+/// attributed to a particular store or fixture. No payloads, identifiers or error text are logged.
+@MainActor
+final class CloudKitDiagnosticEventMonitor {
+    private let center: NotificationCenter
+    private let log: @Sendable (String) -> Void
+    private var token: NSObjectProtocol?
+
+    /// Creates an inert observer; tests inject a private notification center and log sink.
+    init(center: NotificationCenter = .default, log: @escaping @Sendable (String) -> Void = { wateredLog($0) }) {
+        self.center = center
+        self.log = log
+    }
+
+    /// Registers once per monitor. Retained for the process lifetime by the diagnostic owner.
+    /// Registration neither opens a store nor requests sync or historical events.
+    func start() {
+        guard token == nil else { return }
+        let log = log
+        token = center.addObserver(forName: NSPersistentCloudKitContainer.eventChangedNotification,
+            object: nil, queue: nil) { notification in
+            guard let event = notification.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
+                    as? NSPersistentCloudKitContainer.Event else {
+                log("CloudKit diagnostic event notification missing event metadata.")
+                return
+            }
+            log(CloudKitDiagnosticEventSummary.message(type: event.type,
+                ended: event.endDate != nil, succeeded: event.succeeded))
+            if let error = event.error { log(CloudKitDiagnosticEventSummary.errorMessage(error)) }
+        }
+        log("CloudKit diagnostic event observer active; process-wide events, not fixture delivery proof.")
+    }
+
+    /// Removes only this observer; does not stop CloudKit operations or change storage.
+    func stop() {
+        guard let token else { return }
+        center.removeObserver(token)
+        self.token = nil
+    }
+}
+
+/// Fixed diagnostic vocabulary; never formats framework descriptions or userInfo payloads.
+nonisolated enum CloudKitDiagnosticEventSummary {
+    static func message(type: NSPersistentCloudKitContainer.EventType, ended: Bool, succeeded: Bool) -> String {
+        switch (type, ended, succeeded) {
+        case (.setup, false, _): "CloudKit diagnostic setup started."
+        case (.setup, true, true): "CloudKit diagnostic setup completed successfully."
+        case (.setup, true, false): "CloudKit diagnostic setup completed unsuccessfully."
+        case (.import, false, _): "CloudKit diagnostic import started."
+        case (.import, true, true): "CloudKit diagnostic import completed successfully."
+        case (.import, true, false): "CloudKit diagnostic import completed unsuccessfully."
+        case (.export, false, _): "CloudKit diagnostic export started."
+        case (.export, true, true): "CloudKit diagnostic export completed successfully."
+        case (.export, true, false): "CloudKit diagnostic export completed unsuccessfully."
+        default: "CloudKit diagnostic event has an unknown type."
+        }
+    }
+
+    /// Classifies the error or a bounded chain of underlying errors without logging their contents.
+    /// - Parameter error: Framework event error, potentially wrapping a CloudKit error.
+    /// - Returns: A fixed category; partial failures deliberately omit per-record details.
+    static func errorMessage(_ error: Error) -> String {
+        var current = error as NSError
+        for _ in 0..<4 {
+            if current.domain == CKErrorDomain {
+                switch CKError.Code(rawValue: current.code) {
+                case .networkUnavailable, .networkFailure: return "CloudKit diagnostic error: network."
+                case .notAuthenticated: return "CloudKit diagnostic error: account unavailable."
+                case .quotaExceeded: return "CloudKit diagnostic error: quota."
+                case .requestRateLimited, .serviceUnavailable, .zoneBusy: return "CloudKit diagnostic error: service retry."
+                case .partialFailure: return "CloudKit diagnostic error: partial failure; record details omitted."
+                case .serverRecordChanged: return "CloudKit diagnostic error: server record changed."
+                case .unknownItem: return "CloudKit diagnostic error: unknown item."
+                case .permissionFailure: return "CloudKit diagnostic error: permission."
+                case .operationCancelled: return "CloudKit diagnostic error: cancelled."
+                default: return "CloudKit diagnostic error: other CloudKit error."
+                }
+            }
+            guard let underlying = current.userInfo[NSUnderlyingErrorKey] as? NSError else { break }
+            current = underlying
+        }
+        return "CloudKit diagnostic error: unclassified framework error; details omitted."
     }
 }
 

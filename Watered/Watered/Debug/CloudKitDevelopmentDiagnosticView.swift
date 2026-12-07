@@ -80,8 +80,54 @@ struct CloudKitDevelopmentDiagnosticView: View {
             }
             #endif
 
+            Section {
+                #if os(iOS)
+                Button("Create fourth fixture — setup only") { conflictAction(.create) }
+                Button("Delete fourth fixture", role: .destructive) { conflictAction(.delete) }
+                #elseif os(watchOS)
+                Button("Save stale fourth-fixture update") { conflictAction(.update) }
+                #endif
+                Button("Check fourth fixture locally") {
+                    wateredLog("CloudKit fourth-fixture local check button tapped.")
+                    conflictAction(.check)
+                }
+            } header: {
+                Text("Deletion conflict test")
+            } footer: {
+                Text("Only the fourth fixture is changed. Create once on iPhone, confirm original on both, then follow the offline test sequence. Never recreate after deletion. Absence alone does not prove cloud deletion.")
+            }
+            .disabled((container ?? restorationContainer) == nil || initialization.isInitializing)
+
         }
         .navigationTitle("CloudKit check")
+    }
+
+    private enum ConflictAction { case create, delete, update, check }
+
+    private func conflictAction(_ action: ConflictAction) {
+        guard let store = container ?? restorationContainer else { return }
+        do {
+            switch action {
+            case .create:
+                let saved = try CloudKitDevelopmentDiagnostic.saveSyntheticDrink(in: store, fixture: .deletionConflict)
+                message = saved ? "Fourth fixture saved locally. Confirm original on both devices before disconnecting."
+                    : "Original fourth fixture already present. No new record created."
+            case .delete:
+                let deleted = try CloudKitDevelopmentDiagnostic.deleteConflictFixture(in: store)
+                message = deleted ? "Fourth fixture deleted locally. Cloud deletion unverified."
+                    : "Fourth fixture absent locally. This does not prove cloud deletion."
+            case .update:
+                let saved = try CloudKitDevelopmentDiagnostic.updateStaleConflictFixture(in: store)
+                message = saved ? "Stale fourth-fixture update saved locally. Conflict outcome unverified."
+                    : "Stale fourth-fixture update already stored."
+            case .check:
+                switch try CloudKitDevelopmentDiagnostic.conflictState(in: store) {
+                case .absent: message = "Fourth fixture absent locally. Compare cloud and both devices; no global success confirmed."
+                case .original: message = "Original fourth fixture matches exactly once."
+                case .updated: message = "Updated fourth fixture matches exactly once. If deletion was confirmed, record this as a possible resurrection."
+                }
+            }
+        } catch { message = "Fourth-fixture action failed: missing, unexpected, duplicate or unreadable data, or save failure. No success confirmed." }
     }
 
     #if os(watchOS)

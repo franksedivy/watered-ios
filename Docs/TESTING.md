@@ -18,6 +18,70 @@ Domain tests use Swift Testing; UI tests use XCTest. Prefer observable behaviour
 
 ## Running and inspecting tests
 
+### Offline deletion versus stale-device update (#176, #210)
+
+Use only the fourth synthetic UUID `17600000-0000-0000-0000-000000000004`.
+The existing three fixture verifiers deliberately exclude it. No schema change,
+reset, tombstone or custom sync engine is added. This probes native physical row
+deletion without Health work, not the Health-retained `deletedAt` path.
+
+1. Rebuild both Development-signed apps. On iPhone open the original synthetic store
+   (or resume the existing receiver), then **Create fourth fixture — setup only** once.
+   On Watch open the original synthetic store. **Check fourth fixture locally** must
+   report the original matching exactly once on both. Confirm the fourth `CD_id`
+   exists in the Development private Core Data zone before proceeding.
+2. Isolate both devices from network/relay connectivity. Disable Watch Wi-Fi/cellular
+   and ensure it cannot use the paired phone's connection (Bluetooth isolation or phone
+   powered off when required). Record the actual connectivity configuration.
+3. On the offline iPhone, **Delete fourth fixture**. Check local absence, relaunch,
+   reopen the same store and check absence again. Do not recreate the fixture.
+4. Reconnect only the iPhone. Keep Watch isolated. Query the same CloudKit zone/account
+   until the previously observed fourth `CD_id` is absent. Record the observation and
+   any timeout/error. Local absence alone is insufficient. Confirm the first three remain.
+5. With Watch still isolated, confirm its original fourth row, then **Save stale
+   fourth-fixture update**. This changes only `updatedAt` by a fixed 60 seconds on the
+   existing row. It never inserts a missing row. Relaunch Watch, reopen, and confirm
+   the updated fourth fixture is stored locally before reconnecting.
+6. Reconnect Watch, keep both diagnostics open, then recheck the cloud and each device.
+   Record whether the fourth row is absent, original, updated or invalid/duplicated.
+   Any original or updated return after confirmed cloud deletion is a possible
+   resurrection, not a successful test. Do not delete it again to conceal the outcome.
+7. Relaunch both and repeat the checks, including **Verify all three fixtures** on
+   the original stores (or **Verify restored and local drinks** on the receiver).
+   Record observation times and duration; a finite observation cannot prove it will
+   never reappear. Reverse arrival ordering and other stale devices remain untested.
+
+The creation action is explicit setup only and can insert if missing; never use it
+again after deletion during this run. A repeat experiment needs a separately agreed
+new identity. The UI cannot verify network isolation or server convergence.
+Cloud-disabled unit tests cover rollback, local deletion, missing-row update refusal,
+durable timestamp editing and duplicate rejection. They do not model CloudKit conflict
+resolution. The physical run initially showed unresolved convergence, then converged after successful
+Watch events: the fourth row was absent in cloud and both devices, including after relaunch;
+the original three still matched. See the recorded evidence for latency and coverage limits;
+do not rerun setup with this identity.
+
+Apple describes asynchronous propagation of deletions and stale views in
+[Syncing a Core Data Store with CloudKit](https://developer.apple.com/documentation/coredata/syncing-a-core-data-store-with-cloudkit).
+That guidance is not evidence that this delete-versus-update ordering is safe; this
+experiment measures the native behavior before considering any app-owned strategy.
+
+#### Observing unresolved convergence without data changes
+
+Rebuild the Debug app and open the **existing** synthetic store (or resume the receiver).
+The console should show `CloudKit diagnostic event observer active; process-wide events,
+not fixture delivery proof.` before any subsequent setup/import/export event messages.
+Observe while online, then use the existing local check button. Do not initialize the
+schema again, recreate/delete the fourth fixture or save another stale update.
+
+The observer uses [Apple's event notification](https://developer.apple.com/documentation/coredata/nspersistentcloudkitcontainer/eventchangednotification).
+It records future start/completion events, classifies errors with fixed strings and
+never logs raw payloads. A start event has no end date and must not be mistaken for a
+failure just because `succeeded` is false. These are process-wide events, not guaranteed
+SwiftData per-store attribution, fixture delivery acknowledgements or a force-sync API.
+No event during an observation interval is inconclusive. Record the interval and local,
+iPhone and server results separately. Partial error payloads and event history are omitted.
+
 ### Fresh synthetic receiver restoration (#176, #210)
 
 Use a Development-signed build on one iPhone and the existing Watch diagnostic.

@@ -2,11 +2,70 @@
 import Foundation
 import SwiftData
 import Testing
+import CoreData
+import CloudKit
+import Synchronization
 @testable import Watered
 
 @MainActor
 struct CloudKitDevelopmentDiagnosticTests {
     private enum Injected: Error { case save }
+
+    @Test func conflictDeletionAndUpdateRollbackProtectOtherFixtures() throws {
+        let container = try localContainer()
+        for fixture in CloudKitDevelopmentDiagnostic.Fixture.allCases {
+            _ = try CloudKitDevelopmentDiagnostic.saveSyntheticDrink(in: container, fixture: fixture)
+        }
+        #expect(try CloudKitDevelopmentDiagnostic.conflictState(in: container) == .original)
+        #expect(throws: Injected.self) {
+            try CloudKitDevelopmentDiagnostic.deleteConflictFixture(in: container) { throw Injected.save }
+        }
+        #expect(try CloudKitDevelopmentDiagnostic.conflictState(in: container) == .original)
+        #expect(throws: Injected.self) {
+            try CloudKitDevelopmentDiagnostic.updateStaleConflictFixture(in: container) { throw Injected.save }
+        }
+        #expect(try CloudKitDevelopmentDiagnostic.conflictState(in: container) == .original)
+        #expect(try CloudKitDevelopmentDiagnostic.deleteConflictFixture(in: container))
+        #expect(try !CloudKitDevelopmentDiagnostic.deleteConflictFixture(in: container))
+        #expect(try CloudKitDevelopmentDiagnostic.conflictState(in: container) == .absent)
+        #expect(throws: CloudKitDevelopmentDiagnostic.Failure.self) {
+            try CloudKitDevelopmentDiagnostic.updateStaleConflictFixture(in: container)
+        }
+        #expect(try CloudKitDevelopmentDiagnostic.verifyRestoration(in: container))
+        #expect(try ModelContext(container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 3)
+    }
+
+    @Test func staleUpdatePersistsWithoutCreatingAnotherIdentity() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("conflict.store")
+        try autoreleasepool {
+            let container = try localContainer(url: url)
+            _ = try CloudKitDevelopmentDiagnostic.saveSyntheticDrink(in: container, fixture: .deletionConflict)
+            #expect(try CloudKitDevelopmentDiagnostic.updateStaleConflictFixture(in: container))
+            #expect(try !CloudKitDevelopmentDiagnostic.updateStaleConflictFixture(in: container))
+        }
+        let container = try localContainer(url: url)
+        #expect(try CloudKitDevelopmentDiagnostic.conflictState(in: container) == .updated)
+        #expect(try ModelContext(container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 1)
+        // Do not conceal a resurrected updated row by allowing a second delete.
+        #expect(throws: CloudKitDevelopmentDiagnostic.Failure.self) {
+            try CloudKitDevelopmentDiagnostic.deleteConflictFixture(in: container)
+        }
+        let context = ModelContext(container)
+        context.insert(PersistentDrinkEntry(drinkEntry: CloudKitDevelopmentDiagnostic.syntheticDrink(for: .deletionConflict)))
+        try context.save()
+        #expect(throws: CloudKitDevelopmentDiagnostic.Failure.self) {
+            try CloudKitDevelopmentDiagnostic.conflictState(in: container)
+        }
+        #expect(throws: CloudKitDevelopmentDiagnostic.Failure.self) {
+            try CloudKitDevelopmentDiagnostic.deleteConflictFixture(in: container)
+        }
+        #expect(throws: CloudKitDevelopmentDiagnostic.Failure.self) {
+            try CloudKitDevelopmentDiagnostic.updateStaleConflictFixture(in: container)
+        }
+    }
 
     @Test func restorationReceiverNeverReplacesExistingStorage() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -235,6 +294,46 @@ struct CloudKitSchemaInitializationTests {
         #expect(!state.isInitializing)
         #expect(!state.requiresRestart)
         try state.beginOpening()
+    }
+}
+
+@MainActor
+struct CloudKitDiagnosticEventTests {
+    @Test func observerStartsOnceAndCanBeRemovedWithoutOpeningStorage() {
+        let center = NotificationCenter()
+        let messages = Mutex<[String]>([])
+        let monitor = CloudKitDiagnosticEventMonitor(center: center) { message in
+            messages.withLock { $0.append(message) }
+        }
+        monitor.start()
+        monitor.start()
+        center.post(name: NSPersistentCloudKitContainer.eventChangedNotification, object: nil)
+        #expect(messages.withLock { $0.count } == 2)
+        #expect(messages.withLock { $0.last } == "CloudKit diagnostic event notification missing event metadata.")
+        monitor.stop()
+        center.post(name: NSPersistentCloudKitContainer.eventChangedNotification, object: nil)
+        #expect(messages.withLock { $0.count } == 2)
+    }
+
+    @Test func inProgressIsNotReportedAsFailure() {
+        for type in [NSPersistentCloudKitContainer.EventType.setup, .import, .export] {
+            #expect(CloudKitDiagnosticEventSummary.message(type: type, ended: false, succeeded: false).hasSuffix("started."))
+            #expect(CloudKitDiagnosticEventSummary.message(type: type, ended: true, succeeded: true).hasSuffix("completed successfully."))
+            #expect(CloudKitDiagnosticEventSummary.message(type: type, ended: true, succeeded: false).hasSuffix("completed unsuccessfully."))
+        }
+    }
+
+    @Test func errorClassificationOmitsPrivatePayloads() {
+        let privateText = "PRIVATE_RECORD_AND_ACCOUNT"
+        let underlying = NSError(domain: CKErrorDomain, code: CKError.networkUnavailable.rawValue,
+            userInfo: [NSLocalizedDescriptionKey: privateText])
+        let wrapped = NSError(domain: NSCocoaErrorDomain, code: 134400,
+            userInfo: [NSUnderlyingErrorKey: underlying, NSLocalizedDescriptionKey: privateText])
+        #expect(CloudKitDiagnosticEventSummary.errorMessage(wrapped) == "CloudKit diagnostic error: network.")
+        let partial = NSError(domain: CKErrorDomain, code: CKError.partialFailure.rawValue,
+            userInfo: [CKPartialErrorsByItemIDKey: [privateText: underlying]])
+        #expect(CloudKitDiagnosticEventSummary.errorMessage(partial) == "CloudKit diagnostic error: partial failure; record details omitted.")
+        #expect(!CloudKitDiagnosticEventSummary.errorMessage(NSError(domain: privateText, code: 1)).contains(privateText))
     }
 }
 #endif
