@@ -329,6 +329,97 @@ enum CloudKitDevelopmentDiagnostic {
     }
 }
 
+/// Independent sixth/seventh fixtures; never changes the original five identities.
+@MainActor
+enum CloudKitHealthFixtures {
+    enum Kind: String { case deletion, arrival }
+    static let deletionDate = Date(timeIntervalSince1970: 1700000300)
+
+    static func drink(_ kind: Kind) -> DrinkEntry {
+        let source = CloudKitDevelopmentDiagnostic.syntheticDrink(for: .offline)
+        return DrinkEntry(id: UUID(uuidString: kind == .deletion
+            ? "17600000-0000-0000-0000-000000000006" : "17600000-0000-0000-0000-000000000007")!,
+            amount: source.amount, date: source.date, createdAt: source.createdAt,
+            updatedAt: source.updatedAt, source: source.source, catalogueSnapshot: source.catalogueSnapshot)
+    }
+
+    /// Opens a separate receiver/writer database, explicitly selecting the Development-signed container.
+    /// - Throws: Opening/exclusion/filesystem errors. Existing databases are never reset.
+    static func open() throws -> ModelContainer {
+        try CloudKitDevelopmentDiagnostic.initialization.beginOpening()
+        let directory = try directory()
+        let schema = Schema(SharedHistorySchema.models)
+        return try ModelContainer(for: schema, configurations: ModelConfiguration("CloudKitHealthDiagnostic",
+            schema: schema, url: directory.appendingPathComponent("history.store"),
+            cloudKitDatabase: .private(CloudKitDevelopmentDiagnostic.containerIdentifier)))
+    }
+
+    static func directory() throws -> URL {
+        let base = try FileManager.default.url(for: .applicationSupportDirectory,
+            in: .userDomainMask, appropriateFor: nil, create: true)
+        let folder = base.appendingPathComponent("CloudKitHealthDiagnostic-v1", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    /// Reads one exact fixture including its optional fixed deletion marker.
+    /// - Returns: Nil for absence; otherwise the validated marker state.
+    /// - Throws: Fetch, duplicate or unexpected-fact errors. No state is changed.
+    static func state(_ kind: Kind, in history: ModelContainer) throws -> Bool? {
+        let expected = drink(kind)
+        let id = expected.id
+        let rows = try ModelContext(history).fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == id }))
+        guard !rows.isEmpty else { return nil }
+        guard rows.count == 1 else { throw CloudKitDevelopmentDiagnostic.Failure.verificationFailed }
+        let row = rows[0]
+        // Mapping normally hides deleted rows, so compare the captured fields without mutating storage.
+        let copy = PersistentDrinkEntry(copying: row)
+        copy.deletedAt = nil
+        guard let actual = copy.drinkEntry(), actual.id == expected.id, actual.amount.value == expected.amount.value,
+              actual.amount.unit == expected.amount.unit, actual.date == expected.date,
+              actual.createdAt == expected.createdAt, actual.updatedAt == expected.updatedAt,
+              actual.source == expected.source, actual.catalogueSnapshot == expected.catalogueSnapshot,
+              row.deletedAt == nil || (kind == .deletion && row.deletedAt == deletionDate) else {
+            throw CloudKitDevelopmentDiagnostic.Failure.verificationFailed
+        }
+        return row.deletedAt != nil
+    }
+
+    /// Saves only a new fixture; refuses to recreate a retained deletion marker.
+    /// - Parameters:
+    ///   - kind: Sixth deletion or seventh arrival identity.
+    ///   - history: Isolated diagnostic history, never a personal store.
+    /// - Throws: Fetch, fixture validation or save errors; no success is reported on failure.
+    static func create(_ kind: Kind, in history: ModelContainer) throws {
+        if let deleted = try state(kind, in: history) {
+            guard !deleted else { throw CloudKitDevelopmentDiagnostic.Failure.verificationFailed }
+            return
+        }
+        let context = ModelContext(history)
+        context.insert(PersistentDrinkEntry(drinkEntry: drink(kind)))
+        try context.save()
+        wateredLog("CloudKit Health fixture saved locally; delivery unverified.")
+    }
+
+    /// Persists the sixth fixture's marker without physically removing any row.
+    /// - Parameter history: Isolated diagnostic history containing the exact original fixture.
+    /// - Throws: Missing/invalid fixture, fetch or save errors.
+    static func markDeleted(in history: ModelContainer) throws {
+        guard let deleted = try state(.deletion, in: history) else {
+            throw CloudKitDevelopmentDiagnostic.Failure.verificationFailed
+        }
+        if deleted { return }
+        let id = drink(.deletion).id
+        let context = ModelContext(history)
+        guard let row = try context.fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == id })).first else {
+            throw CloudKitDevelopmentDiagnostic.Failure.verificationFailed
+        }
+        row.deletedAt = deletionDate
+        try context.save()
+        wateredLog("CloudKit Health deletion marker saved locally; delivery unverified.")
+    }
+}
+
 /// Observes process-wide native events after an explicit diagnostic action, before store opening.
 /// SwiftData does not expose its backing CloudKit container here, so these events are not
 /// attributed to a particular store or fixture. No payloads, identifiers or error text are logged.

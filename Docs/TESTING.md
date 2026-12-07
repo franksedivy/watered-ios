@@ -18,6 +18,45 @@ Domain tests use Swift Testing; UI tests use XCTest. Prefer observable behaviour
 
 ## Running and inspecting tests
 
+### Durable marker and arrival wake-up diagnostic (#176, #215, #177)
+
+Use Development-signed builds and the new **Durable deletion and arrival** section.
+This opens `CloudKitHealthDiagnostic-v1/history.store`, separate from earlier diagnostic
+stores. Watch writes fixtures; iPhone opens local `.none` fake-Health jobs and an atomic
+JSON call-receipt file. No Apple Health client or permissions are used. The shared private
+cloud zone can import older fixtures, but this diagnostic changes only UUIDs ending
+`0006` and `0007`. Never recreate these identities to repeat the proof after deletion.
+
+1. Rebuild both apps. On Watch, **Open marker writer**, then **Create sixth fixture**.
+   On iPhone, **Open fake Health receiver**. Wait for sixth “original present”. Confirm
+   `CD_id` ending `0006` in the Development private Core Data zone.
+2. On iPhone, **Seed sixth prior acknowledgement** once. Expect job `succeeded`, fake
+   deletes `0`. This explicitly models a prior local export, not eligibility from import.
+3. Disconnect iPhone. On Watch, **Mark sixth fixture deleted**. Confirm the same cloud
+   record remains, with `CD_deletedAt` = 14 November 2023 22:18:20 UTC (1700000300).
+   This is a retained row, unlike the fourth/fifth physical-deletion probes.
+4. Reconnect iPhone and keep the diagnostic foreground. Use **Inspect fake Health state**
+   (read-only), not **Reconcile**, to observe automatic wake-up. Expected sixth:
+   marker present, job none, fake deletes `1`. A notification alone is not a pass.
+5. Relaunch iPhone, reopen the fake receiver and inspect again: marker retained, job none,
+   fake deletes still `1`. Record automatic wake-up separately from foreground/reopen
+   fallback. **Reconcile fake Health now** is a manual fallback, not notification proof.
+6. Before creating the seventh anywhere, on iPhone **Seed seventh waiting local job**.
+   Expect seventh absent, job `awaitingDrink`, fake saves `0`. Relaunch/reopen and confirm
+   it still waits. A prior cloud copy invalidates this initial-absence precondition.
+7. On Watch, **Create seventh arrival fixture**. Confirm cloud `CD_id` ending `0007`.
+   Without manual reconciliation, expect iPhone seventh present, job `succeeded`, fake
+   saves `1`. Relaunch/reopen and confirm the count remains `1`.
+
+Observer hints are process-wide; each pass validates persisted fixture facts before
+running the isolated worker. Counts are durable fake call counts, not Health samples or
+exactly-once crash guarantees: termination after receipt persistence but before the job
+acknowledgement can legitimately produce a retry and a higher count. No resets are offered.
+Local tests also cover imports without a seeded job, invalid-marker rejection and a
+missed notification followed by restart. Account changes and marker compaction remain out
+of scope; do not connect personal stores.
+
+
 ### Health import and deletion-cleanup boundary (#176, #215, #177)
 
 `SeparatedHealthWorkerTests` uses cloud-disabled synthetic stores and a fake Health

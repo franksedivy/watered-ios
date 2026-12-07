@@ -4,6 +4,11 @@ import SwiftUI
 
 /// Explicit entry point for development cloud validation, separate from app history and Health.
 struct CloudKitDevelopmentDiagnosticView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var healthWriter: ModelContainer?
+    #if os(iOS)
+    @State private var healthReceiver: CloudKitHealthDiagnostic?
+    #endif
     @State private var container: ModelContainer?
     @State private var restorationContainer: ModelContainer?
     @State private var message = "Store not opened."
@@ -116,9 +121,75 @@ struct CloudKitDevelopmentDiagnosticView: View {
             }
             .disabled((container ?? restorationContainer) == nil || initialization.isInitializing)
 
+            Section {
+                #if os(watchOS)
+                Button("Open marker writer") {
+                    do { healthWriter = try CloudKitHealthFixtures.open(); message = "Marker writer opened. No delivery verified." }
+                    catch { message = "Marker writer could not open. No reset performed." }
+                }
+                .disabled(healthWriter != nil)
+                Button("Create sixth fixture") { healthWriterAction(.deletion, delete: false) }
+                    .disabled(healthWriter == nil)
+                Button("Mark sixth fixture deleted", role: .destructive) { healthWriterAction(.deletion, delete: true) }
+                    .disabled(healthWriter == nil)
+                Button("Create seventh arrival fixture") { healthWriterAction(.arrival, delete: false) }
+                    .disabled(healthWriter == nil)
+                #elseif os(iOS)
+                if let healthReceiver { Text(healthReceiver.message) }
+                Button("Open fake Health receiver") {
+                    do {
+                        healthReceiver = try CloudKitHealthDiagnostic.open()
+                        healthReceiver?.startObserving()
+                        Task { await healthReceiver?.reconcile() }
+                    } catch { message = "Fake receiver could not open. No reset performed." }
+                }
+                .disabled(healthReceiver != nil)
+                Button("Seed sixth prior acknowledgement") { seedHealth(.deletion) }
+                    .disabled(healthReceiver == nil || healthReceiver?.isProcessing == true)
+                Button("Seed seventh waiting local job") { seedHealth(.arrival) }
+                    .disabled(healthReceiver == nil || healthReceiver?.isProcessing == true)
+                Button("Inspect fake Health state") {
+                    do { try healthReceiver?.refresh() }
+                    catch { message = "Fake Health inspection failed." }
+                }
+                .disabled(healthReceiver == nil)
+                Button("Reconcile fake Health now") { Task { await healthReceiver?.reconcile() } }
+                    .disabled(healthReceiver == nil || healthReceiver?.isProcessing == true)
+                #endif
+            } header: {
+                Text("Durable deletion and arrival")
+            } footer: {
+                Text("Sixth and seventh fixtures only. Watch writes history; iPhone uses a local fake Health client. Seed the sixth before deletion and the seventh before arrival. No Apple Health access. Existing fixtures are preserved.")
+            }
+            .disabled(initialization.isInitializing || initialization.requiresRestart)
+
         }
         .navigationTitle("CloudKit check")
+        .onChange(of: scenePhase) { _, phase in
+            #if os(iOS)
+            if phase == .active { Task { await healthReceiver?.reconcile() } }
+            #endif
+        }
     }
+
+    private func healthWriterAction(_ kind: CloudKitHealthFixtures.Kind, delete: Bool) {
+        guard let healthWriter else { return }
+        do {
+            if delete { try CloudKitHealthFixtures.markDeleted(in: healthWriter) }
+            else { try CloudKitHealthFixtures.create(kind, in: healthWriter) }
+            message = delete ? "Sixth marker saved locally; cloud delivery unverified."
+                : "Synthetic Health fixture saved locally; cloud delivery unverified."
+        } catch { message = "Marker action failed or fixture was unexpected. No success confirmed." }
+    }
+
+    #if os(iOS)
+    private func seedHealth(_ kind: CloudKitHealthFixtures.Kind) {
+        do {
+            try healthReceiver?.seed(kind)
+            Task { await healthReceiver?.reconcile() }
+        } catch { message = "Seeding refused: wrong arrival state, existing work, completed receipt or persistence failure." }
+    }
+    #endif
 
     private enum ConflictAction { case create, delete, update, check }
 

@@ -454,3 +454,82 @@ upload, and absent-versus-explicitly-deleted history during a suspended upload. 
 blocked-cleanup/reopen/retry checks run under both policies. No real Health I/O, personal
 data, device fixture mutation or simulator suite was used. These source changes have
 not yet run hosted iOS CI. No PR or merge; README/build-counter edits remain separate.
+
+
+## Durable marker and arrival diagnostic — 7 December 2026
+
+Working-tree follow-up over `9b400e67ab62fbb1a6f3a8fd958fccd06639ed29`. Added a Debug-only
+Watch writer and iPhone receiver for fixtures six/seven in a new local diagnostic history
+path. The private Development container/schema remain unchanged. Existing five identities
+and stores are not mutated. The iPhone Health job database uses explicit `.none`; its
+only client is a durable fake recording synthetic call counts. No Apple Health store is opened.
+
+The sixth row receives a retained `deletedAt` marker. The receiver seeds a prior local
+acknowledgement only by explicit action before deletion, then uses `.incompleteReplica`
+recovery to prepare cleanup from the persisted marker. Seventh prior local work must be
+seeded while its row is absent. Arrival wakes the same worker; import itself creates no
+eligibility. Validation fails closed for duplicate/unexpected fixture facts. Completed
+cleanup cannot be reseeded, and marked fixtures cannot be recreated by setup controls.
+
+[Apple TN3164](https://developer.apple.com/documentation/technotes/tn3164-debugging-the-synchronization-of-nspersistentcloudkitcontainer)
+describes remote-change notifications for imported store changes and CloudKit events for
+operation state. Both are used here only as process-wide wake hints, with fresh SwiftData
+reads deciding the action. Opening/reopening and foregrounding the diagnostic also reconcile;
+a separate read-only Inspect control allows device evidence to distinguish automatic arrival
+from manual fallback. The observer is registered once per retained receiver.
+
+29 local macOS tests in four suites passed with Xcode 27.2 (27B52), macOS 27.2.1 (26B131),
+using temporary cloud-disabled stores. Five new tests cover durable marker cleanup and
+receipt reopen, notification-driven arrival, imports without jobs, missed-notification
+restart recovery, and invalid marker rejection. Log: `/tmp/watered-176-arrival-tests.log`.
+iOS/watchOS SDK 27.2 source and SwiftUI typechecks passed with Swift 5 and the project
+isolation settings. The iOS check reported an existing `WateredDebug.swift` logger
+actor-isolation warning; that unchanged helper was not modified. These are compilation checks,
+not simulator suites or physical cloud acceptance. New code has not run hosted CI or been
+installed by the agent. Device procedure is in `Docs/TESTING.md`.
+
+Limitations: notifications are not attributed to a specific SwiftData store; correctness
+uses isolated persisted facts. Fake receipts are call counts, not a transactional guarantee
+with job acknowledgements across termination. Marker compaction, account transitions,
+real export ownership and personal-store integration remain unimplemented. The normal
+AppStores and Watch Today behavior are unchanged. No PR, merge, reset or production work.
+
+
+### Durable marker and arrival physical acceptance reported by Frank
+
+On 7 December 2026, using rebuilt iPhone and Watch apps from the diagnostic working
+tree over `9b400e6`, Frank reported:
+
+1. Watch opened the separate marker writer and created fixture six. iPhone's fake
+   receiver imported the original with no job and zero fake deletes. Explicit seeding
+   then produced a succeeded prior acknowledgement with zero fake deletes.
+2. iPhone Wi-Fi, cellular and Bluetooth were disabled; Watch remained on Wi-Fi.
+   Watch saved the sixth marker. CloudKit Console's Development private database
+   retained the matching `CD_id` with `CD_deletedAt` = 14 November 2023 22:18:20 UTC
+   (1700000300), while iPhone was still offline.
+3. After enabling only iPhone Wi-Fi, the receiver reported marker present, job none,
+   fake deletes 1 without tapping Reconcile. After relaunch/reopen, that state and
+   count remained unchanged. Watch was left unchanged.
+4. Before creating fixture seven, iPhone explicitly seeded its waiting local job.
+   Seventh remained absent, job awaitingDrink, fake saves 0 after relaunch/reopen.
+5. Watch created fixture seven. The open iPhone receiver automatically reported
+   seventh present, job succeeded, fake saves 1 without tapping Reconcile.
+6. After another iPhone relaunch/reopen, sixth remained marker present/job none/fake
+   deletes 1; seventh remained present/job succeeded/fake saves 1. Watch was unchanged.
+   Console subsequently confirmed the seventh matching `CD_id` in Development private data.
+
+These observations support durable-marker cleanup and delayed-arrival resumption with
+one fake call each, retained across the tested relaunches. Automatic processing occurred
+without manual Reconcile; this does not distinguish remote-change from import-event or
+foreground wake sources, nor measure latency. This is fake Health I/O, not physical
+Apple Health export/deletion acceptance or an exactly-once crash guarantee. Device models,
+OS versions, installed build numbers and binary hashes were not recaptured for this run.
+Earlier fixture contents were not re-audited in this device sequence; the diagnostic
+operations target only six/seven and local isolation tests preserve the original five.
+
+Focused review covered the full source/UI/test diff and new files: explicit synthetic
+paths and private-container selection, local-only Health configuration, fixed fake-client
+identities, retained marker validation, guarded seeding, observer coalescing and durable
+receipts. No blocking issue found within this diagnostic scope. Existing account,
+compaction, ownership and personal-integration limitations remain open. README/build-counter
+changes are excluded from the commit. No PR or merge is requested.
