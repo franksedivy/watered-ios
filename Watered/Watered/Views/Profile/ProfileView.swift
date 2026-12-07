@@ -129,6 +129,7 @@ struct ProfileView: View {
                 #if DEBUG
                 if healthExport != nil || onDeleteAllDrinks != nil {
                     Section("Developer Tools") {
+                        NavigationLink("CloudKit check") { CloudKitDevelopmentDiagnosticView() }
                         if let healthExport {
                             NavigationLink("Health recovery") {
                                 DebugHealthRecoveryView(coordinator: healthExport)

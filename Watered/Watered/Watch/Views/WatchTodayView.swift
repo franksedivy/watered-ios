@@ -189,6 +189,7 @@ struct WatchTodayView: View {
                         }
                         #if DEBUG
                         NavigationLink("Storage check") { WatchStorageDiagnosticView() }
+                        NavigationLink("CloudKit check") { CloudKitDevelopmentDiagnosticView() }
                         #endif
                         NavigationLink("Sample states") {
                             samplePicker

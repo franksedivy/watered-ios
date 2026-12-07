@@ -18,6 +18,75 @@ Domain tests use Swift Testing; UI tests use XCTest. Prefer observable behaviour
 
 ## Running and inspecting tests
 
+### Isolated CloudKit diagnostic fixture (#176, #210)
+
+Debug **CloudKit check** offers Watch-only **Save synthetic drink** and iPhone-only
+**Verify received drink**, after explicitly opening the separate diagnostic store.
+The fixed v1 UUID and timestamps allow comparison across relaunches. Verification
+requires exactly one visible record with the original amount, source and complete
+snapshot, including negative hydration, unknown caffeine and known-zero water.
+A repeated local save checks the existing fixture rather than inserting another.
+Use only one Watch writer; concurrent offline writers are not deduplicated here.
+A prior matching fixture does not prove a new delivery. Do not reset cloud data to
+repeat this test implicitly. Neither action uses the Health export coordinator.
+
+On 7 December 2026, the uncommitted tree based on
+`e3604e828495d03e1ce1530478d8cb9ae50bd9a7` passed three focused tests (including ten
+parameterized corruption/duplicate cases) in `CloudKitDevelopmentDiagnosticTests`.
+They cover disk reopening, repeated saves, injected failure/rollback/retry and
+rejection of altered facts, deletion and duplicate identity. Actual sources were
+copied into `/tmp/watered-176-fixture-tests`, with all test containers explicitly
+cloud-disabled. Command: `swift test --package-path /tmp/watered-176-fixture-tests`;
+log: `/tmp/watered-176-fixture-tests.log`. Environment: macOS 27.2.1 (26B131),
+Xcode 27.2 (27B52). No live cloud action or simulator suite ran in these tests.
+
+The diagnostic/model/view source set also passed `swiftc -typecheck -D DEBUG`
+for arm64 iOS and watchOS simulators (SDK 27.2, deployment target 27.0).
+These are focused compilation checks, not full app builds or hosted iOS execution.
+At that checkpoint, physical save/import and phone-independent Watch delivery remained unverified.
+Begin the device sequence by verifying the fixture is absent on iPhone, then
+isolate the phone before the Watch save and record Watch connectivity. Check local
+save/relaunch separately from eventual iPhone verification. A successful match alone
+does not establish whether the phone provided a network path to the Watch.
+
+In the subsequent 7 December guided device check, Frank confirmed the first fixture's
+UUID in the Development private database while the iPhone remained powered off from
+Watch save through the console query. After powering on the phone, its diagnostic
+reported matching UUID, amount, timestamps and estimates. Watch relaunch then reported
+the matching fixture already stored. This is user-reported physical evidence supported
+by console screenshots/logs, not an automated device test. Exact installed builds and
+OS versions for that sequence were not captured; cellular connectivity is not established.
+
+The second fixture, UUID `17600000-0000-0000-0000-000000000002`, now has separate
+**Save offline fixture** (Watch) and **Verify offline fixture** (iPhone) actions.
+The first fixture and its facts remain unchanged. The second captures 375 ml, distinct
+timestamps, unknown hydration, known-zero caffeine and 300 ml water. Both share the
+existing diagnostic store/schema; no reset or schema initialization is needed.
+Before the offline test, verify the second fixture is absent on iPhone. Save it with
+Watch networking unavailable and iPhone off; relaunch while still offline and check
+that repeating the save finds the existing fixture. Reconnect Watch, confirm the
+second UUID in the Development private database while iPhone stays off, then restore
+iPhone connectivity and verify both fixtures. Frank subsequently reported that entire
+sequence passed, including both iPhone matches. See the
+[device/build evidence and review](review/176/development-cloudkit-evidence.md) for
+read-back model/OS/build details, evidence attribution and remaining limits.
+
+The second-fixture tree (same base revision) passed five focused macOS tests,
+including the original ten parameterized cases, on the same toolchain/environment.
+New tests cover independent fixture selection, failed second save preserving the
+first, retry, disk reopening, two-row identity preservation and altered second facts.
+Command: `swift test --package-path /tmp/watered-176-fixture-tests`; log:
+`/tmp/watered-176-offline-fixture-tests.log`. Focused iOS/watchOS Debug typechecking
+and whitespace checks passed again. No simulator suite or live cloud operation ran.
+
+The subsequent background-initialization correction passed eight focused macOS tests
+in two suites, including cancellation and overlapping-operation guards, plus full
+Debug iOS app/test and Watch compile-only builds. See the
+[correction evidence](review/176/development-cloudkit-evidence.md#background-initialization-correction)
+for commands, logs and limitations. Frank subsequently reported successful initialization
+with the progress indicator visible and scrolling responsive on iPhone. The later trailing
+indicator layout awaits visual review; prior cloud-delivery observations predate this correction.
+
 For contributor-led local testing, open the shared `Watered` scheme in Xcode and use Product > Test or the test navigator for a focused selection. The selected runtime and toolchain should be recorded with the result.
 
 Agent-run simulator suites default to hosted GitHub Actions. [Continuous Integration](Continuous-Integration.md) owns the pinned environment, execution limits, manual-run instructions and artifact retrieval. `Scripts/CI/run-ios-tests.sh` explicitly refuses local/self-hosted execution; do not bypass that guard.
