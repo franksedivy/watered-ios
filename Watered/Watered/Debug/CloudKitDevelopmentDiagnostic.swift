@@ -15,7 +15,7 @@ enum CloudKitDevelopmentDiagnostic {
     enum Failure: Error { case restartRequired, busy, modelUnavailable, storeUnavailable, verificationFailed, restorationAlreadyExists, restorationMissing }
 
     enum Fixture: String, CaseIterable {
-        case first, offline, restorationLocal, deletionConflict
+        case first, offline, restorationLocal, deletionConflict, reverseConflict
 
         var label: String {
             switch self {
@@ -23,6 +23,7 @@ enum CloudKitDevelopmentDiagnostic {
             case .offline: "Offline fixture"
             case .restorationLocal: "Restoration local fixture"
             case .deletionConflict: "Deletion conflict fixture"
+            case .reverseConflict: "Reverse conflict fixture"
             }
         }
     }
@@ -85,26 +86,33 @@ enum CloudKitDevelopmentDiagnostic {
             && actual.source == expected.source && actual.catalogueSnapshot == expected.catalogueSnapshot
     }
 
-    enum ConflictState: Equatable { case absent, original, updated }
-
-    /// Reads only the fourth identity; absence alone never establishes cloud deletion.
-    /// - Parameter container: An explicitly opened synthetic diagnostic store.
-    /// - Returns: Local absence, original facts or the exact stale-update facts.
-    /// - Throws: Fetch errors or any duplicate, hidden, malformed or unexpected version.
-    static func conflictState(in container: ModelContainer) throws -> ConflictState {
-        let context = ModelContext(container)
-        return try conflictState(rows: conflictRows(in: context))
+    enum ConflictScenario {
+        case deletionFirst, updateFirst
+        var fixture: Fixture { self == .deletionFirst ? .deletionConflict : .reverseConflict }
     }
 
-    private static func conflictRows(in context: ModelContext) throws -> [PersistentDrinkEntry] {
-        let id = syntheticDrink(for: .deletionConflict).id
+    enum ConflictState: Equatable { case absent, original, updated }
+
+    /// Reads only the selected conflict identity; absence alone never establishes cloud deletion.
+    /// - Parameters:
+    ///   - container: An explicitly opened synthetic diagnostic store.
+    ///   - scenario: Selects only the fourth or fifth test identity.
+    /// - Returns: Local absence, original facts or the exact stale-update facts.
+    /// - Throws: Fetch errors or any duplicate, hidden, malformed or unexpected version.
+    static func conflictState(in container: ModelContainer, scenario: ConflictScenario = .deletionFirst) throws -> ConflictState {
+        let context = ModelContext(container)
+        return try conflictState(rows: conflictRows(in: context, scenario: scenario), scenario: scenario)
+    }
+
+    private static func conflictRows(in context: ModelContext, scenario: ConflictScenario) throws -> [PersistentDrinkEntry] {
+        let id = syntheticDrink(for: scenario.fixture).id
         return try context.fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == id }))
     }
 
-    private static func conflictState(rows: [PersistentDrinkEntry]) throws -> ConflictState {
+    private static func conflictState(rows: [PersistentDrinkEntry], scenario: ConflictScenario) throws -> ConflictState {
         guard !rows.isEmpty else { return .absent }
         guard rows.count == 1, let actual = rows[0].drinkEntry() else { throw Failure.verificationFailed }
-        let original = syntheticDrink(for: .deletionConflict)
+        let original = syntheticDrink(for: scenario.fixture)
         if matches(actual, original) { return .original }
         let updated = DrinkEntry(id: original.id, amount: original.amount, date: original.date,
             createdAt: original.createdAt, updatedAt: original.updatedAt.addingTimeInterval(60),
@@ -113,17 +121,18 @@ enum CloudKitDevelopmentDiagnostic {
         return .updated
     }
 
-    /// Physically deletes only the original fourth fixture, using native framework mirroring.
+    /// Physically deletes only the original selected conflict fixture, using native framework mirroring.
     /// - Parameters:
     ///   - container: Synthetic store with no Health work.
+    ///   - scenario: Selects only the fourth or fifth test identity.
     ///   - beforeSave: Test-only failure injection before the durable save.
     /// - Returns: True for a committed deletion, false if already absent locally.
     /// - Throws: Unexpected/duplicate facts, fetch, injected or save errors; mutations roll back.
-    static func deleteConflictFixture(in container: ModelContainer, beforeSave: () throws -> Void = {}) throws -> Bool {
+    static func deleteConflictFixture(in container: ModelContainer, scenario: ConflictScenario = .deletionFirst, beforeSave: () throws -> Void = {}) throws -> Bool {
         let context = ModelContext(container)
         context.autosaveEnabled = false
-        let rows = try conflictRows(in: context)
-        let state = try conflictState(rows: rows)
+        let rows = try conflictRows(in: context, scenario: scenario)
+        let state = try conflictState(rows: rows, scenario: scenario)
         if state == .absent { return false }
         guard state == .original else { throw Failure.verificationFailed }
         do {
@@ -139,21 +148,22 @@ enum CloudKitDevelopmentDiagnostic {
         }
     }
 
-    /// Updates the fourth row already present on a disconnected stale device; never reinserts it.
+    /// Updates the selected row already present on the update-writing device; never reinserts it.
     /// - Parameters:
-    ///   - container: Synthetic store containing the original fourth fixture.
+    ///   - container: Synthetic store containing the original selected conflict fixture.
+    ///   - scenario: Selects only the fourth or fifth test identity.
     ///   - beforeSave: Test-only failure injection before the durable save.
     /// - Returns: True for a committed timestamp edit, false if that edit already exists.
     /// - Throws: Missing/unexpected/duplicate facts, fetch, injected or save errors; mutations roll back.
-    static func updateStaleConflictFixture(in container: ModelContainer, beforeSave: () throws -> Void = {}) throws -> Bool {
+    static func updateStaleConflictFixture(in container: ModelContainer, scenario: ConflictScenario = .deletionFirst, beforeSave: () throws -> Void = {}) throws -> Bool {
         let context = ModelContext(container)
         context.autosaveEnabled = false
-        let rows = try conflictRows(in: context)
-        let state = try conflictState(rows: rows)
+        let rows = try conflictRows(in: context, scenario: scenario)
+        let state = try conflictState(rows: rows, scenario: scenario)
         if state == .updated { return false }
         guard state == .original else { throw Failure.verificationFailed }
         do {
-            rows[0].updatedAt = syntheticDrink(for: .deletionConflict).updatedAt.addingTimeInterval(60)
+            rows[0].updatedAt = syntheticDrink(for: scenario.fixture).updatedAt.addingTimeInterval(60)
             try beforeSave()
             try context.save()
             wateredLog("CloudKit stale fixture updated locally; conflict outcome unverified.")
@@ -172,11 +182,12 @@ enum CloudKitDevelopmentDiagnostic {
     /// - Parameter fixture: The independent proof to save or verify.
     /// - Returns: A synthetic entry with a distinct UUID; restoration-local deliberately shares the first entry’s facts.
     static func syntheticDrink(for fixture: Fixture) -> DrinkEntry {
-        if fixture == .restorationLocal || fixture == .deletionConflict {
+        if fixture == .restorationLocal || fixture == .deletionConflict || fixture == .reverseConflict {
             let entry = syntheticDrink(for: .first)
             // Identical captured drink facts are intentional: independent logs must remain separate.
             return DrinkEntry(id: UUID(uuidString: fixture == .restorationLocal
-                ? "17600000-0000-0000-0000-000000000003" : "17600000-0000-0000-0000-000000000004")!,
+                ? "17600000-0000-0000-0000-000000000003" : fixture == .deletionConflict
+                    ? "17600000-0000-0000-0000-000000000004" : "17600000-0000-0000-0000-000000000005")!,
                 amount: entry.amount, date: entry.date, createdAt: entry.createdAt,
                 updatedAt: entry.updatedAt, source: entry.source, catalogueSnapshot: entry.catalogueSnapshot)
         }

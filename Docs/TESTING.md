@@ -18,6 +18,34 @@ Domain tests use Swift Testing; UI tests use XCTest. Prefer observable behaviour
 
 ## Running and inspecting tests
 
+### Reverse arrival ordering: fifth fixture (#176, #210)
+
+This is a new identity `17600000-0000-0000-0000-000000000005`. Do not recreate the
+fourth fixture or change the original three. Use the same existing synthetic stores.
+
+1. Rebuild both Development apps. Create the fifth fixture on iPhone once, then
+   check that the original fifth fixture matches on both devices and in CloudKit.
+2. Disconnect iPhone Wi-Fi/cellular/Bluetooth. Leave Watch online through its own Wi-Fi.
+3. Delete the fifth fixture locally on the offline iPhone. Relaunch, reopen the same
+   store, and check that it is still absent. Keep iPhone offline.
+4. On Watch, save the fifth-fixture update. Verify its updated state locally and
+   confirm the server row for the fifth `CD_id` has the changed `CD_updatedAt` before
+   reconnecting iPhone. Expected original is 2023-11-14 22:13:22 UTC; updated is
+   2023-11-14 22:14:22 UTC (1700000062). Check the stored field, not CloudKit metadata
+   modification time. A successful export event alone is not this confirmation.
+5. Reconnect only iPhone Wi-Fi. Keep both diagnostic stores open and observe events.
+   Check the fifth fixture on both devices and in CloudKit. Record convergence or
+   any return/error/timeout rather than deleting the row again to force the outcome.
+6. Relaunch both and verify again. Confirm the original three still match, and the
+   fourth remains absent. Record observation intervals and exact device/build details
+   when available. Never use setup/create again after deletion during this sequence.
+
+The native framework chooses the reconciliation outcome. Diagnostic code adds no
+resolver, tombstone or forced sync. Unit tests use separate cloud-disabled containers
+and validate local operations/identity isolation only. Frank reported successful physical
+reverse-order convergence and relaunch checks on 7 December 2026; see
+[recorded evidence](review/176/development-cloudkit-evidence.md). This does not establish Health cleanup or arbitrary offline conflict safety.
+
 ### Offline deletion versus stale-device update (#176, #210)
 
 Use only the fourth synthetic UUID `17600000-0000-0000-0000-000000000004`.

@@ -11,9 +11,41 @@ import Synchronization
 struct CloudKitDevelopmentDiagnosticTests {
     private enum Injected: Error { case save }
 
+    /// Independent local stores validate operation isolation, not CloudKit conflict resolution.
+    @Test func reverseScenarioTargetsOnlyFifthIdentity() throws {
+        let phone = try localContainer()
+        let watch = try localContainer()
+        for container in [phone, watch] {
+            for fixture in CloudKitDevelopmentDiagnostic.Fixture.allCases {
+                _ = try CloudKitDevelopmentDiagnostic.saveSyntheticDrink(in: container, fixture: fixture)
+            }
+        }
+        #expect(throws: Injected.self) {
+            try CloudKitDevelopmentDiagnostic.deleteConflictFixture(in: phone, scenario: .updateFirst) { throw Injected.save }
+        }
+        #expect(try CloudKitDevelopmentDiagnostic.conflictState(in: phone, scenario: .updateFirst) == .original)
+        #expect(try CloudKitDevelopmentDiagnostic.deleteConflictFixture(in: phone, scenario: .updateFirst))
+        #expect(try CloudKitDevelopmentDiagnostic.conflictState(in: phone, scenario: .updateFirst) == .absent)
+        #expect(throws: Injected.self) {
+            try CloudKitDevelopmentDiagnostic.updateStaleConflictFixture(in: watch, scenario: .updateFirst) { throw Injected.save }
+        }
+        #expect(try CloudKitDevelopmentDiagnostic.conflictState(in: watch, scenario: .updateFirst) == .original)
+        #expect(try CloudKitDevelopmentDiagnostic.updateStaleConflictFixture(in: watch, scenario: .updateFirst))
+        #expect(try CloudKitDevelopmentDiagnostic.conflictState(in: watch, scenario: .updateFirst) == .updated)
+        #expect(throws: CloudKitDevelopmentDiagnostic.Failure.self) {
+            try CloudKitDevelopmentDiagnostic.updateStaleConflictFixture(in: phone, scenario: .updateFirst)
+        }
+        for container in [phone, watch] {
+            #expect(try CloudKitDevelopmentDiagnostic.verifyRestoration(in: container))
+            #expect(try CloudKitDevelopmentDiagnostic.conflictState(in: container) == .original)
+        }
+        #expect(try ModelContext(phone).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 4)
+        #expect(try ModelContext(watch).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 5)
+    }
+
     @Test func conflictDeletionAndUpdateRollbackProtectOtherFixtures() throws {
         let container = try localContainer()
-        for fixture in CloudKitDevelopmentDiagnostic.Fixture.allCases {
+        for fixture in [CloudKitDevelopmentDiagnostic.Fixture.first, .offline, .restorationLocal, .deletionConflict] {
             _ = try CloudKitDevelopmentDiagnostic.saveSyntheticDrink(in: container, fixture: fixture)
         }
         #expect(try CloudKitDevelopmentDiagnostic.conflictState(in: container) == .original)

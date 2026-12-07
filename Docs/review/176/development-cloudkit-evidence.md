@@ -326,3 +326,53 @@ remain explicit: setup can recreate the fixed identity if manually misused, obse
 are process-wide, event errors omit private details, and successful events are not
 fixture acknowledgements. No product conflict policy or personal-store integration was
 added. README and build-counter changes are excluded from this commit.
+
+
+## Reverse arrival diagnostic — fifth fixture, 7 December 2026
+
+Working-tree follow-up over `a4ae9b2be0d49ef4098dc7b99f054a80a943f995`.
+That base passed [hosted iOS unit CI](https://github.com/franksedivy/watered-ios/actions/runs/47885210260).
+The fifth UUID ends in `0005`; the previous four fixture identities/facts remain unchanged.
+An explicit scenario selector restricts deletion/update checks to the fourth or fifth
+identity, with the existing fourth scenario retained as the default. The new procedure
+queues deletion on offline iPhone, verifies the Watch timestamp update on the server
+first, then reconnects iPhone. This is a timestamp-only conflict probe, not a product
+conflict resolver. Physical results are recorded below.
+
+17 focused cloud-disabled macOS tests in three suites passed with Xcode 27.2 (27B52),
+including fifth-identity isolation and rollback in separate local test stores. Log:
+`/tmp/watered-176-reverse-tests.log`. Both iOS/watchOS SDK 27.2 source typechecks and
+whitespace review passed. These edits have not run hosted CI, remain uncommitted, and
+were not run against device stores by the agent. No PR, merge, reset or production work.
+
+
+### Reverse-order physical acceptance reported by Frank
+
+On 7 December 2026, after rebuilding both Development apps, Frank confirmed:
+
+1. The original fifth fixture matched on both devices and its `CD_id` was present
+   in the Development private Core Data zone.
+2. iPhone Wi-Fi, cellular and Bluetooth were disabled. Watch stayed online via Wi-Fi.
+3. iPhone deleted the fifth fixture offline; local absence survived app relaunch.
+4. Watch saved its fifth-fixture timestamp update while iPhone remained offline.
+   CloudKit's stored `CD_updatedAt` was confirmed as 14 November 2023 22:14:22 UTC
+   (1700000062), establishing server acceptance of the update before iPhone reconnect.
+5. After reconnecting only iPhone Wi-Fi, the fifth fixture was absent on iPhone,
+   Watch and in CloudKit Console.
+6. After relaunching both apps, fourth and fifth fixtures remained absent on both;
+   all three original fixtures matched exactly once.
+
+This supports convergence without observed resurrection in the tested update-first,
+queued-delete-second ordering, complementing the fourth-fixture deletion-first test.
+It is a finite observation of a timestamp-only edit on isolated synthetic stores,
+not proof for every stale-device conflict, retained Health-cleanup record or account
+change. Exact convergence latency and installed build hashes/models/OS versions were
+not recaptured for this follow-up. These are user-reported physical results, separate
+from local unit tests and hosted CI. Source was the fifth-fixture working tree over
+`a4ae9b2`. Existing fixtures were preserved; no reset or production change was made.
+
+Focused review found no blocking issue. The scenario selector restricts operations
+to the intended conflict identity, defaults preserve fourth-fixture behavior, and
+the original-three verifier remains independent. README/build-counter edits are
+excluded. #176 remains open pending integrated restoration, repeated-delivery and
+broader conflict evidence, preference convergence, and Health/recovery boundaries.

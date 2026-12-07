@@ -98,36 +98,59 @@ struct CloudKitDevelopmentDiagnosticView: View {
             }
             .disabled((container ?? restorationContainer) == nil || initialization.isInitializing)
 
+            Section {
+                #if os(iOS)
+                Button("Create fifth fixture — setup only") { conflictAction(.create, scenario: .updateFirst) }
+                Button("Delete fifth fixture", role: .destructive) { conflictAction(.delete, scenario: .updateFirst) }
+                #elseif os(watchOS)
+                Button("Save fifth-fixture update") { conflictAction(.update, scenario: .updateFirst) }
+                #endif
+                Button("Check fifth fixture locally") {
+                    wateredLog("CloudKit fifth-fixture local check button tapped.")
+                    conflictAction(.check, scenario: .updateFirst)
+                }
+            } header: {
+                Text("Reverse arrival test")
+            } footer: {
+                Text("Fifth fixture only. Queue deletion on offline iPhone, confirm Watch update in cloud first, then reconnect iPhone. Never recreate after deletion.")
+            }
+            .disabled((container ?? restorationContainer) == nil || initialization.isInitializing)
+
         }
         .navigationTitle("CloudKit check")
     }
 
     private enum ConflictAction { case create, delete, update, check }
 
-    private func conflictAction(_ action: ConflictAction) {
+    private func conflictAction(_ action: ConflictAction, scenario: CloudKitDevelopmentDiagnostic.ConflictScenario = .deletionFirst) {
         guard let store = container ?? restorationContainer else { return }
         do {
             switch action {
             case .create:
-                let saved = try CloudKitDevelopmentDiagnostic.saveSyntheticDrink(in: store, fixture: .deletionConflict)
+                let saved = try CloudKitDevelopmentDiagnostic.saveSyntheticDrink(in: store, fixture: scenario.fixture)
                 message = saved ? "Fourth fixture saved locally. Confirm original on both devices before disconnecting."
                     : "Original fourth fixture already present. No new record created."
             case .delete:
-                let deleted = try CloudKitDevelopmentDiagnostic.deleteConflictFixture(in: store)
+                let deleted = try CloudKitDevelopmentDiagnostic.deleteConflictFixture(in: store, scenario: scenario)
                 message = deleted ? "Fourth fixture deleted locally. Cloud deletion unverified."
                     : "Fourth fixture absent locally. This does not prove cloud deletion."
             case .update:
-                let saved = try CloudKitDevelopmentDiagnostic.updateStaleConflictFixture(in: store)
+                let saved = try CloudKitDevelopmentDiagnostic.updateStaleConflictFixture(in: store, scenario: scenario)
                 message = saved ? "Stale fourth-fixture update saved locally. Conflict outcome unverified."
                     : "Stale fourth-fixture update already stored."
             case .check:
-                switch try CloudKitDevelopmentDiagnostic.conflictState(in: store) {
+                switch try CloudKitDevelopmentDiagnostic.conflictState(in: store, scenario: scenario) {
                 case .absent: message = "Fourth fixture absent locally. Compare cloud and both devices; no global success confirmed."
                 case .original: message = "Original fourth fixture matches exactly once."
                 case .updated: message = "Updated fourth fixture matches exactly once. If deletion was confirmed, record this as a possible resurrection."
                 }
             }
         } catch { message = "Fourth-fixture action failed: missing, unexpected, duplicate or unreadable data, or save failure. No success confirmed." }
+        if scenario == .updateFirst {
+            message = message.replacingOccurrences(of: "Fourth", with: "Fifth")
+                .replacingOccurrences(of: "fourth", with: "fifth")
+                .replacingOccurrences(of: "Stale fifth-fixture", with: "Fifth-fixture")
+        }
     }
 
     #if os(watchOS)
