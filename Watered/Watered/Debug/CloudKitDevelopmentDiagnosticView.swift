@@ -10,38 +10,44 @@ struct CloudKitDevelopmentDiagnosticView: View {
 
     var body: some View {
         List {
-            Text("Development only. Opens a separate synthetic store with CloudKit. No personal history or Health export.")
-                .font(.footnote)
-            Text(message)
-            Button(action: initializeSchema) {
-                HStack {
-                    Text("Initialize development schema")
-                    Spacer()
-                    if initialization.isInitializing {
-                        ProgressView()
-                            .accessibilityLabel("Initializing development schema")
+            Section {
+                Text(message)
+                Button(action: initializeSchema) {
+                    HStack {
+                        Text("Initialize development schema")
+                        Spacer()
+                        if initialization.isInitializing {
+                            ProgressView()
+                                .accessibilityLabel("Initializing development schema")
+                        }
                     }
                 }
+                    .disabled(initialization.isInitializing || initialization.requiresRestart
+                        || container != nil || initialization.storeOpeningAttempted)
+            } header: {
+                Text("Development only. Opens a separate synthetic store with CloudKit. No personal history or Health export.")
+                    .textCase(nil)
+            } footer: {
+                Text("Initialize before opening. Restart the app to initialize after any store-opening attempt.")
             }
-                .disabled(initialization.isInitializing || initialization.requiresRestart
-                    || container != nil || initialization.storeOpeningAttempted)
-            Text("Initialize before opening. Restart the app to initialize after any store-opening attempt.")
-                .font(.footnote)
-            Button("Open synthetic store") { openStore() }
-                .disabled(container != nil || initialization.isInitializing || initialization.requiresRestart)
-            #if os(watchOS)
-            Button("Save synthetic drink") { saveSyntheticDrink(.first) }
-                .disabled(container == nil || initialization.isInitializing)
-            Button("Save offline fixture") { saveSyntheticDrink(.offline) }
-                .disabled(container == nil || initialization.isInitializing)
-            #elseif os(iOS)
-            Button("Verify received drink") { verifyReceivedDrink(.first) }
-                .disabled(container == nil || initialization.isInitializing)
-            Button("Verify offline fixture") { verifyReceivedDrink(.offline) }
-                .disabled(container == nil || initialization.isInitializing)
-            #endif
-            Text("Two independent fixed test drinks. A matching record can remain from an earlier run.")
-                .font(.footnote)
+
+            Section {
+                Button("Open synthetic store") { openStore() }
+                    .disabled(container != nil || initialization.isInitializing || initialization.requiresRestart)
+                #if os(watchOS)
+                Button("Save synthetic drink") { saveSyntheticDrink(.first) }
+                    .disabled(container == nil || initialization.isInitializing)
+                Button("Save offline fixture") { saveSyntheticDrink(.offline) }
+                    .disabled(container == nil || initialization.isInitializing)
+                #elseif os(iOS)
+                Button("Verify received drink") { verifyReceivedDrink(.first) }
+                    .disabled(container == nil || initialization.isInitializing)
+                Button("Verify offline fixture") { verifyReceivedDrink(.offline) }
+                    .disabled(container == nil || initialization.isInitializing)
+                #endif
+            } footer: {
+                Text("Two independent fixed test drinks. A matching record can remain from an earlier run.")
+            }
         }
         .navigationTitle("CloudKit check")
     }
