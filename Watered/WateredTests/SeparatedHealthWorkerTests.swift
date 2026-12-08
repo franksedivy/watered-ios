@@ -9,6 +9,76 @@ struct SeparatedHealthWorkerTests {
     private enum Failure: Error { case injected }
     private let date = Date(timeIntervalSince1970: 1000)
 
+    @Test func sharedBoundaryRetainsDeletionAcrossRestartAndRejectsIdentityReuse() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let drink = entry()
+        try autoreleasepool {
+            let (history, health) = try stores(folder: folder)
+            let writes = SharedHistoryWrites(history: history, health: health, client: Client(), now: { self.date })
+            try HealthExportPersistence.setEnabled(true, in: ModelContext(health))
+            _ = try writes.create(drink)
+            _ = try writes.delete(entryIDs: [drink.id])
+        }
+        let (history, health) = try stores(folder: folder)
+        let client = Client()
+        let writes = SharedHistoryWrites(history: history, health: health, client: client,
+            now: { self.date.addingTimeInterval(100) })
+        #expect(await writes.reconcile())
+        _ = try writes.delete(entryIDs: [drink.id])
+        #expect(await writes.reconcile())
+        let records = try ModelContext(history).fetch(FetchDescriptor<PersistentDrinkEntry>())
+        #expect(records.count == 1 && records.first?.deletedAt == date)
+        #expect(records.first?.drinkEntry() == nil)
+        #expect(throws: DrinkEntryPersistence.SaveError.self) { try writes.create(drink) }
+        #expect(try rows(health).isEmpty)
+        #expect(client.writes.isEmpty && client.deletions.isEmpty)
+    }
+
+    @Test func sharedBoundaryFailureWaitsForArrivalWithoutImportBackfill() async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        let writes = SharedHistoryWrites(history: history, health: health, client: client)
+        try HealthExportPersistence.setEnabled(true, in: ModelContext(health))
+        let drink = entry()
+        #expect(throws: Failure.self) {
+            try writes.create(drink) { if case .saveDrink = $0 { throw Failure.injected } }
+        }
+        #expect(try ModelContext(history).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 0)
+        _ = try writes.delete(entryIDs: [drink.id]) // Missing is not proof of deletion.
+        #expect(await writes.reconcile())
+        #expect(try rows(health).first?.status == "awaitingDrink")
+        let context = ModelContext(history)
+        context.insert(PersistentDrinkEntry(drinkEntry: drink))
+        context.insert(PersistentDrinkEntry(drinkEntry: entry())) // Import has no local intent.
+        try context.save()
+        #expect(await writes.reconcile())
+        #expect(await writes.reconcile())
+        #expect(client.writes.count == 1 && client.deletions.isEmpty)
+        #expect(try rows(health).count == 1)
+    }
+
+    @Test func sharedBoundaryDeletionDuringUploadRetainsMarkerAndCleansOnce() async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        client.pauseUpload = true
+        let writes = SharedHistoryWrites(history: history, health: health, client: client, now: { self.date })
+        try HealthExportPersistence.setEnabled(true, in: ModelContext(health))
+        let drink = entry()
+        _ = try writes.create(drink)
+        let task = Task { await writes.reconcile() }
+        await client.waitForUpload()
+        #expect(try writes.delete(entryIDs: [drink.id]) == .deletedWithPendingRecovery)
+        client.resume()
+        #expect(await task.value)
+        #expect(await writes.reconcile())
+        #expect(await writes.reconcile())
+        #expect(client.writes.count == 1 && client.deletions.count == 1)
+        #expect(try rows(health).isEmpty)
+        #expect(try ModelContext(history).fetch(FetchDescriptor<PersistentDrinkEntry>()).first?.deletedAt == date)
+    }
+
     /// Missing history preserves captured eligibility across restart and later arrival.
     @Test func incompleteHistoryWaitsAcrossRestart() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

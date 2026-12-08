@@ -1442,3 +1442,23 @@ No simulator test suite or app was launched; no persistent store or cloud connec
 was opened. No application code changed, so existing suites were not repeated.
 Whitespace and local evidence-link checks passed. Signed-device model inspection and
 CloudKit server validation are not established by these simulator probes.
+
+### Actual app shared-history routing, isolated Debug mode (#176)
+
+Add `-debugSharedHistoryCheck` to the iPhone Debug scheme's Run arguments. This forces
+in-memory history and local Health stores, selects the permission-granted fake client,
+and disables widget publication. The banner identifies synthetic history/fake Health
+and the reset-on-launch lifetime. Release ignores the argument. Remove it to return to
+the normal local app; never use personal data in this mode.
+
+Use ordinary Add Drink, repeat and Stats deletion. In Profile → Apple Health, explicitly
+enable export to exercise fake writes; grants alone do not enable export. Create a drink,
+inspect Health status, delete it and check Today/Stats exclude it. Background/foreground
+uses the same boundary-owned worker. `-uiTestingFailFirstDrinkSave` can additionally
+exercise failure/retry through the actual submission path. Relaunch starts empty by design;
+disk-restart safety is covered separately by the boundary's temporary-store tests.
+
+UI regression cases `testSharedHistoryBoundaryCreatesAndDeletesThroughApp` and
+`testSharedHistoryBoundaryFailedSaveAllowsSingleRetry` reuse existing app-flow assertions.
+These cases are added but not yet executed; hosted default CI excludes UI tests. They do
+not establish cloud delivery, Watch flow integration or real Health behavior.

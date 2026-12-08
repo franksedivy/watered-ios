@@ -77,6 +77,7 @@ struct WateredTabView: View {
     // MARK: - Persistence
     /// The app-supplied context used for drink and settings persistence.
     @Environment(\.modelContext) private var modelContext
+    @Environment(SharedHistoryWrites.self) private var sharedHistoryWrites: SharedHistoryWrites?
     @Environment(AppStores.self) private var appStores: AppStores?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(WidgetPublicationCoordinator.self) private var widgetPublication: WidgetPublicationCoordinator?
@@ -195,7 +196,8 @@ struct WateredTabView: View {
             }
             .onChange(of: scenePhase, initial: true) { _, phase in
                 if appStores == nil { healthExport?.attach(to: modelContext.container) }
-                healthExport?.setActive(phase == .active)
+                if let sharedHistoryWrites { sharedHistoryWrites.setActive(phase == .active) }
+                else { healthExport?.setActive(phase == .active) }
                 if phase == .active {
                     refreshActiveCalendarDay()
                     loadPersistedAppSettings()
@@ -442,6 +444,11 @@ struct WateredTabView: View {
         _ entriesToDelete: [PersistentDrinkEntry]
     ) throws {
         let deletedIDs = try publishingCommittedChange {
+            if let sharedHistoryWrites {
+                let ids = Set(entriesToDelete.map(\.id))
+                _ = try sharedHistoryWrites.delete(entryIDs: ids)
+                return ids
+            }
             if appStores != nil, let healthExport {
                 if modelContext.hasChanges { try modelContext.save() }
                 let ids = Set(entriesToDelete.map(\.id))
@@ -524,7 +531,11 @@ struct WateredTabView: View {
     /// - Important: Store updates, analytics, and presentation are handled by the caller.
     private func persistDrinkEntry(_ entry: DrinkEntry) throws {
         try publishingCommittedChange {
-            if let appStores, let healthExport {
+            if let sharedHistoryWrites {
+                _ = try sharedHistoryWrites.create(entry) { stage in
+                    if case .saveDrink = stage { try beforeDrinkSave() }
+                }
+            } else if let appStores, let healthExport {
                 if modelContext.hasChanges { try modelContext.save() }
                 _ = try SeparatedDrinkSave.save(entry, history: appStores.history,
                     health: appStores.health, client: healthExport.client, beforeCommit: { stage in

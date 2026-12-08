@@ -19,7 +19,7 @@ final class DebugHealthUITestClient: HealthExportClient {
         let initial: HealthWriteAuthorization = switch scenario {
         case "denied": .denied
         case "restricted", "cleanup": .notDetermined
-        case "retry", "paused", "saveFailure": .authorized
+        case "retry", "paused", "saveFailure", "sharedHistory": .authorized
         default: .unavailable
         }
         statuses = Dictionary(uniqueKeysWithValues: HealthWriteType.allCases.map { ($0, initial) })
@@ -62,7 +62,7 @@ final class DebugHealthUITestClient: HealthExportClient {
     /// Called once before the worker starts, only on the UI test's in-memory container.
     /// Future retry dates keep seeded temporary failures stable until Retry now is tapped.
     func seed(in context: ModelContext) throws {
-        guard !hasSeeded else { return }
+        guard scenario != "sharedHistory", !hasSeeded else { return }
         hasSeeded = true
         guard ["retry", "paused", "cleanup"].contains(scenario) else { return }
         try HealthExportPersistence.setEnabled(scenario == "retry", in: context, at: Date())

@@ -674,3 +674,88 @@ preconditions, rollback and independent marker/edit verification. No blocking fi
 this diagnostic scope. Whitespace and changed documentation link targets checked before
 commit. Hosted CI for the resulting commit is recorded on #176 separately. README and
 BuildNumber.txt remain excluded; no PR or merge.
+
+## Shared-history write boundary — 8 December 2026
+
+Uncommitted source over `4e5653a42dad5fd529b56e8fb4d46750f8f37485` adds
+`SharedHistoryWrites`, using existing save/delete/worker implementations with a fixed
+incomplete-replica policy. No store-opening, personal caller, CloudKit environment,
+fixture or Health permission changes. No edit feature or new cloud fixture is added.
+Frank agreed to retain marked rows without automatic expiry for now, including their
+captured details. Cleanup completion must not purge those shared rows.
+
+36 tests in four suites passed in the isolated macOS Swift package, with explicitly
+cloud-disabled stores and fake Health clients, on Xcode 27.2 (27B52), macOS 27.2.1
+(26B131). New boundary tests cover disk reopen/repeated deletion preserving the original
+marker; rejected marked-UUID reuse; failed creation without false history success;
+missing history preserving staged intent; later arrival processing only existing work;
+and deletion during a suspended upload followed by one cleanup with its marker retained.
+Log: `/tmp/watered-176-write-boundary-tests.log`. These are local persistence/worker tests,
+not simulator, physical-device, actual Health or native cloud-convergence evidence.
+
+The iOS SDK 27.2 source typecheck is recorded in
+`/tmp/watered-176-write-boundary-typecheck.log`; the existing debug logger actor-isolation
+warning remains. No hosted CI has run on this uncommitted change. Source and test diff
+review includes the new file, fixed logs, mandatory replica semantics and single-worker
+ownership. Architecture describes the integration gaps; #176 remains incomplete and
+ninth remains unresolved. No PR or merge; unrelated README/build-counter edits excluded.
+
+## Actual app routing through the boundary — 8 December 2026
+
+Uncommitted tree over `4e5653a` now routes ordinary iPhone creation/deletion and scene
+lifecycle through `SharedHistoryWrites` only for `-debugSharedHistoryCheck`. Configuration
+forces in-memory storage and the successful fake Health client, ignores competing Health
+scenario arguments and remains disabled in Release. Consent still requires an explicit
+app action. Health status/consent UI shares the boundary worker. Synthetic launches have
+no production widget publisher, preventing synthetic summary publication into the App Group.
+Normal personal storage/worker selection is unchanged. Existing cloud fixtures are not opened.
+
+39 tests in five suites passed on Xcode 27.2 (27B52), macOS 27.2.1 (26B131), including
+launch isolation/selection and the prior boundary tests. Log:
+`/tmp/watered-176-app-routing-tests.log`. Full iPhone app source typecheck using the existing
+Xcode source list plus the new boundary passed against iOS SDK 27.2; existing logger
+actor-isolation warning only (`/tmp/watered-176-app-routing-typecheck.log`). This was source
+compilation, not an app build, simulator run or physical check. Two app-flow UI regressions
+were added for create/delete and failed-save retry but have not run. No hosted CI was
+requested for this uncommitted slice. Diff/whitespace review completed; no PR or merge.
+
+Remaining integration gates: execute the isolated app-flow checks; implement durable
+cloud migration/account isolation; connect imported-history refresh and recovery hints;
+resolve original-creation Health ownership before real Health use. Watch product creation
+and preferences remain separate #176 dependencies. In-memory mode intentionally does not
+prove app relaunch restoration. No acceptance checkbox for integrated cloud delivery is
+claimed by this routing change.
+
+
+## User-reported iPhone app-flow acceptance — 8 December 2026
+
+Frank rebuilt and ran the working tree over `4e5653a` with
+`-debugSharedHistoryCheck`, confirmed the synthetic/fake-Health/reset-on-launch banner,
+and reported these actual app-flow results:
+
+- With Health unchanged, saving 330 ml still water closed the sheet, showed 330 ml on
+  Today and exactly one Stats row. Deleting it closed detail, emptied Stats and restored 0 ml.
+- Enabling Health in Profile kept the toggle on, showed all categories allowed and opened
+  no real Health permission sheet. Saving another 330 ml drink produced one Stats row,
+  330 ml Today and completed fake export without pending/failed work. Deleting it restored
+  empty Stats/0 ml and no pending/failed cleanup.
+- Another 330 ml save survived background/foreground without process termination: one
+  Stats row, 330 ml Today, no pending/failed Health work.
+- A fresh launch also enabled `-uiTestingFailFirstDrinkSave`. First save showed the failure
+  alert and preserved 330 ml in the form. Retry closed the sheet and produced exactly one
+  Stats row and 330 ml Today. No duplicate from the failed attempt was observed.
+
+These are user-reported physical UI outcomes with in-memory synthetic storage and fake
+Health, not actual Health samples or cloud delivery. Installed binary hash/build number,
+device model and OS version were not recaptured. Background/foreground is not termination
+recovery; reset-on-launch mode cannot prove persistent app restoration. Repeat-drink flow
+was not separately exercised. The added automated UI cases remain unexecuted.
+
+Full focused diff reviewed, including the new boundary, launch gate, shared worker,
+create/delete routing, isolation from widget publication, tests and documentation. No
+blocking finding within this scope. Existing 39-test macOS result/full-app SDK typecheck
+cover the unchanged source; docs/whitespace checked without repeating passed suites.
+The user's local Run arguments, README and build counter are excluded from the commit.
+The retained-row policy is implemented in the boundary; personal migration, remote import
+refresh, ownership and broader convergence remain open. Hosted CI is linked on #176 for
+the resulting commit. No PR or merge.

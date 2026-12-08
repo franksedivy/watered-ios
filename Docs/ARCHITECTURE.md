@@ -447,3 +447,33 @@ retry with the same identity. An explicitly confirmed reset touches only diagnos
 rows. The model, view and menu entry are excluded from Release. Today and the real
 Watch store are not connected to diagnostic operations. See the
 [device sequence](TESTING.md#isolated-watch-storage-diagnostic--6-december-2026-175-210).
+
+### Shared-history write boundary (#176)
+
+`Persistence/SharedHistoryWrites.swift` binds an explicitly supplied history/local-Health
+pair to one owned `HealthExportCoordinator` with `.incompleteReplica` semantics. It
+reuses the separate-store create and deletion transactions; callers cannot select
+absence-as-deletion or automatic history purge. Creation rejects any existing UUID,
+including retained marked rows. Deletion retains its first marker and captured facts;
+Health cleanup completion does not remove the history row. There is no update/upsert,
+full-record replacement, marker-clearing or correction API in this slice.
+
+The boundary owns the worker for its store pair. `setActive` manages scheduling and
+`reconcile` accepts arrival/reopen hints using persisted state; imports create no Health
+work. A coalesced reconcile is not a completion barrier or cloud-delivery acknowledgement.
+Creation only reports success after history commits; pending activation remains success.
+
+This boundary is exercised by isolated tests and the Debug app-flow mode below.
+Normal personal-store callers remain local. Before enabling personal shared history,
+provide remote-import refresh for derived UI and recovery; review migration and account
+isolation; resolve original-creation Health ownership under #215. No personal/cloud store
+is opened by this type. Retained rows contain drink details; physical erasure/compaction
+and product corrections require separate decisions, not an implicit expiry policy.
+
+The actual iPhone app can now select this boundary with the Debug-only
+`-debugSharedHistoryCheck` launch argument. The argument forces isolated in-memory stores
+and `DebugHealthUITestClient` with authorized fake permissions and no seeded records.
+`WateredTabView` routes creation/deletion and scene lifecycle through the boundary;
+Profile/status UI receives its same worker, not a second executor. Normal personal-store
+routing is unchanged. Isolated launches do not construct the production widget publisher.
+This is app-flow integration against synthetic storage, not migration or cloud enablement.

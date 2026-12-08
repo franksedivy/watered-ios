@@ -10,6 +10,18 @@ import Testing
 
 @MainActor
 struct AppLaunchConfigurationTests {
+    @Test func sharedHistoryCheckCannotUsePersonalStorage() {
+        let config = AppLaunchConfiguration(arguments: ["-debugSharedHistoryCheck", "-uiTestingHealth=retry"])
+        #if DEBUG
+        #expect(config.usesSharedHistoryCheck && config.usesInMemoryStorage)
+        #expect(config.healthTestScenario == "sharedHistory")
+        #else
+        #expect(!config.usesSharedHistoryCheck && !config.usesInMemoryStorage)
+        #expect(config.healthTestScenario == nil)
+        #endif
+        #expect(!AppLaunchConfiguration(arguments: []).usesSharedHistoryCheck)
+    }
+
     // Given launch arguments without isolated storage, when configuration is read,
     // then persistent storage is used and neither simulated failure is enabled.
     @Test func failureRequestsRequireIsolatedStorage() {

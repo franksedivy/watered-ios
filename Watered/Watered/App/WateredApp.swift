@@ -12,7 +12,8 @@ import SwiftData
 struct WateredApp: App {
     
     @Environment(\.scenePhase) private var scenePhase
-    @State private var widgetPublication = WidgetPublicationCoordinator.production()
+    @State private var widgetPublication: WidgetPublicationCoordinator?
+    @State private var sharedHistoryWrites: SharedHistoryWrites?
     @State private var healthExport: HealthExportCoordinator
     @State private var healthAuthorization: HealthAuthorizationController
 
@@ -81,8 +82,18 @@ struct WateredApp: App {
         } catch {
             fatalError("Unable to open Watered's persistent stores. Original data has not been reset.")
         }
-        let worker = HealthExportCoordinator(client: healthClient, beforeSave: beforeHealthSave)
-        worker.attach(history: stores.history, health: stores.health)
+        let boundary = configuration.usesSharedHistoryCheck
+            ? SharedHistoryWrites(history: stores.history, health: stores.health, client: healthClient) : nil
+        let worker: HealthExportCoordinator
+        if let boundary {
+            worker = boundary.worker
+            wateredLog("Isolated app shared-history check active; fake Health and no widget publication.")
+        } else {
+            worker = HealthExportCoordinator(client: healthClient, beforeSave: beforeHealthSave)
+            worker.attach(history: stores.history, health: stores.health)
+        }
+        _sharedHistoryWrites = State(initialValue: boundary)
+        _widgetPublication = State(initialValue: usesIsolatedStorage ? nil : .production())
         _healthExport = State(initialValue: worker)
         _healthAuthorization = State(initialValue: HealthAuthorizationController(client: healthClient))
         launchConfiguration = configuration
@@ -110,6 +121,14 @@ struct WateredApp: App {
                 WateredRootView(analytics: analytics, catalogueResult: catalogueResult)
                 #endif
             }
+            .overlay(alignment: .top) {
+                if launchConfiguration.usesSharedHistoryCheck {
+                    Text("Synthetic history • Fake Health • Resets on launch")
+                        .font(.caption).padding(6).background(.regularMaterial)
+                        .allowsHitTesting(false)
+                }
+            }
+            .environment(sharedHistoryWrites)
             .environment(stores)
             .environment(widgetPublication)
             .environment(healthExport)
