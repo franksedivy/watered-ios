@@ -477,3 +477,13 @@ and `DebugHealthUITestClient` with authorized fake permissions and no seeded rec
 Profile/status UI receives its same worker, not a second executor. Normal personal-store
 routing is unchanged. Isolated launches do not construct the production widget publisher.
 This is app-flow integration against synthetic storage, not migration or cloud enablement.
+
+`-debugCloudHistoryCheck` selects a persistent app replica of the existing Development
+CloudKit container, in the separate `IsolatedAppCloudHistory-v1` local directory.
+Existing cloud fixtures can import into editable app history; they are disposable by
+agreement. No second container or custom provisioning-profile gate remains. Original
+local history is neither modified nor migrated. Fake Health consent/jobs persist locally
+without actual samples. `SharedHistoryWrites.observeImports` listens for remote-store
+and completed-import hints, advances a revision and wakes the same worker. Fresh committed
+reads refresh Today, Stats and Recents and select deletion targets. Foreground provides
+fallback refresh; no hint implies complete history. Normal local mode and Release are unchanged.

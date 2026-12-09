@@ -1,12 +1,58 @@
 import Foundation
 import SwiftData
 import Observation
+#if DEBUG
+import CoreData
+#endif
 
 /// Serializes shared-history writes with device-local Health work. No store is opened here.
 /// Own one instance per store pair; do not attach another Health worker to those stores.
 /// There is deliberately no upsert, full-record replacement, marker clearing or purge API.
 @MainActor @Observable
 final class SharedHistoryWrites {
+    private(set) var importRevision = 0
+    #if DEBUG
+    @ObservationIgnored private var importTokens: [NSObjectProtocol] = []
+    @ObservationIgnored private var importCenter: NotificationCenter?
+
+    /// Process-wide import hints cause fresh reads, never acknowledgements of record delivery.
+    /// - Parameter center: Notification source; tests supply an isolated center.
+    func observeImports(center: NotificationCenter = .default) {
+        guard importTokens.isEmpty else { return }
+        importCenter = center
+        importTokens.append(center.addObserver(forName: .NSPersistentStoreRemoteChange, object: nil, queue: nil) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.importArrived() }
+        })
+        importTokens.append(center.addObserver(forName: NSPersistentCloudKitContainer.eventChangedNotification, object: nil, queue: nil) { [weak self] notification in
+            guard let event = notification.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
+                as? NSPersistentCloudKitContainer.Event, event.type == .import, event.endDate != nil else { return }
+            Task { @MainActor [weak self] in self?.importArrived() }
+        })
+        wateredLog("Isolated app import observer active; notifications are refresh hints.")
+    }
+
+    /// Ends observation when an isolated owner is disposed or replaced.
+    func stopObservingImports() {
+        for token in importTokens { importCenter?.removeObserver(token) }
+        importTokens.removeAll()
+        importCenter = nil
+    }
+
+    private func importArrived() {
+        importRevision += 1
+        worker.wake()
+        wateredLog("Isolated app import refresh requested; delivery unverified.")
+    }
+    #endif
+
+    /// Returns freshly committed visible drinks without creating Health work or changing history.
+    /// - Returns: Captured entries; marked rows remain hidden.
+    /// - Throws: Fetch errors; callers must retain their previous display rather than show false emptiness.
+    func visibleDrinks() throws -> [DrinkEntry] {
+        try ModelContext(history).fetch(FetchDescriptor<PersistentDrinkEntry>(
+            predicate: #Predicate { $0.deletedAt == nil })).compactMap { $0.drinkEntry() }
+    }
+
     private let history: ModelContainer
     private let health: ModelContainer
     private let client: any HealthExportClient
@@ -64,5 +110,8 @@ final class SharedHistoryWrites {
 
     /// Enables foreground retry scheduling or suspends new scheduled work in the background.
     /// - Parameter active: Whether the owning scene permits processing.
-    func setActive(_ active: Bool) { worker.setActive(active) }
+    func setActive(_ active: Bool) {
+        if active { importRevision += 1 }
+        worker.setActive(active)
+    }
 }

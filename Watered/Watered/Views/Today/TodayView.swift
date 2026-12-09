@@ -9,6 +9,8 @@ import SwiftUI
 
 
 struct TodayView: View {
+    @Environment(\.appAnnouncement) private var announcement
+
     // MARK: - Inputs
     
     /// The entries for the active day, supplied by the app shell; this view does not mutate history.
@@ -88,6 +90,9 @@ struct TodayView: View {
                 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
+                        if let announcement {
+                            AppAnnouncementView(announcement: announcement)
+                        }
                         todayContentSection
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -6,10 +6,21 @@
 //
 
 import Testing
+import Foundation
 @testable import Watered
 
 @MainActor
 struct AppLaunchConfigurationTests {
+    @Test func persistentCloudModeOverridesMemoryAndHealthScenario() {
+        let config = AppLaunchConfiguration(arguments: ["-debugCloudHistoryCheck", "-uiTestingInMemory", "-uiTestingHealth=retry"])
+        #if DEBUG
+        #expect(config.usesCloudHistoryCheck && config.usesSharedHistoryCheck)
+        #expect(!config.usesInMemoryStorage && config.healthTestScenario == "sharedHistory")
+        #else
+        #expect(!config.usesCloudHistoryCheck && !config.usesSharedHistoryCheck)
+        #endif
+    }
+
     @Test func sharedHistoryCheckCannotUsePersonalStorage() {
         let config = AppLaunchConfiguration(arguments: ["-debugSharedHistoryCheck", "-uiTestingHealth=retry"])
         #if DEBUG

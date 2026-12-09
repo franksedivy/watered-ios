@@ -759,3 +759,76 @@ The user's local Run arguments, README and build counter are excluded from the c
 The retained-row policy is implemented in the boundary; personal migration, remote import
 refresh, ownership and broader convergence remain open. Hosted CI is linked on #176 for
 the resulting commit. No PR or merge.
+
+## Persistent isolated app cloud wiring — 8 December 2026 (container/gate proposal superseded below)
+
+Working tree over `1e59b13c91f657ee46167fd16495d40938ccebc3`. Adds an explicitly selected
+Debug persistent app mode, separate local directory and dedicated container identifier
+`iCloud.com.franksedivy.wateredapp-ios.app-validation`. A separate container is needed
+because a different local store URL does not isolate existing cloud fixtures from the
+app's editable history. No portal registration or remote schema operation was performed.
+Container assignment/development profile refresh and signed-entitlement inspection remain
+required before physical execution. Existing diagnostics, personal stores and widgets
+are not opened/published by this mode. No personal data or existing fixture was changed.
+
+42 local macOS tests in five suites passed on Xcode 27.2 (27B52), macOS 27.2.1 (26B131):
+`/tmp/watered-176-persistent-app-tests.log`. New tests cover explicit mode precedence,
+profile rejection for Production/other containers/nondevelopment/malformed data, and a
+remote-change hint causing a fresh imported-history read without creating Health work.
+They also cover observer idempotence/stop, foreground refresh and marked-row exclusion.
+These tests use cloud-disabled stores, synthetic profiles and fake Health. They establish
+neither server schema acceptance nor actual app push delivery. Full app SDK typecheck
+is logged in `/tmp/watered-176-persistent-app-typecheck.log`; existing logger warning remains.
+
+Automatic refresh uses native remote-store/completed-import hints and foreground fallback.
+Fresh read failures retain the previous display. Deletion targets are also fetched freshly,
+so a delayed SwiftUI query cannot turn an imported-row deletion into a no-op. Persistent
+fake Health stores jobs/consent, not actual Health samples. No production schema, migration,
+real Health ownership or account-switch behavior is claimed. Full diff/whitespace reviewed;
+no hosted CI or physical persistent-mode check yet, no commit, PR or merge.
+
+
+## Simplified existing-container app integration — 9 December 2026
+
+Frank agreed to use the existing Development container and stop preserving every synthetic
+fixture. Removed the proposed second-container entitlement and custom profile parser/gate,
+including its parser-specific tests. No portal setup is required for a previously valid
+Development build. Persistent app mode now explicitly selects the existing container;
+prior cloud fixtures may import into ordinary editable app history. No automatic reset or
+bulk deletion was added. The separate local app replica leaves original personal history
+and previous local diagnostic files intact; no personal-history migration is claimed.
+
+The existing retained-marker boundary, incomplete-replica recovery, fake Health selection,
+cloud-disabled persistent Health jobs and widget opt-out remain. Imports cannot create
+Health work and missing history cannot authorize cleanup. Automatic import/foreground
+refresh remains wired to actual iPhone screens. Device upload/import/relaunch checks are
+still pending. No PR or merge, production promotion or actual Health I/O.
+
+Verification for the simplified tree: 41 local macOS tests in five suites passed
+(`/tmp/watered-176-existing-container-tests.log`), one fewer because the removed profile
+parser test is no longer applicable. Xcode 27.2 (27B52), macOS 27.2.1 (26B131); no simulator
+suite, app launch, cloud or Health operation was run. Full app SDK source typecheck is
+logged at `/tmp/watered-176-existing-container-typecheck.log`. Diff review confirmed no
+second-container identifier/profile parser remains in code, current setup docs or Debug
+entitlements. Existing logger actor-isolation warning remains outside this change.
+
+## Actual iPhone Development sync — 9 December 2026
+
+Frank verified the persistent app mode on device using the existing Development
+private database. The floating Development cloud notice below Today was visually accepted.
+
+- A 375 ml still water logged through Add Drink appeared in CloudKit with a matching
+  timestamp. Setting its deletion marker in Console reduced Today by 375 ml while
+  Watered stayed foregrounded.
+- A 425 ml drink uploaded, then deletion in Stats reduced Today by 425 ml. The same
+  cloud row remained with its deletion marker set.
+- After relaunch, both drinks stayed hidden in Stats and excluded from Today.
+- Multiple drinks synced in both directions. With fake Health enabled, incoming
+  drinks produced no new completed fake exports.
+
+These user-reported checks cover the Development app path with synthetic data.
+Exact installed builds, device models and OS versions were not recaptured. No
+fresh-install migration, Watch product route, account change or real Health check
+was performed. Review covered the full focused diff. The existing 41 local tests
+and full iPhone app source typecheck cover the persistence change. The full source
+typecheck also passed after the announcement change with the existing logger warning.

@@ -10,6 +10,9 @@
 /// Failure simulation requires in-memory storage. Release builds ignore all test arguments
 /// and use normal persistent storage.
 struct AppLaunchConfiguration {
+    /// Persistent synthetic Development cloud app mode, never personal storage.
+    let usesCloudHistoryCheck: Bool
+
     /// Debug-only app-flow check; forces isolated storage and fake Health.
     let usesSharedHistoryCheck: Bool
 
@@ -32,19 +35,21 @@ struct AppLaunchConfiguration {
     /// - Parameter arguments: The arguments supplied when launching the app.
     init(arguments: [String]) {
         #if DEBUG
-        usesSharedHistoryCheck = arguments.contains("-debugSharedHistoryCheck")
+        usesCloudHistoryCheck = arguments.contains("-debugCloudHistoryCheck")
+        usesSharedHistoryCheck = usesCloudHistoryCheck || arguments.contains("-debugSharedHistoryCheck")
         let usesIsolatedStorage = usesSharedHistoryCheck || arguments.contains("-uiTestingInMemory")
         
         healthTestScenario = usesSharedHistoryCheck ? "sharedHistory" : usesIsolatedStorage
             ? arguments.first(where: { $0.hasPrefix("-uiTestingHealth=") })?
                 .split(separator: "=").last.map(String.init)
             : nil
-        usesInMemoryStorage = usesIsolatedStorage
+        usesInMemoryStorage = usesIsolatedStorage && !usesCloudHistoryCheck
         shouldFailFirstDrinkSave = usesIsolatedStorage
             && arguments.contains("-uiTestingFailFirstDrinkSave")
         shouldFailFirstDisplayUnitSave = usesIsolatedStorage
             && arguments.contains("-uiTestingFailFirstDisplayUnitSave")
         #else
+        usesCloudHistoryCheck = false
         usesSharedHistoryCheck = false
         healthTestScenario = nil
         usesInMemoryStorage = false

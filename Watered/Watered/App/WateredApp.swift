@@ -52,35 +52,30 @@ struct WateredApp: App {
         let configuration = AppLaunchConfiguration(
             arguments: ProcessInfo.processInfo.arguments
         )
-        let usesIsolatedStorage = configuration.usesInMemoryStorage
+        let usesIsolatedStorage = configuration.usesSharedHistoryCheck || configuration.usesInMemoryStorage
             || ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
             || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         var healthClient: any HealthExportClient = usesIsolatedStorage ? FakeHealthKitClient() : AppleHealthKitClient()
         var beforeHealthSave: () throws -> Void = {}
         #if DEBUG
-        if configuration.usesInMemoryStorage, let scenario = configuration.healthTestScenario {
+        if usesIsolatedStorage, let scenario = configuration.healthTestScenario {
             let fixture = DebugHealthUITestClient(scenario: scenario)
             healthClient = fixture
             beforeHealthSave = fixture.beforeSave
         }
         #endif
         do {
-            if usesIsolatedStorage {
-                let legacy = try ModelContainer(for: PrimaryStoreConfiguration.schema,
-                    configurations: PrimaryStoreConfiguration.configuration(inMemory: true))
-                #if DEBUG
-                if let fixture = healthClient as? DebugHealthUITestClient {
-                    try fixture.seed(in: ModelContext(legacy))
-                }
-                #endif
-                stores = try AppStores.inMemory(copying: legacy)
+            #if DEBUG
+            if configuration.usesCloudHistoryCheck {
+                stores = try AppStores.isolatedDevelopmentCloud()
             } else {
-                let legacyURL = PrimaryStoreConfiguration.configuration(inMemory: false).url
-                stores = try AppStores.open(legacyURL: legacyURL,
-                    directory: legacyURL.deletingLastPathComponent().appendingPathComponent("WateredStores-v1"))
+                stores = try Self.openDefaultStores(isolated: usesIsolatedStorage, healthClient: healthClient)
             }
+            #else
+            stores = try Self.openDefaultStores(isolated: usesIsolatedStorage, healthClient: healthClient)
+            #endif
         } catch {
-            fatalError("Unable to open Watered's persistent stores. Original data has not been reset.")
+            fatalError("Unable to open selected stores. No reset or personal fallback. Original local database retained.")
         }
         let boundary = configuration.usesSharedHistoryCheck
             ? SharedHistoryWrites(history: stores.history, health: stores.health, client: healthClient) : nil
@@ -92,6 +87,9 @@ struct WateredApp: App {
             worker = HealthExportCoordinator(client: healthClient, beforeSave: beforeHealthSave)
             worker.attach(history: stores.history, health: stores.health)
         }
+        #if DEBUG
+        if configuration.usesCloudHistoryCheck { boundary?.observeImports() }
+        #endif
         _sharedHistoryWrites = State(initialValue: boundary)
         _widgetPublication = State(initialValue: usesIsolatedStorage ? nil : .production())
         _healthExport = State(initialValue: worker)
@@ -106,6 +104,25 @@ struct WateredApp: App {
         #endif
     }
     
+    /// Selects existing local/preview storage; cloud-check mode bypasses this function entirely.
+    @MainActor
+    private static func openDefaultStores(isolated: Bool, healthClient: any HealthExportClient) throws -> AppStores {
+        if isolated {
+            let legacy = try ModelContainer(for: PrimaryStoreConfiguration.schema,
+                configurations: PrimaryStoreConfiguration.configuration(inMemory: true))
+            #if DEBUG
+            if let fixture = healthClient as? DebugHealthUITestClient {
+                try fixture.seed(in: ModelContext(legacy))
+            }
+            #endif
+            return try AppStores.inMemory(copying: legacy)
+        } else {
+            let legacyURL = PrimaryStoreConfiguration.configuration(inMemory: false).url
+            return try AppStores.open(legacyURL: legacyURL,
+                directory: legacyURL.deletingLastPathComponent().appendingPathComponent("WateredStores-v1"))
+        }
+    }
+
     // MARK: - Body
     var body: some Scene {
         WindowGroup {
@@ -121,13 +138,14 @@ struct WateredApp: App {
                 WateredRootView(analytics: analytics, catalogueResult: catalogueResult)
                 #endif
             }
-            .overlay(alignment: .top) {
-                if launchConfiguration.usesSharedHistoryCheck {
-                    Text("Synthetic history • Fake Health • Resets on launch")
-                        .font(.caption).padding(6).background(.regularMaterial)
-                        .allowsHitTesting(false)
-                }
-            }
+            .environment(\.appAnnouncement, launchConfiguration.usesSharedHistoryCheck
+                ? AppAnnouncement(
+                    title: launchConfiguration.usesCloudHistoryCheck ? "Development cloud" : "Local test mode",
+                    message: launchConfiguration.usesCloudHistoryCheck
+                        ? "Test history persists across launches. Apple Health is simulated."
+                        : "Test history resets on launch. Apple Health is simulated.",
+                    systemImage: launchConfiguration.usesCloudHistoryCheck ? "icloud" : "internaldrive")
+                : nil)
             .environment(sharedHistoryWrites)
             .environment(stores)
             .environment(widgetPublication)

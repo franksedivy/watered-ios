@@ -206,6 +206,9 @@ struct WateredTabView: View {
                     widgetPublication?.flushReload()
                 }
             }
+            .onChange(of: sharedHistoryWrites?.importRevision) {
+                loadPersistedDrinkEntries()
+            }
             .onChange(of: persistentDrinkEntries) {
                 loadPersistedDrinkEntries()
             }
@@ -304,10 +307,10 @@ struct WateredTabView: View {
                     dailyHydrationGoal: $profileDraftGoal,
                     analytics: analytics,
                     onDeleteAllDrinks: {
-                        try deleteDrinkEntries(persistentDrinkEntries)
+                        try deleteDrinkEntries(currentDrinkRows())
                     },
                     needsHealthCleanupNoticeForReset: {
-                        try needsHealthCleanupNotice(for: Set(persistentDrinkEntries.map(\.id)))
+                        try needsHealthCleanupNotice(for: Set(try currentDrinkRows().map(\.id)))
                     }
                 )
                 #else
@@ -342,6 +345,11 @@ struct WateredTabView: View {
     /// Replaces in-memory history with mapped, non-deleted rows from the query.
     /// Unmappable rows are skipped and counted in diagnostics, but remain in storage.
     private func loadPersistedDrinkEntries() {
+        if let sharedHistoryWrites {
+            do { store.loadDrinkEntries(try sharedHistoryWrites.visibleDrinks()) }
+            catch { wateredLog("Shared-history refresh failed; previous display retained.") }
+            return
+        }
         let loadedEntries = persistentDrinkEntries.compactMap { persistentDrinkEntry in
             persistentDrinkEntry.drinkEntry()
         }
@@ -415,6 +423,13 @@ struct WateredTabView: View {
         }
     }
     
+    /// Reads imported rows freshly for deletion; a stale SwiftUI query must not turn deletion into a no-op.
+    private func currentDrinkRows() throws -> [PersistentDrinkEntry] {
+        guard sharedHistoryWrites != nil else { return persistentDrinkEntries }
+        return try ModelContext(modelContext.container).fetch(FetchDescriptor<PersistentDrinkEntry>(
+            predicate: #Predicate { $0.deletedAt == nil }))
+    }
+
     private func needsHealthCleanupNotice(for ids: Set<UUID>) throws -> Bool {
         guard healthExport != nil else { return false }
         return try HealthExportPersistence.needsCleanupNotice(for: ids, in: ModelContext(appStores?.health ?? modelContext.container))
@@ -427,7 +442,7 @@ struct WateredTabView: View {
     ///
     /// - Throws: A persistence error if saving fails.
     private func deleteDrinkEntry(id: UUID) throws {
-        let matchingEntries = persistentDrinkEntries.filter { entry in
+        let matchingEntries = try currentDrinkRows().filter { entry in
             entry.id == id
         }
         

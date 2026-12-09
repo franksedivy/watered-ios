@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 import Testing
+import CoreData
 @testable import Watered
 
 /// Exercises the existing worker with history and Health models in distinct containers.
@@ -8,6 +9,41 @@ import Testing
 struct SeparatedHealthWorkerTests {
     private enum Failure: Error { case injected }
     private let date = Date(timeIntervalSince1970: 1000)
+
+    #if DEBUG
+    @Test func importHintRefreshesFreshHistoryWithoutCreatingHealthWork() async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        let writes = SharedHistoryWrites(history: history, health: health, client: client)
+        let center = NotificationCenter()
+        writes.observeImports(center: center)
+        writes.observeImports(center: center)
+        defer { writes.stopObservingImports() }
+        try HealthExportPersistence.setEnabled(true, in: ModelContext(health))
+        #expect(try writes.visibleDrinks().isEmpty)
+        let entry = entry()
+        let context = ModelContext(history)
+        context.insert(PersistentDrinkEntry(drinkEntry: entry))
+        try context.save()
+        center.post(name: .NSPersistentStoreRemoteChange, object: nil)
+        for _ in 0..<100 where writes.importRevision == 0 { await Task.yield() }
+        #expect(writes.importRevision == 1)
+        #expect(try writes.visibleDrinks().map(\.id) == [entry.id])
+        #expect(await writes.reconcile())
+        #expect(try rows(health).isEmpty)
+        #expect(client.writes.isEmpty && client.deletions.isEmpty)
+        _ = try writes.delete(entryIDs: [entry.id])
+        #expect(try writes.visibleDrinks().isEmpty)
+        writes.stopObservingImports()
+        let revision = writes.importRevision
+        center.post(name: .NSPersistentStoreRemoteChange, object: nil)
+        await Task.yield()
+        #expect(writes.importRevision == revision)
+        writes.setActive(true)
+        #expect(writes.importRevision == revision + 1)
+        writes.setActive(false)
+    }
+    #endif
 
     @Test func sharedBoundaryRetainsDeletionAcrossRestartAndRejectsIdentityReuse() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

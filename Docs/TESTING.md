@@ -1447,7 +1447,7 @@ CloudKit server validation are not established by these simulator probes.
 
 Add `-debugSharedHistoryCheck` to the iPhone Debug scheme's Run arguments. This forces
 in-memory history and local Health stores, selects the permission-granted fake client,
-and disables widget publication. The banner identifies synthetic history/fake Health
+and disables widget publication. The Local test mode notice below Today identifies simulated Health
 and the reset-on-launch lifetime. Release ignores the argument. Remove it to return to
 the normal local app; never use personal data in this mode.
 
@@ -1462,3 +1462,22 @@ UI regression cases `testSharedHistoryBoundaryCreatesAndDeletesThroughApp` and
 `testSharedHistoryBoundaryFailedSaveAllowsSingleRetry` reuse existing app-flow assertions.
 These cases are added but not yet executed; hosted default CI excludes UI tests. They do
 not establish cloud delivery, Watch flow integration or real Health behavior.
+
+### Persistent isolated app cloud mode (#176)
+
+Use the existing `iCloud.com.franksedivy.wateredapp-ios` container with the current
+Development-signed Debug build. No second container, profile refresh or custom profile
+parser is needed. Existing cloud fixtures may appear in ordinary app history and are
+now disposable test data by agreement; no bulk reset is performed automatically.
+
+Run Debug with `-debugCloudHistoryCheck`; disable the prior memory/failure arguments for
+clarity. The cloud flag takes precedence over memory mode. Look for the Development cloud notice below Today. `IsolatedAppCloudHistory-v1` retains history
+and separate cloud-disabled fake Health jobs across relaunch. No copy, reset or fallback
+from personal/existing diagnostic stores occurs. The original local database is retained; this mode does not migrate it. Widget publication remains off.
+
+Validate ordinary Add Drink upload, relaunch persistence, then an incoming synthetic
+record/update from a second Development client or Console in the existing Development container.
+Today/Stats/Recents should refresh without reopening the store; imports must create no
+Health jobs. Delete through Stats, confirm retained marker and hidden state after relaunch.
+Import events are refresh hints, not delivery acknowledgements. No latency guarantee,
+production promotion, account migration or real Health acceptance is implied.

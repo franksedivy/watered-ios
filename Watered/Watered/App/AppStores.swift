@@ -16,6 +16,28 @@ final class AppStores {
         self.health = health
     }
 
+    #if DEBUG
+    /// Opens a separate local app replica of the existing Development cloud container.
+    /// Existing cloud fixtures may import; original personal/local diagnostic stores are never copied.
+    /// - Returns: Persistent cloud history and cloud-disabled fake Health jobs.
+    /// - Throws: Filesystem or store errors. No reset or personal-store fallback.
+    static func isolatedDevelopmentCloud() throws -> AppStores {
+        let base = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                              appropriateFor: nil, create: true)
+        let folder = base.appendingPathComponent("IsolatedAppCloudHistory-v1", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let schema = Schema(SharedHistorySchema.models)
+        let history = try ModelContainer(for: schema, configurations: ModelConfiguration(
+            "IsolatedAppCloudHistory", schema: schema, url: folder.appendingPathComponent("history.store"),
+            cloudKitDatabase: .private(CloudKitDevelopmentDiagnostic.containerIdentifier)))
+        let healthSchema = Schema([PersistentHealthExport.self, PersistentHealthSyncPreference.self])
+        let health = try ModelContainer(for: healthSchema, configurations: ModelConfiguration(
+            "IsolatedAppFakeHealth", schema: healthSchema, url: folder.appendingPathComponent("fake-health.store"),
+            cloudKitDatabase: .none))
+        return AppStores(history: history, health: health)
+    }
+    #endif
+
     /// Opens published stores or makes a one-time copy while retaining the original database.
     /// - Parameters:
     ///   - legacyURL: Existing combined store location.
