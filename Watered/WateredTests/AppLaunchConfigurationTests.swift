@@ -11,6 +11,17 @@ import Foundation
 
 @MainActor
 struct AppLaunchConfigurationTests {
+    @Test func migrationModeRequiresExplicitDebugLaunch() {
+        let config = AppLaunchConfiguration(arguments: ["-debugCloudMigrationCheck"])
+        #if DEBUG
+        #expect(config.usesCloudMigrationCheck && config.usesCloudHistoryCheck)
+        #expect(!config.usesInMemoryStorage && config.healthTestScenario == "sharedHistory")
+        #else
+        #expect(!config.usesCloudMigrationCheck && !config.usesCloudHistoryCheck)
+        #endif
+        #expect(!AppLaunchConfiguration(arguments: ["-debugCloudHistoryCheck"]).usesCloudMigrationCheck)
+    }
+
     @Test func persistentCloudModeOverridesMemoryAndHealthScenario() {
         let config = AppLaunchConfiguration(arguments: ["-debugCloudHistoryCheck", "-uiTestingInMemory", "-uiTestingHealth=retry"])
         #if DEBUG

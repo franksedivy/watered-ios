@@ -1481,3 +1481,17 @@ Today/Stats/Recents should refresh without reopening the store; imports must cre
 Health jobs. Delete through Stats, confirm retained marker and hidden state after relaunch.
 Import events are refresh hints, not delivery acknowledgements. No latency guarantee,
 production promotion, account migration or real Health acceptance is implied.
+
+### Synthetic local-to-cloud migration (#176)
+
+Run the Development-signed iPhone app with `-debugCloudMigrationCheck`. Disable
+the first-save failure argument for this check. On first launch the mode writes
+one 451 ml **Synthetic migration water** drink to a dedicated cloud-disabled
+source, stages a separate copy, then opens the copy for Development sync. It
+retains the source. Ordinary personal history is outside this mode.
+
+Find the drink in Stats, then verify its matching record in the Development
+private database. Relaunch with the same flag and verify exactly one row in
+Stats and one cloud record for that UUID. With fake Health enabled, verify no
+export was created for the migrated drink. A successful local copy alone does
+not verify that CloudKit exports a prepopulated store.

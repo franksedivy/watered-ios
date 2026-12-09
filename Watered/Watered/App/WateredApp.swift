@@ -67,7 +67,8 @@ struct WateredApp: App {
         do {
             #if DEBUG
             if configuration.usesCloudHistoryCheck {
-                stores = try AppStores.isolatedDevelopmentCloud()
+                stores = try AppStores.isolatedDevelopmentCloud(
+                    migratingSyntheticHistory: configuration.usesCloudMigrationCheck)
             } else {
                 stores = try Self.openDefaultStores(isolated: usesIsolatedStorage, healthClient: healthClient)
             }

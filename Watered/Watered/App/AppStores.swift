@@ -19,22 +19,72 @@ final class AppStores {
     #if DEBUG
     /// Opens a separate local app replica of the existing Development cloud container.
     /// Existing cloud fixtures may import; original personal/local diagnostic stores are never copied.
+    /// - Parameter migratingSyntheticHistory: Stage an exclusive replica from the synthetic local source.
     /// - Returns: Persistent cloud history and cloud-disabled fake Health jobs.
     /// - Throws: Filesystem or store errors. No reset or personal-store fallback.
-    static func isolatedDevelopmentCloud() throws -> AppStores {
+    static func isolatedDevelopmentCloud(migratingSyntheticHistory: Bool = false) throws -> AppStores {
         let base = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                               appropriateFor: nil, create: true)
         let folder = base.appendingPathComponent("IsolatedAppCloudHistory-v1", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let directory = migratingSyntheticHistory
+            ? base.appendingPathComponent("IsolatedAppCloudMigration-v1", isDirectory: true) : folder
+        if migratingSyntheticHistory {
+            try prepareSyntheticMigration(in: directory)
+        } else {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
         let schema = Schema(SharedHistorySchema.models)
         let history = try ModelContainer(for: schema, configurations: ModelConfiguration(
-            "IsolatedAppCloudHistory", schema: schema, url: folder.appendingPathComponent("history.store"),
+            "IsolatedAppCloudHistory", schema: schema, url: directory.appendingPathComponent("history.store"),
             cloudKitDatabase: .private(CloudKitDevelopmentDiagnostic.containerIdentifier)))
         let healthSchema = Schema([PersistentHealthExport.self, PersistentHealthSyncPreference.self])
         let health = try ModelContainer(for: healthSchema, configurations: ModelConfiguration(
-            "IsolatedAppFakeHealth", schema: healthSchema, url: folder.appendingPathComponent("fake-health.store"),
+            "IsolatedAppFakeHealth", schema: healthSchema, url: directory.appendingPathComponent("fake-health.store"),
             cloudKitDatabase: .none))
         return AppStores(history: history, health: health)
+    }
+
+    /// Keeps a synthetic local source alongside the published replica for inspection.
+    /// The staging directory is moved only after the cloud-disabled history transaction commits.
+    private static func prepareSyntheticMigration(in destination: URL) throws {
+        let historyURL = destination.appendingPathComponent("history.store")
+        if try exists(destination) {
+            guard try exists(historyURL) else { throw OpenError.incompleteStores }
+            return
+        }
+
+        let base = destination.deletingLastPathComponent()
+        let sourceFolder = base.appendingPathComponent("SyntheticLocalMigrationSource-v1", isDirectory: true)
+        let schema = Schema(SharedHistorySchema.models)
+        let staging = base.appendingPathComponent("Watered-migration-" + UUID().uuidString, isDirectory: true)
+        let files = FileManager.default
+        try files.createDirectory(at: sourceFolder, withIntermediateDirectories: true)
+        try files.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: staging) }
+
+        func localHistory(at directory: URL) throws -> ModelContainer {
+            try ModelContainer(for: schema, configurations: ModelConfiguration("IsolatedAppCloudHistory",
+                schema: schema, url: directory.appendingPathComponent("history.store"), cloudKitDatabase: .none))
+        }
+
+        try autoreleasepool {
+            let source = try localHistory(at: sourceFolder)
+            let context = ModelContext(source)
+            if try context.fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 0 {
+                let date = Date()
+                let drink = DrinkEntry(amount: .init(value: 451, unit: .milliliters),
+                    date: date, createdAt: date, updatedAt: date,
+                    catalogueSnapshot: .init(drinkID: "still-water", drinkName: "Synthetic migration water",
+                        caffeineVariant: .regular, shotCount: nil, hydrationContribution: 451,
+                        caffeineAmount: 0, catalogueVersion: "migration-fixture",
+                        calculationVersion: "migration-fixture", catalogueSchemaVersion: 6, waterAmount: 451))
+                context.insert(PersistentDrinkEntry(drinkEntry: drink))
+                try context.save()
+            }
+            try HistoryMigration.copy(from: source, to: localHistory(at: staging))
+        }
+        try files.moveItem(at: staging, to: destination)
+        wateredLog("Synthetic local history staged for Development sync; source retained.")
     }
     #endif
 

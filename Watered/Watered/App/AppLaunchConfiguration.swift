@@ -13,6 +13,9 @@ struct AppLaunchConfiguration {
     /// Persistent synthetic Development cloud app mode, never personal storage.
     let usesCloudHistoryCheck: Bool
 
+    /// Runs the persistent Development mode with a synthetic local migration source.
+    let usesCloudMigrationCheck: Bool
+
     /// Debug-only app-flow check; forces isolated storage and fake Health.
     let usesSharedHistoryCheck: Bool
 
@@ -35,7 +38,8 @@ struct AppLaunchConfiguration {
     /// - Parameter arguments: The arguments supplied when launching the app.
     init(arguments: [String]) {
         #if DEBUG
-        usesCloudHistoryCheck = arguments.contains("-debugCloudHistoryCheck")
+        usesCloudMigrationCheck = arguments.contains("-debugCloudMigrationCheck")
+        usesCloudHistoryCheck = usesCloudMigrationCheck || arguments.contains("-debugCloudHistoryCheck")
         usesSharedHistoryCheck = usesCloudHistoryCheck || arguments.contains("-debugSharedHistoryCheck")
         let usesIsolatedStorage = usesSharedHistoryCheck || arguments.contains("-uiTestingInMemory")
         
@@ -49,6 +53,7 @@ struct AppLaunchConfiguration {
         shouldFailFirstDisplayUnitSave = usesIsolatedStorage
             && arguments.contains("-uiTestingFailFirstDisplayUnitSave")
         #else
+        usesCloudMigrationCheck = false
         usesCloudHistoryCheck = false
         usesSharedHistoryCheck = false
         healthTestScenario = nil

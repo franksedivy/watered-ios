@@ -832,3 +832,23 @@ fresh-install migration, Watch product route, account change or real Health chec
 was performed. Review covered the full focused diff. The existing 41 local tests
 and full iPhone app source typecheck cover the persistence change. The full source
 typecheck also passed after the announcement change with the existing logger warning.
+
+## Synthetic local history migration — 9 December 2026
+
+The Debug migration mode stages a separate cloud-disabled copy before opening
+it for Development sync. It keeps the synthetic local source and publishes
+the staged directory once, so relaunch does not repeat the copy. The copy
+uses raw history records and leaves Health consent and jobs in local storage.
+
+On the working tree based on 11ce61d, 43 focused tests passed in five suites
+using Xcode 27.2 (27B52) and macOS 27.2.1 (26B131). The disk test verifies
+rollback, source and marker preservation, reopening, refusal to copy again
+into populated history, and no fake Health work. The iPhone SDK source typecheck
+passed with the existing logger warning.
+
+On device, Frank confirmed that the 451 ml Synthetic migration water appeared in
+Stats and the existing Development private database. After a full relaunch, the
+same UUID appeared exactly once and fake Health showed no new export. This was
+the Debug synthetic migration path. Existing-install migration, interruption
+during app startup and overlap with real local history are tracked in #226.
+The installed build identifier, device model and OS version were not recorded.

@@ -10,6 +10,55 @@ struct SeparatedHealthWorkerTests {
     private enum Failure: Error { case injected }
     private let date = Date(timeIntervalSince1970: 1000)
 
+    @Test func historyMigrationRollsBackAndPreservesSourceAndMarkers() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let schema = Schema(SharedHistorySchema.models)
+        func open(_ name: String) throws -> ModelContainer {
+            try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema,
+                url: folder.appendingPathComponent(name), cloudKitDatabase: .none))
+        }
+        let original = entry()
+        let deleted = entry()
+        try autoreleasepool {
+            let source = try open("source.store")
+            let context = ModelContext(source)
+            context.insert(PersistentDrinkEntry(drinkEntry: original))
+            let marked = PersistentDrinkEntry(drinkEntry: deleted)
+            marked.deletedAt = date
+            context.insert(marked)
+            context.insert(PersistentAppSettings(appSettings: .defaults()))
+            try context.save()
+            let target = try open("target.store")
+            #expect(throws: Failure.self) {
+                try HistoryMigration.copy(from: source, to: target) { throw Failure.injected }
+            }
+            #expect(try ModelContext(target).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 0)
+            try HistoryMigration.copy(from: source, to: target)
+        }
+        let source = try open("source.store")
+        let target = try open("target.store")
+        for container in [source, target] {
+            let context = ModelContext(container)
+            let records = try context.fetch(FetchDescriptor<PersistentDrinkEntry>())
+            #expect(records.count == 2)
+            #expect(records.first { $0.id == deleted.id }?.deletedAt == date)
+            #expect(records.first { $0.id == original.id }?.drinkEntry()?.catalogueSnapshot == original.catalogueSnapshot)
+            #expect(try context.fetchCount(FetchDescriptor<PersistentAppSettings>()) == 1)
+        }
+        #expect(throws: HistoryMigration.Failure.destinationNotEmpty) {
+            try HistoryMigration.copy(from: source, to: target)
+        }
+        let (_, health) = try stores()
+        let client = Client()
+        try HealthExportPersistence.setEnabled(true, in: ModelContext(health))
+        let writes = SharedHistoryWrites(history: target, health: health, client: client)
+        #expect(await writes.reconcile())
+        #expect(try rows(health).isEmpty)
+        #expect(client.writes.isEmpty && client.deletions.isEmpty)
+    }
+
     #if DEBUG
     @Test func importHintRefreshesFreshHistoryWithoutCreatingHealthWork() async throws {
         let (history, health) = try stores()
