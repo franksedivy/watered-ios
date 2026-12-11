@@ -11,9 +11,25 @@ final class AppStores {
     enum CopyCheckpoint { case historySaved, healthSaved, beforePublish }
     enum OpenError: Error { case incompleteStores, countMismatch }
 
-    private init(history: ModelContainer, health: ModelContainer) {
+    let isSyntheticMigration: Bool
+
+    private init(history: ModelContainer, health: ModelContainer, isSyntheticMigration: Bool = false) {
         self.history = history
         self.health = health
+        self.isSyntheticMigration = isSyntheticMigration
+    }
+
+    /// Reuses the existing device-local Health store and merges history before app startup.
+    /// - Parameters:
+    ///   - local: Existing split stores, with writers and Health worker stopped.
+    ///   - replica: Reconciled history for the selected account.
+    ///   - checkpoint: Optional interruption hook around the history commit.
+    /// - Returns: The selected history and the original Health container.
+    /// - Throws: History reconciliation errors. No Health jobs or consent are changed.
+    static func migrateExistingInstall(local: AppStores, to replica: ModelContainer,
+                                       checkpoint: (HistoryMigration.Checkpoint) throws -> Void = { _ in }) throws -> AppStores {
+        try HistoryMigration.mergeExistingInstall(from: local.history, into: replica, checkpoint: checkpoint)
+        return AppStores(history: replica, health: local.health)
     }
 
     #if DEBUG
@@ -41,7 +57,36 @@ final class AppStores {
         let health = try ModelContainer(for: healthSchema, configurations: ModelConfiguration(
             "IsolatedAppFakeHealth", schema: healthSchema, url: directory.appendingPathComponent("fake-health.store"),
             cloudKitDatabase: .none))
-        return AppStores(history: history, health: health)
+        return AppStores(history: history, health: health, isSyntheticMigration: migratingSyntheticHistory)
+    }
+
+    @ObservationIgnored private var migrationSenders: [Bool: ModelContainer] = [:]
+
+    /// Publishes one separate physical record per variant from the retained synthetic source.
+    /// - Parameter marked: Set a deletion marker on the staged copy before opening it for sync.
+    /// - Returns: The synthetic UUID to inspect in the Development private database.
+    /// - Throws: Invalid mode, missing fixture, staging or store errors.
+    func sendSyntheticMigrationCopy(marked: Bool) throws -> UUID {
+        guard isSyntheticMigration else { throw SyntheticMigrationSender.Failure.invalidFixture }
+        let base = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                              appropriateFor: nil, create: false)
+        let sourceURL = base.appendingPathComponent("SyntheticLocalMigrationSource-v1/history.store")
+        guard try Self.exists(sourceURL) else { throw SyntheticMigrationSender.Failure.invalidFixture }
+        let schema = Schema(SharedHistorySchema.models)
+        let source = try ModelContainer(for: schema, configurations: ModelConfiguration(
+            "IsolatedAppCloudHistory", schema: schema, url: sourceURL,
+            allowsSave: false, cloudKitDatabase: .none))
+        let directory = base.appendingPathComponent(marked
+            ? "SyntheticMarkedMigrationSender-v1" : "SyntheticActiveMigrationSender-v1")
+        let id = try SyntheticMigrationSender.prepare(from: source, at: directory, marked: marked)
+        if migrationSenders[marked] == nil {
+            migrationSenders[marked] = try ModelContainer(for: schema, configurations: ModelConfiguration(
+                SyntheticMigrationSender.configurationName, schema: schema,
+                url: directory.appendingPathComponent("history.store"),
+                cloudKitDatabase: .private(CloudKitDevelopmentDiagnostic.containerIdentifier)))
+        }
+        wateredLog("Synthetic same-UUID sender opened; cloud delivery unverified.")
+        return id
     }
 
     /// Keeps a synthetic local source alongside the published replica for inspection.

@@ -1495,3 +1495,16 @@ private database. Relaunch with the same flag and verify exactly one row in
 Stats and one cloud record for that UUID. With fake Health enabled, verify no
 export was created for the migrated drink. A successful local copy alone does
 not verify that CloudKit exports a prepopulated store.
+
+For the late-arrival check, rebuild with the same migration flag and confirm
+the 451 ml drink still appears once. Under **Profile → Developer Tools**, tap
+**Send active same-UUID copy**. Record the UUID and wait for the receiver
+counter to report two physical rows with zero marked. If CloudKit shows both
+records and the counter stalls, background and reopen the app without terminating. Confirm Stats still
+shows one drink. Then send the marked copy and wait for the receiver to
+report three marked rows. Use the same foreground recovery if needed. Stats
+should hide the drink before and after relaunch. Re-query CloudKit and verify all
+three records are marked. With fake Health
+enabled, check imports create no completed export. The synthetic sender
+does not seed an existing Health job. That cleanup path is covered by the
+isolated late-arrival tests. Reopening a sender resumes its published store.

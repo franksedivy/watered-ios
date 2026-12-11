@@ -233,9 +233,19 @@ final class HealthExportCoordinator {
         }
     }
 
+    private func historyEntry(id: UUID, for context: ModelContext) throws -> PersistentDrinkEntry? {
+        let rows = try historyContext(for: context).fetch(
+            FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == id }))
+        if historyPolicy == .incompleteReplica {
+            // A marker can arrive on a second physical row while an upload is suspended.
+            return rows.first { $0.deletedAt != nil } ?? rows.first
+        }
+        return rows.first
+    }
+
     private func upload(_ record: PersistentHealthExport, in context: ModelContext) async throws {
         let entryID = record.entryID
-        let entry = try historyContext(for: context).fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == entryID })).first
+        let entry = try historyEntry(id: entryID, for: context)
         if entry == nil && historyPolicy == .incompleteReplica {
             wateredLog("Health upload deferred pending history arrival.")
             return
@@ -298,7 +308,7 @@ final class HealthExportCoordinator {
         guard let current = try acknowledgement.fetch(FetchDescriptor<PersistentHealthExport>(predicate: #Predicate { $0.identity == identity })).first else {
             throw PersistenceError.missingIntent
         }
-        let currentEntry = try historyContext(for: acknowledgement).fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == entryID })).first
+        let currentEntry = try historyEntry(id: entryID, for: acknowledgement)
         if current.operation == "delete" || currentEntry?.deletedAt != nil || (currentEntry == nil && historyPolicy == .authoritativeLocal) {
             if historyContainer != nil { wateredLog("Separate-store late upload settled into cleanup.") }
             current.operation = "delete"
@@ -315,7 +325,7 @@ final class HealthExportCoordinator {
 
     private func cleanup(_ record: PersistentHealthExport, in context: ModelContext) async throws {
         let entryID = record.entryID
-        let entry = try historyContext(for: context).fetch(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == entryID })).first
+        let entry = try historyEntry(id: entryID, for: context)
         guard historyPolicy == .incompleteReplica || entry == nil || entry?.deletedAt != nil,
               let type = HealthWriteType(rawValue: record.typeID),
               record.identity == HealthSampleSpecification.syncIdentifier(entryID: entryID, type: type) else {

@@ -852,3 +852,73 @@ same UUID appeared exactly once and fake Health showed no new export. This was
 the Debug synthetic migration path. Existing-install migration, interruption
 during app startup and overlap with real local history are tracked in #226.
 The installed build identifier, device model and OS version were not recorded.
+
+## Populated existing-install migration rehearsal (#226)
+
+The rehearsal opens separate on-disk SwiftData stores with CloudKit disabled.
+The source has local drinks, settings, goal history, Health consent, a pending
+retry with frozen data and an acknowledged upload. The destination represents
+a replica with overlapping and independently logged UUIDs already present.
+
+The two interruption cases stop immediately before and immediately after the
+history commit. Reopening and retrying produces five distinct drink UUIDs,
+retains deletion markers from either side, and leaves the original source
+history and Health store available. For an overlapping UUID the destination
+keeps its captured facts, and a local deletion marker fills an absent marker.
+Destination settings take precedence and missing goal changes are copied.
+The same Health container is carried forward, including its original consent,
+retry payload, attempts, backoff and acknowledgement.
+
+44 focused macOS tests passed in five suites on the working tree over b87a27a
+using Xcode 27.2 (27B52) and macOS 27.2.1 (26B131). These tests model the
+interruption boundaries and preloaded replica state. CloudKit import can lag
+behind startup, so a present-row merge alone cannot prevent duplication when a
+matching UUID arrives later. Account and delayed-import handling remain gates
+for connecting this entry point to personal app startup. No device cloud or
+real Health verification was performed for this rehearsal.
+
+### Late matching records after startup
+
+The shared-history reader groups records by drink UUID. Any persisted deletion
+marker hides the logical drink immediately, including before the next write.
+Import and foreground reconciliation copy a marker onto unmarked copies and
+retain physical records and captured facts. A visible UUID contributes one drink,
+using the latest updated timestamp when copies differ. The Health worker checks
+all matching rows for a marker, including when an upload acknowledgement returns.
+
+The synthetic late-arrival test inserts a second physical row after migration
+startup. Both directions passed: a late active copy after local deletion and a
+late deletion marker after a local active copy. A second active UUID remains
+visible once. Repeated recovery and rerunning migration preserve the result.
+An existing acknowledged export produces one fake cleanup, an unrelated pending
+arrival job remains intact, and no new fake export runs. The 45-test focused
+macOS suite passed on the working tree over b87a27a, Xcode 27.2 (27B52) and macOS
+27.2.1 (26B131). Physical CloudKit convergence and account isolation remain
+pending. Personal migration stays disabled.
+
+### iPhone Air late-arrival check — 11 December 2026
+
+Frank ran the Debug synthetic migration mode on iPhone Air with a fresh UUID
+for the 451 ml fixture. The Development private database started with one
+unmarked record. The active sender added a second record with the same UUID
+and a distinct CloudKit record name. The receiver stayed at one row while
+Watered remained open. After briefly backgrounding and reopening without
+termination, the receiver showed two physical rows, both unmarked, and Stats
+showed one drink.
+
+The marked sender added a third CloudKit record with the same UUID, a distinct
+record name and a deletion timestamp. The receiver stayed at two unmarked
+rows until another background and foreground cycle. It then showed three
+marked rows. Stats hid the drink before termination and kept it hidden after
+a full relaunch. CloudKit subsequently showed all three records marked.
+
+This verifies logical deduplication, deletion propagation and relaunch
+persistence for the Air fixture after foreground recovery. Continuous
+foreground delivery was not demonstrated. Existing Health-job preservation
+and cleanup were verified in isolated tests with fake Health. The Air sequence
+did not seed or check an existing Health job. The installed build and OS
+version were not recorded. Personal migration remains disabled.
+
+The 46-test focused macOS suite and iPhone SDK source typecheck passed for
+the sender and receiver changes on Xcode 27.2 (27B52). The typecheck emitted
+the existing logger warning.

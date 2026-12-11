@@ -39,7 +39,7 @@ final class SharedHistoryWrites {
     }
 
     private func importArrived() {
-        importRevision += 1
+        refreshArrivals()
         worker.wake()
         wateredLog("Isolated app import refresh requested; delivery unverified.")
     }
@@ -49,8 +49,15 @@ final class SharedHistoryWrites {
     /// - Returns: Captured entries; marked rows remain hidden.
     /// - Throws: Fetch errors; callers must retain their previous display rather than show false emptiness.
     func visibleDrinks() throws -> [DrinkEntry] {
-        try ModelContext(history).fetch(FetchDescriptor<PersistentDrinkEntry>(
-            predicate: #Predicate { $0.deletedAt == nil })).compactMap { $0.drinkEntry() }
+        let rows = try ModelContext(history).fetch(FetchDescriptor<PersistentDrinkEntry>())
+        let visible: [DrinkEntry] = Dictionary(grouping: rows, by: \.id).values.compactMap { copies in
+            guard !copies.contains(where: { $0.deletedAt != nil }) else { return nil }
+            return copies.compactMap { $0.drinkEntry() }.max { $0.updatedAt < $1.updatedAt }
+        }
+        return visible.sorted {
+            if $0.loggedAt != $1.loggedAt { return $0.loggedAt < $1.loggedAt }
+            return $0.id.uuidString < $1.id.uuidString
+        }
     }
 
     private let history: ModelContainer
@@ -104,14 +111,27 @@ final class SharedHistoryWrites {
     /// - Returns: True if no persistence failure is currently recorded. A busy worker coalesces this hint;
     ///   the result does not guarantee that its outstanding pass has finished. Per-type retries stay durable.
     func reconcile() async -> Bool {
+        let refreshed = refreshArrivals()
         await worker.process()
-        return !worker.persistenceFailed
+        return refreshed && !worker.persistenceFailed
     }
 
     /// Enables foreground retry scheduling or suspends new scheduled work in the background.
     /// - Parameter active: Whether the owning scene permits processing.
     func setActive(_ active: Bool) {
-        if active { importRevision += 1 }
+        if active { refreshArrivals() }
         worker.setActive(active)
     }
+    @discardableResult
+    private func refreshArrivals() -> Bool {
+        defer { importRevision += 1 }
+        do {
+            try HistoryMigration.reconcileArrivals(in: history)
+            return true
+        } catch {
+            wateredLog("Shared-history marker reconciliation failed; retry needed.")
+            return false
+        }
+    }
+
 }
