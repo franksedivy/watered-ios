@@ -33,6 +33,98 @@ final class AppStores {
     }
 
     #if DEBUG
+    enum RehearsalInterruption: Error { case afterCommit }
+
+    /// Runs the populated Debug startup rehearsal before the app creates a Health worker.
+    /// - Parameters:
+    ///   - directory: Dedicated fixture root. Never pass an actual app store directory.
+    ///   - cloud: Development private history configuration, or disabled for local tests.
+    ///   - interruptAfterCommit: Interrupt once before recording successful startup.
+    /// - Returns: The persistent replica and the retained synthetic install's Health container.
+    /// - Throws: Store or receipt errors, or the requested post-commit interruption.
+    static func openExistingInstallRehearsal(in directory: URL, cloud: ModelConfiguration.CloudKitDatabase,
+                                            interruptAfterCommit: Bool) throws -> AppStores {
+        let original = directory.appendingPathComponent("original", isDirectory: true)
+        let finished = directory.appendingPathComponent("migration-completed")
+        let interrupted = directory.appendingPathComponent("interruption-injected")
+        let migrationFinished = try exists(finished)
+        let interruptionRecorded = try exists(interrupted)
+        let replicaURL = directory.appendingPathComponent("replica.store")
+        if migrationFinished || interruptionRecorded {
+            guard try exists(original), try exists(replicaURL) else { throw OpenError.incompleteStores }
+        }
+        let local = try open(legacyURL: directory.appendingPathComponent("unused-legacy.store"), directory: original)
+        let schema = Schema(SharedHistorySchema.models)
+        func openReplica(_ cloud: ModelConfiguration.CloudKitDatabase) throws -> ModelContainer {
+            try ModelContainer(for: schema, configurations: ModelConfiguration(
+                "SyntheticExistingInstallReplica", schema: schema, url: replicaURL, cloudKitDatabase: cloud))
+        }
+
+        if !migrationFinished {
+            try autoreleasepool {
+                let replica = try openReplica(.none)
+                try seedExistingInstallRehearsal(local: local, replica: replica)
+                _ = try migrateExistingInstall(local: local, to: replica) { checkpoint in
+                    guard case .afterCommit = checkpoint, interruptAfterCommit,
+                          !interruptionRecorded else { return }
+                    try Data().write(to: interrupted, options: .atomic)
+                    wateredLog("Synthetic existing-install migration interrupted after history commit.")
+                    throw RehearsalInterruption.afterCommit
+                }
+            }
+            try Data().write(to: finished, options: .atomic)
+            wateredLog("Synthetic existing-install migration committed; source and Health retained.")
+        }
+        return try AppStores(history: openReplica(cloud), health: local.health)
+    }
+
+    private static func seedExistingInstallRehearsal(local: AppStores, replica: ModelContainer) throws {
+        let source = ModelContext(local.history)
+        let destination = ModelContext(replica)
+        let jobs = ModelContext(local.health)
+        for context in [source, destination, jobs] { context.autosaveEnabled = false }
+        let sourceRows = try source.fetch(FetchDescriptor<PersistentDrinkEntry>())
+        let overlap: PersistentDrinkEntry
+        if let retained = sourceRows.first(where: { $0.catalogueVersion == "existing-install-overlap" }) {
+            overlap = retained
+        } else {
+            guard sourceRows.isEmpty else { throw OpenError.countMismatch }
+            func makeDrink(_ amount: Double, version: String, name: String) -> DrinkEntry {
+                let now = Date()
+                return DrinkEntry(amount: .init(value: amount, unit: .milliliters),
+                    date: now, createdAt: now, updatedAt: now,
+                    catalogueSnapshot: .init(drinkID: "still-water", drinkName: name,
+                        caffeineVariant: .regular, shotCount: nil, hydrationContribution: amount,
+                        caffeineAmount: 0, catalogueVersion: version,
+                        calculationVersion: "migration-fixture", catalogueSchemaVersion: 6, waterAmount: amount))
+            }
+            overlap = PersistentDrinkEntry(drinkEntry: makeDrink(463, version: "existing-install-overlap",
+                                                                 name: "Synthetic overlapping water"))
+            source.insert(overlap)
+            source.insert(PersistentDrinkEntry(drinkEntry: makeDrink(487, version: "existing-install-local",
+                                                                   name: "Synthetic local-only water")))
+            source.insert(PersistentAppSettings(appSettings: .defaults()))
+            try source.save()
+        }
+        if try destination.fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 0 {
+            destination.insert(PersistentDrinkEntry(copying: overlap))
+            try destination.save()
+        }
+        if try jobs.fetchCount(FetchDescriptor<PersistentHealthExport>()) == 0 {
+            guard let entry = overlap.drinkEntry(),
+                  case .sample(let sample) = HealthSampleMapping.resolve(entry, eligibleTypes: [.water])[.water]
+            else { throw OpenError.countMismatch }
+            let retry = PersistentHealthExport(entryID: entry.id, type: .water, payload: try JSONEncoder().encode(sample))
+            retry.attemptCount = 3
+            retry.nextAttemptAt = entry.createdAt.addingTimeInterval(7 * 24 * 60 * 60)
+            retry.failureCategory = "temporary"
+            retry.mayHaveWritten = true
+            jobs.insert(retry)
+            try HealthExportPersistence.setEnabled(true, in: jobs, at: entry.createdAt)
+            try jobs.save()
+        }
+    }
+
     /// Opens a separate local app replica of the existing Development cloud container.
     /// Existing cloud fixtures may import; original personal/local diagnostic stores are never copied.
     /// - Parameter migratingSyntheticHistory: Stage an exclusive replica from the synthetic local source.

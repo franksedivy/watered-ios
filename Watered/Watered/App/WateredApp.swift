@@ -66,7 +66,14 @@ struct WateredApp: App {
         #endif
         do {
             #if DEBUG
-            if configuration.usesCloudHistoryCheck {
+            if configuration.usesExistingInstallMigrationCheck {
+                let base = try FileManager.default.url(for: .applicationSupportDirectory,
+                    in: .userDomainMask, appropriateFor: nil, create: true)
+                stores = try AppStores.openExistingInstallRehearsal(
+                    in: base.appendingPathComponent("SyntheticExistingInstallMigration-v1", isDirectory: true),
+                    cloud: .private(CloudKitDevelopmentDiagnostic.containerIdentifier),
+                    interruptAfterCommit: configuration.interruptsExistingInstallMigration)
+            } else if configuration.usesCloudHistoryCheck {
                 stores = try AppStores.isolatedDevelopmentCloud(
                     migratingSyntheticHistory: configuration.usesCloudMigrationCheck)
             } else {
@@ -76,6 +83,11 @@ struct WateredApp: App {
             stores = try Self.openDefaultStores(isolated: usesIsolatedStorage, healthClient: healthClient)
             #endif
         } catch {
+            #if DEBUG
+            if case AppStores.RehearsalInterruption.afterCommit = error {
+                fatalError("Synthetic existing-install migration stopped after commit. Relaunch with the same arguments.")
+            }
+            #endif
             fatalError("Unable to open selected stores. No reset or personal fallback. Original local database retained.")
         }
         let boundary = configuration.usesSharedHistoryCheck
@@ -141,7 +153,8 @@ struct WateredApp: App {
             }
             .environment(\.appAnnouncement, launchConfiguration.usesSharedHistoryCheck
                 ? AppAnnouncement(
-                    title: launchConfiguration.usesCloudHistoryCheck ? "Development cloud" : "Local test mode",
+                    title: launchConfiguration.usesExistingInstallMigrationCheck ? "Migration rehearsal"
+                        : launchConfiguration.usesCloudHistoryCheck ? "Development cloud" : "Local test mode",
                     message: launchConfiguration.usesCloudHistoryCheck
                         ? "Test history persists across launches. Apple Health is simulated."
                         : "Test history resets on launch. Apple Health is simulated.",

@@ -1508,3 +1508,22 @@ three records are marked. With fake Health
 enabled, check imports create no completed export. The synthetic sender
 does not seed an existing Health job. That cleanup path is covered by the
 isolated late-arrival tests. Reopening a sender resumes its published store.
+
+### Existing-install startup rehearsal (#226)
+
+Run the Development-signed Debug iPhone app with
+`-debugExistingInstallMigrationCheck` and `-debugInterruptExistingInstallMigration`.
+This mode uses its own synthetic install directory, reuses its local fake Health
+store and opens its history replica for Development sync only after startup
+recovery. The overlapping UUID is seeded in the replica before migration.
+
+The first run stops in Xcode immediately after committing history. Stop that
+debug session and run with the same arguments. Expect **Migration rehearsal**
+on Today and exactly one **463 ml Synthetic overlapping water** and one
+**487 ml Synthetic local-only water** in Stats. Other Development fixtures may
+import. In Profile → Apple Health, verify the existing water retry remains
+pending. The fixture schedules it seven days after creation. Leave Retry Now
+untouched for this check. Try one ordinary Add Drink save after relaunch.
+The original synthetic split stores remain under
+`SyntheticExistingInstallMigration-v1/original`. The interruption is one-shot
+for that fixture directory.

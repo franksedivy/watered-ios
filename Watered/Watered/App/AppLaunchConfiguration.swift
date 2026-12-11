@@ -16,6 +16,11 @@ struct AppLaunchConfiguration {
     /// Runs the persistent Development mode with a synthetic local migration source.
     let usesCloudMigrationCheck: Bool
 
+    /// Opens the populated synthetic existing-install startup rehearsal.
+    let usesExistingInstallMigrationCheck: Bool
+    /// Stops once after committing the synthetic history merge.
+    let interruptsExistingInstallMigration: Bool
+
     /// Debug-only app-flow check; forces isolated storage and fake Health.
     let usesSharedHistoryCheck: Bool
 
@@ -39,7 +44,11 @@ struct AppLaunchConfiguration {
     init(arguments: [String]) {
         #if DEBUG
         usesCloudMigrationCheck = arguments.contains("-debugCloudMigrationCheck")
-        usesCloudHistoryCheck = usesCloudMigrationCheck || arguments.contains("-debugCloudHistoryCheck")
+        usesExistingInstallMigrationCheck = arguments.contains("-debugExistingInstallMigrationCheck")
+        interruptsExistingInstallMigration = usesExistingInstallMigrationCheck
+            && arguments.contains("-debugInterruptExistingInstallMigration")
+        usesCloudHistoryCheck = usesExistingInstallMigrationCheck || usesCloudMigrationCheck
+            || arguments.contains("-debugCloudHistoryCheck")
         usesSharedHistoryCheck = usesCloudHistoryCheck || arguments.contains("-debugSharedHistoryCheck")
         let usesIsolatedStorage = usesSharedHistoryCheck || arguments.contains("-uiTestingInMemory")
         
@@ -53,6 +62,8 @@ struct AppLaunchConfiguration {
         shouldFailFirstDisplayUnitSave = usesIsolatedStorage
             && arguments.contains("-uiTestingFailFirstDisplayUnitSave")
         #else
+        usesExistingInstallMigrationCheck = false
+        interruptsExistingInstallMigration = false
         usesCloudMigrationCheck = false
         usesCloudHistoryCheck = false
         usesSharedHistoryCheck = false

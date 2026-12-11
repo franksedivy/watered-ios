@@ -922,3 +922,26 @@ version were not recorded. Personal migration remains disabled.
 The 46-test focused macOS suite and iPhone SDK source typecheck passed for
 the sender and receiver changes on Xcode 27.2 (27B52). The typecheck emitted
 the existing logger warning.
+
+### Existing-install startup rehearsal on iPhone Air
+
+Frank ran the Debug rehearsal with the one-shot post-commit interruption enabled.
+Xcode stopped after history committed. Relaunch with both flags showed the
+Migration rehearsal card, one 463 ml overlapping drink, one 487 ml local-only
+drink and the original pending water retry.
+
+A new 390 ml drink saved through Add Drink while the original retry remained
+pending. Fake Health then showed one pending retry and one completed export
+for the new drink. Retry Now was left untouched. In the Development private
+database, each of the three drinks had exactly one record and a matching
+timestamp. A further relaunch did not stop in Xcode and preserved all three
+Stats entries and both Health statuses.
+
+The 48-test focused macOS run on the working tree over d5b9766 also checked
+startup receipt recovery, original-store preservation, and the retained retry
+identity, payload, deadline and attempt count. The iPhone SDK source typecheck
+passed with the existing logger warning. Exact installed build, Air model
+identifier and OS version were not captured. The overlap was seeded locally
+before opening the replica for Development sync. This rehearsal did not
+exercise personal migration, account isolation or logging during an observed
+pending import.
