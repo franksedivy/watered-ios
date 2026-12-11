@@ -1527,3 +1527,28 @@ untouched for this check. Try one ordinary Add Drink save after relaunch.
 The original synthetic split stores remain under
 `SyntheticExistingInstallMigration-v1/original`. The interruption is one-shot
 for that fixture directory.
+
+### Pre-existing marked overlap and delayed import (#226)
+
+1. Run the Development-signed Debug app online with
+   `-debugPrepareMarkedStartupOverlap` enabled. The **Marked overlap prepared**
+   screen shows the synthetic UUID. In the Development private database, verify
+   one 619 ml record with that UUID and a nonempty `CD_deletedAt` before proceeding.
+2. Stop the app. Disable the prepare flag and enable
+   `-debugDelayedImportMigrationCheck`. Turn off Wi-Fi and cellular on the iPhone,
+   then run again. In **Delayed import rehearsal**, Stats should show the local
+   619 ml and 647 ml fixtures once each. The 619 ml entry is the local copy
+   before the remote deletion marker is known. Log a still water with a recognizable amount while offline and verify Stats
+   shows it once. The Air run used 600 ml.
+3. Reconnect Wi-Fi. Check that the 619 ml overlap disappears when the marker
+   imports and the 647 ml and new drink entries remain once each. If foreground
+   delivery stalls, background and reopen the app and record that requirement.
+4. In Profile → Apple Health, verify one pending retry for the local-only 647 ml
+   drink and one completed fake export for the new drink. The overlap creates
+   no export. Leave Retry Now untouched. Relaunch with the receiver flag and
+   verify the same Stats entries and Health counts.
+
+The prepare and receiver phases use separate synthetic stores in one dedicated
+fixture directory. The receiver opens its own replica only after migration.
+The prepare flag takes precedence if both flags are enabled, so disable it
+before attempting the receiver phase.

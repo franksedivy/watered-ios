@@ -18,6 +18,10 @@ struct AppLaunchConfiguration {
 
     /// Opens the populated synthetic existing-install startup rehearsal.
     let usesExistingInstallMigrationCheck: Bool
+    /// Prepares the cloud sender without opening the migration replica.
+    let preparesMarkedStartupOverlap: Bool
+    /// Starts the migration receiver with a pre-existing, separately staged cloud overlap.
+    let usesDelayedImportMigrationCheck: Bool
     /// Stops once after committing the synthetic history merge.
     let interruptsExistingInstallMigration: Bool
 
@@ -44,8 +48,12 @@ struct AppLaunchConfiguration {
     init(arguments: [String]) {
         #if DEBUG
         usesCloudMigrationCheck = arguments.contains("-debugCloudMigrationCheck")
-        usesExistingInstallMigrationCheck = arguments.contains("-debugExistingInstallMigrationCheck")
-        interruptsExistingInstallMigration = usesExistingInstallMigrationCheck
+        preparesMarkedStartupOverlap = arguments.contains("-debugPrepareMarkedStartupOverlap")
+        usesDelayedImportMigrationCheck = !preparesMarkedStartupOverlap
+            && arguments.contains("-debugDelayedImportMigrationCheck")
+        usesExistingInstallMigrationCheck = preparesMarkedStartupOverlap || usesDelayedImportMigrationCheck
+            || arguments.contains("-debugExistingInstallMigrationCheck")
+        interruptsExistingInstallMigration = usesExistingInstallMigrationCheck && !preparesMarkedStartupOverlap && !usesDelayedImportMigrationCheck
             && arguments.contains("-debugInterruptExistingInstallMigration")
         usesCloudHistoryCheck = usesExistingInstallMigrationCheck || usesCloudMigrationCheck
             || arguments.contains("-debugCloudHistoryCheck")
@@ -62,6 +70,8 @@ struct AppLaunchConfiguration {
         shouldFailFirstDisplayUnitSave = usesIsolatedStorage
             && arguments.contains("-uiTestingFailFirstDisplayUnitSave")
         #else
+        preparesMarkedStartupOverlap = false
+        usesDelayedImportMigrationCheck = false
         usesExistingInstallMigrationCheck = false
         interruptsExistingInstallMigration = false
         usesCloudMigrationCheck = false

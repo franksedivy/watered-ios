@@ -69,10 +69,15 @@ struct WateredApp: App {
             if configuration.usesExistingInstallMigrationCheck {
                 let base = try FileManager.default.url(for: .applicationSupportDirectory,
                     in: .userDomainMask, appropriateFor: nil, create: true)
+                let delayedImport: AppStores.DelayedImportPhase? = configuration.preparesMarkedStartupOverlap
+                    ? .prepare : (configuration.usesDelayedImportMigrationCheck ? .receive : nil)
+                let folder = delayedImport == nil
+                    ? "SyntheticExistingInstallMigration-v1" : "SyntheticDelayedImportMigration-v1"
                 stores = try AppStores.openExistingInstallRehearsal(
-                    in: base.appendingPathComponent("SyntheticExistingInstallMigration-v1", isDirectory: true),
+                    in: base.appendingPathComponent(folder, isDirectory: true),
                     cloud: .private(CloudKitDevelopmentDiagnostic.containerIdentifier),
-                    interruptAfterCommit: configuration.interruptsExistingInstallMigration)
+                    interruptAfterCommit: configuration.interruptsExistingInstallMigration,
+                    delayedImport: delayedImport)
             } else if configuration.usesCloudHistoryCheck {
                 stores = try AppStores.isolatedDevelopmentCloud(
                     migratingSyntheticHistory: configuration.usesCloudMigrationCheck)
@@ -101,7 +106,7 @@ struct WateredApp: App {
             worker.attach(history: stores.history, health: stores.health)
         }
         #if DEBUG
-        if configuration.usesCloudHistoryCheck { boundary?.observeImports() }
+        if configuration.usesCloudHistoryCheck && !configuration.preparesMarkedStartupOverlap { boundary?.observeImports() }
         #endif
         _sharedHistoryWrites = State(initialValue: boundary)
         _widgetPublication = State(initialValue: usesIsolatedStorage ? nil : .production())
@@ -141,19 +146,29 @@ struct WateredApp: App {
         WindowGroup {
             Group {
                 #if DEBUG
-                WateredRootView(
-                    analytics: analytics,
-                    catalogueResult: catalogueResult,
-                    beforeDrinkSave: saveFailureController.beforeDrinkSave,
-                    beforeDisplayUnitSave: saveFailureController.beforeDisplayUnitSave
-                )
+                if let id = stores.preparedStartupOverlapID {
+                    ContentUnavailableView {
+                        Label("Marked overlap prepared", systemImage: "icloud.and.arrow.up")
+                    } description: {
+                        Text("Check Development CloudKit for the marked 619 ml record before starting the receiver.")
+                        Text(id.uuidString).textSelection(.enabled)
+                    }
+                } else {
+                    WateredRootView(
+                        analytics: analytics,
+                        catalogueResult: catalogueResult,
+                        beforeDrinkSave: saveFailureController.beforeDrinkSave,
+                        beforeDisplayUnitSave: saveFailureController.beforeDisplayUnitSave
+                    )
+                }
                 #else
                 WateredRootView(analytics: analytics, catalogueResult: catalogueResult)
                 #endif
             }
             .environment(\.appAnnouncement, launchConfiguration.usesSharedHistoryCheck
                 ? AppAnnouncement(
-                    title: launchConfiguration.usesExistingInstallMigrationCheck ? "Migration rehearsal"
+                    title: launchConfiguration.usesDelayedImportMigrationCheck ? "Delayed import rehearsal"
+                        : launchConfiguration.usesExistingInstallMigrationCheck ? "Migration rehearsal"
                         : launchConfiguration.usesCloudHistoryCheck ? "Development cloud" : "Local test mode",
                     message: launchConfiguration.usesCloudHistoryCheck
                         ? "Test history persists across launches. Apple Health is simulated."

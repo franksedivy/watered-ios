@@ -23,6 +23,22 @@ enum SyntheticMigrationSender {
               original.catalogueVersion == "migration-fixture", original.deletedAt == nil else {
             throw Failure.invalidFixture
         }
+        return try stage(original, at: directory, marked: marked)
+    }
+
+    /// Stages the marked overlap from the dedicated delayed-import rehearsal source.
+    static func prepareMarkedStartupOverlap(from source: ModelContainer, at directory: URL) throws -> UUID {
+        let context = ModelContext(source)
+        let rows = try context.fetch(FetchDescriptor<PersistentDrinkEntry>()).filter {
+            $0.catalogueVersion == "existing-install-overlap" && $0.volumeValue == 619
+        }
+        guard rows.count == 1, let original = rows.first, original.deletedAt == nil else {
+            throw Failure.invalidFixture
+        }
+        return try stage(original, at: directory, marked: true)
+    }
+
+    private static func stage(_ original: PersistentDrinkEntry, at directory: URL, marked: Bool) throws -> UUID {
         let id = original.id
         let files = FileManager.default
         let storeName = "history.store"

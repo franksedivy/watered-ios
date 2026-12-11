@@ -34,16 +34,21 @@ final class AppStores {
 
     #if DEBUG
     enum RehearsalInterruption: Error { case afterCommit }
+    enum DelayedImportPhase { case prepare, receive }
+    private(set) var preparedStartupOverlapID: UUID?
+    @ObservationIgnored private var startupOverlapSender: ModelContainer?
 
     /// Runs the populated Debug startup rehearsal before the app creates a Health worker.
     /// - Parameters:
     ///   - directory: Dedicated fixture root. Never pass an actual app store directory.
     ///   - cloud: Development private history configuration, or disabled for local tests.
     ///   - interruptAfterCommit: Interrupt once before recording successful startup.
+    ///   - delayedImport: Prepare a marked sender or open its separate migration receiver.
     /// - Returns: The persistent replica and the retained synthetic install's Health container.
     /// - Throws: Store or receipt errors, or the requested post-commit interruption.
     static func openExistingInstallRehearsal(in directory: URL, cloud: ModelConfiguration.CloudKitDatabase,
-                                            interruptAfterCommit: Bool) throws -> AppStores {
+                                            interruptAfterCommit: Bool,
+                                            delayedImport: DelayedImportPhase? = nil) throws -> AppStores {
         let original = directory.appendingPathComponent("original", isDirectory: true)
         let finished = directory.appendingPathComponent("migration-completed")
         let interrupted = directory.appendingPathComponent("interruption-injected")
@@ -60,10 +65,28 @@ final class AppStores {
                 "SyntheticExistingInstallReplica", schema: schema, url: replicaURL, cloudKitDatabase: cloud))
         }
 
+        if let delayedImport {
+            let senderDirectory = directory.appendingPathComponent("marked-sender", isDirectory: true)
+            let senderURL = senderDirectory.appendingPathComponent("history.store")
+            switch delayedImport {
+            case .prepare:
+                guard !migrationFinished else { throw OpenError.incompleteStores }
+                try seedExistingInstallRehearsal(local: local, replica: nil, delayedOverlap: true)
+                let id = try SyntheticMigrationSender.prepareMarkedStartupOverlap(from: local.history, at: senderDirectory)
+                local.startupOverlapSender = try ModelContainer(for: schema, configurations: ModelConfiguration(
+                    SyntheticMigrationSender.configurationName, schema: schema, url: senderURL, cloudKitDatabase: cloud))
+                local.preparedStartupOverlapID = id
+                return local
+            case .receive:
+                guard try exists(senderURL) else { throw OpenError.incompleteStores }
+            }
+        }
+
         if !migrationFinished {
             try autoreleasepool {
                 let replica = try openReplica(.none)
-                try seedExistingInstallRehearsal(local: local, replica: replica)
+                try seedExistingInstallRehearsal(local: local, replica: delayedImport == nil ? replica : nil,
+                                                 delayedOverlap: delayedImport != nil)
                 _ = try migrateExistingInstall(local: local, to: replica) { checkpoint in
                     guard case .afterCommit = checkpoint, interruptAfterCommit,
                           !interruptionRecorded else { return }
@@ -78,15 +101,19 @@ final class AppStores {
         return try AppStores(history: openReplica(cloud), health: local.health)
     }
 
-    private static func seedExistingInstallRehearsal(local: AppStores, replica: ModelContainer) throws {
+    private static func seedExistingInstallRehearsal(local: AppStores, replica: ModelContainer?,
+                                                     delayedOverlap: Bool) throws {
         let source = ModelContext(local.history)
-        let destination = ModelContext(replica)
         let jobs = ModelContext(local.health)
-        for context in [source, destination, jobs] { context.autosaveEnabled = false }
+        source.autosaveEnabled = false
+        jobs.autosaveEnabled = false
         let sourceRows = try source.fetch(FetchDescriptor<PersistentDrinkEntry>())
         let overlap: PersistentDrinkEntry
-        if let retained = sourceRows.first(where: { $0.catalogueVersion == "existing-install-overlap" }) {
+        let localOnly: PersistentDrinkEntry
+        if let retained = sourceRows.first(where: { $0.catalogueVersion == "existing-install-overlap" }),
+           let retainedLocal = sourceRows.first(where: { $0.catalogueVersion == "existing-install-local" }) {
             overlap = retained
+            localOnly = retainedLocal
         } else {
             guard sourceRows.isEmpty else { throw OpenError.countMismatch }
             func makeDrink(_ amount: Double, version: String, name: String) -> DrinkEntry {
@@ -98,20 +125,25 @@ final class AppStores {
                         caffeineAmount: 0, catalogueVersion: version,
                         calculationVersion: "migration-fixture", catalogueSchemaVersion: 6, waterAmount: amount))
             }
-            overlap = PersistentDrinkEntry(drinkEntry: makeDrink(463, version: "existing-install-overlap",
+            overlap = PersistentDrinkEntry(drinkEntry: makeDrink(delayedOverlap ? 619 : 463, version: "existing-install-overlap",
                                                                  name: "Synthetic overlapping water"))
             source.insert(overlap)
-            source.insert(PersistentDrinkEntry(drinkEntry: makeDrink(487, version: "existing-install-local",
-                                                                   name: "Synthetic local-only water")))
+            localOnly = PersistentDrinkEntry(drinkEntry: makeDrink(delayedOverlap ? 647 : 487,
+                version: "existing-install-local", name: "Synthetic local-only water"))
+            source.insert(localOnly)
             source.insert(PersistentAppSettings(appSettings: .defaults()))
             try source.save()
         }
-        if try destination.fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 0 {
-            destination.insert(PersistentDrinkEntry(copying: overlap))
-            try destination.save()
+        if let replica {
+            let destination = ModelContext(replica)
+            destination.autosaveEnabled = false
+            if try destination.fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 0 {
+                destination.insert(PersistentDrinkEntry(copying: overlap))
+                try destination.save()
+            }
         }
         if try jobs.fetchCount(FetchDescriptor<PersistentHealthExport>()) == 0 {
-            guard let entry = overlap.drinkEntry(),
+            guard let entry = (delayedOverlap ? localOnly : overlap).drinkEntry(),
                   case .sample(let sample) = HealthSampleMapping.resolve(entry, eligibleTypes: [.water])[.water]
             else { throw OpenError.countMismatch }
             let retry = PersistentHealthExport(entryID: entry.id, type: .water, payload: try JSONEncoder().encode(sample))

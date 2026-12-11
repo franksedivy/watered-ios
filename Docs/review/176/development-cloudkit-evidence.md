@@ -945,3 +945,28 @@ identifier and OS version were not captured. The overlap was seeded locally
 before opening the replica for Development sync. This rehearsal did not
 exercise personal migration, account isolation or logging during an observed
 pending import.
+
+### Pre-existing marked overlap and offline logging on iPhone Air — 12 December 2026
+
+Frank confirmed the marked 619 ml record existed in the Development private
+database before starting the receiver. The Air started in Delayed import
+rehearsal with Wi-Fi and cellular reported off. The first Stats check showed
+619 ml and 647 ml once each. The 619 ml entry was no longer visible on a later
+check before Wi-Fi was intentionally re-enabled. The exact disappearance time
+and import trigger were not captured.
+
+A new 600 ml still water saved offline and appeared once in Stats. After Wi-Fi
+was re-enabled with cellular off, it appeared once in Development CloudKit with
+the matching UUID. It stayed visible exactly once after a full app relaunch.
+Fake Health showed one pending water retry and one completed export. Retry Now
+was left untouched. Re-querying the original 619 ml UUID showed two CloudKit
+records with deletion markers on both.
+
+This verifies offline logging, upload after reconnect, relaunch persistence,
+retained fake Health work and eventual marker propagation in the synthetic
+rehearsal. It does not establish the foreground import timing or prove that
+the marker was still pending at the instant of the offline save. The isolated
+test controls that ordering and verifies that the overlap creates no export.
+49 focused macOS tests passed on the working tree over a581002, and the iPhone
+SDK source typecheck passed with the existing logger warning. Exact installed
+Air build and OS version were not recorded. Personal migration remains disabled.
