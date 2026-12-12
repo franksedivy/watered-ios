@@ -2,7 +2,7 @@ import CoreData
 import SwiftData
 import SwiftUI
 
-/// Refreshes the read-only Watch replica after cloud imports and when the app becomes active.
+/// Refreshes committed Watch history after local saves, cloud imports and activation.
 struct WatchSyncedTodayView: View {
     let container: ModelContainer
     @Environment(\.scenePhase) private var scenePhase
@@ -16,7 +16,8 @@ struct WatchSyncedTodayView: View {
                     WatchTodayView(snapshot: history.snapshot(at: timeline.date),
                         displayUnit: history.settings.displayUnit,
                         showingSavedHistory: failedToRead,
-                        drinks: history.drinks(on: timeline.date))
+                        drinks: history.drinks(on: timeline.date),
+                        historyContainer: container, onSave: reload)
                 }
             } else {
                 ContentUnavailableView(
@@ -48,7 +49,7 @@ struct WatchSyncedTodayView: View {
     }
 }
 
-/// Watch Today layout shared by the read-only sync screen and sample review mode.
+/// Watch Today layout shared by saved history and sample review mode.
 struct WatchTodayView: View {
     /// System indication that the display is in a reduced-luminance state.
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
@@ -82,6 +83,8 @@ struct WatchTodayView: View {
     private let showingSavedHistory: Bool
     private let syncedDisplayUnit: LiquidUnit?
     private let drinks: [DrinkEntry]
+    private let historyContainer: ModelContainer?
+    private let onSave: () -> Void
 
     /// Initializes session-only review state.
     ///
@@ -93,6 +96,8 @@ struct WatchTodayView: View {
         showingSavedHistory = false
         syncedDisplayUnit = nil
         drinks = []
+        historyContainer = nil
+        onSave = {}
         _sample = State(initialValue: sample)
         _displayUnit = State(initialValue: displayUnit)
         _crownProgress = State(initialValue: max(0, sample.snapshot.hydrationProgress ?? 0))
@@ -100,13 +105,15 @@ struct WatchTodayView: View {
 
     /// Presents the live overview and its read-only drinks page.
     init(snapshot: HydrationSnapshot, displayUnit: LiquidUnit, showingSavedHistory: Bool,
-         drinks: [DrinkEntry]) {
+         drinks: [DrinkEntry], historyContainer: ModelContainer, onSave: @escaping () -> Void) {
         syncedSnapshot = snapshot
         self.showingSavedHistory = showingSavedHistory
         _displayUnit = State(initialValue: .milliliters)
         _crownProgress = State(initialValue: 0)
         syncedDisplayUnit = displayUnit
         self.drinks = drinks
+        self.historyContainer = historyContainer
+        self.onSave = onSave
     }
 
     private var isSample: Bool { syncedSnapshot == nil }
@@ -115,9 +122,9 @@ struct WatchTodayView: View {
         case overview, drinks
     }
 
-    /// Temporary sheet destinations; diagnostic writes are isolated from real history.
+    /// Logging and sample-review sheet destinations.
     private enum Route: String, Identifiable {
-        /// Add Drink placeholder and main review menu.
+        /// Still-water logging and the sample review menu.
         case add, menu
         /// Stable sheet identity for SwiftUI presentation.
         var id: String { rawValue }
@@ -191,7 +198,11 @@ struct WatchTodayView: View {
                 .sheet(item: $route) { route in
                     switch route {
                     case .add:
-                        placeholder(title: "Add Drink", message: "Adding drinks from Apple Watch is coming later.")
+                        if let historyContainer, let syncedDisplayUnit {
+                            WatchQuickLogView(container: historyContainer, unit: syncedDisplayUnit, onSave: onSave)
+                        } else {
+                            placeholder(title: "Sample data", message: "Logging is unavailable in sample review mode.")
+                        }
                     case .menu:
                         NavigationStack {
                             List {

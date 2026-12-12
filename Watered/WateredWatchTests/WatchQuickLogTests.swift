@@ -1,0 +1,109 @@
+import Foundation
+import SwiftData
+import Testing
+@testable import Watered
+
+@MainActor
+struct WatchQuickLogTests {
+    private enum Failure: Error { case interrupted }
+
+    @Test(arguments: LiquidUnit.allCases)
+    func savesCapturedWaterAndUpdatesToday(unit: LiquidUnit) throws {
+        let store = try WatchLocalStore(inMemory: true)
+        let context = ModelContext(store.container)
+        context.insert(PersistentAppSettings(displayUnitID: unit.persistenceIdentifier,
+            dailyGoalValue: 2000, dailyGoalUnitID: "milliliters"))
+        try context.save()
+        let draft = WatchQuickLog(unit: unit)
+        let catalogue = try DrinkCatalogueLoader().load()
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(try draft.save(catalogue: { catalogue }, persist: { try store.save($0) }, now: { date }))
+        let saved = try #require(draft.savedEntry)
+        let expected = try DrinkCatalogueSnapshotResolver(catalogue: catalogue)
+            .resolve(drinkID: "still-water", amount: saved.amount)
+        #expect(saved.catalogueSnapshot == expected)
+        #expect(saved.amount.unit == unit)
+        #expect(saved.loggedAt == date && saved.createdAt == date && saved.updatedAt == date)
+        let history = try #require(try WatchTodayHistory.load(from: store.container))
+        #expect(history.snapshot(at: date).drinkCount == 1)
+        #expect(history.snapshot(at: date).totalHydrationVolume?.value == expected.hydrationContribution)
+        #expect(history.drinks(on: date).first?.id == saved.id)
+        #expect(try !draft.save(catalogue: { catalogue }, persist: { try store.save($0) }))
+        #expect(try context.fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 1)
+    }
+
+    @Test func failedCommitRetainsSelectionAndIdentityThenRetriesOnce() throws {
+        let store = try WatchLocalStore(inMemory: true)
+        let draft = WatchQuickLog(unit: .milliliters)
+        draft.selectedAmount = 500
+        var attempted: DrinkEntry?
+        #expect(throws: Failure.self) {
+            try draft.save(catalogue: { try DrinkCatalogueLoader().load() }, persist: { entry in
+                attempted = entry
+                #expect(draft.savedEntry == nil)
+                try store.save(entry) { throw Failure.interrupted }
+            })
+        }
+        #expect(draft.selectedAmount == 500)
+        #expect(draft.savedEntry == nil)
+        #expect(try ModelContext(store.container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 0)
+        // Retry uses captured facts even if the catalogue cannot be loaded again.
+        #expect(try draft.save(catalogue: { throw Failure.interrupted }, persist: { try store.save($0) }))
+        #expect(draft.savedEntry?.id == attempted?.id)
+        #expect(draft.savedEntry?.catalogueSnapshot == attempted?.catalogueSnapshot)
+        #expect(try ModelContext(store.container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 1)
+    }
+
+    @Test func changingFailedSelectionResolvesANewEntry() throws {
+        let draft = WatchQuickLog(unit: .milliliters)
+        var firstID: UUID?
+        #expect(throws: Failure.self) {
+            try draft.save(catalogue: { try DrinkCatalogueLoader().load() }, persist: {
+                firstID = $0.id
+                throw Failure.interrupted
+            })
+        }
+        draft.selectedAmount = 150
+        let store = try WatchLocalStore(inMemory: true)
+        try draft.save(catalogue: { try DrinkCatalogueLoader().load() }, persist: { try store.save($0) })
+        #expect(draft.savedEntry?.id != firstID)
+        #expect(draft.savedEntry?.amount.value == 150)
+        #expect(draft.savedEntry?.catalogueSnapshot.hydrationContribution == 150)
+    }
+
+    @Test func catalogueFailureDoesNotWriteOrReportSuccess() throws {
+        let draft = WatchQuickLog(unit: .milliliters)
+        #expect(throws: Failure.self) {
+            try draft.save(catalogue: { throw Failure.interrupted }, persist: { _ in
+                Issue.record("Catalogue failure must not reach persistence")
+            })
+        }
+        #expect(draft.savedEntry == nil)
+        #expect(draft.selectedAmount == 250)
+    }
+
+    @Test func actualQuickLogSurvivesDiskReopen() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("history.store")
+        let saved = try saveAndRelease(at: url)
+        let reopened = try WatchLocalStore(url: url)
+        let rows = try ModelContext(reopened.container).fetch(FetchDescriptor<PersistentDrinkEntry>())
+        let restored = try #require(PersistentDrinkEntry.visibleEntries(in: rows).first)
+        #expect(rows.count == 1)
+        #expect(restored.id == saved.id)
+        #expect(restored.catalogueSnapshot == saved.catalogueSnapshot)
+        #expect(restored.amount.value == saved.amount.value && restored.amount.unit == saved.amount.unit)
+        #expect(restored.loggedAt == saved.loggedAt && restored.createdAt == saved.createdAt)
+        #expect(restored.updatedAt == saved.updatedAt && restored.source == saved.source)
+    }
+
+    private func saveAndRelease(at url: URL) throws -> DrinkEntry {
+        let container = try WatchLocalStore(url: url).container
+        let writer = WatchLocalStore(container: container)
+        let draft = WatchQuickLog(unit: .milliliters)
+        try draft.save(catalogue: { try DrinkCatalogueLoader().load() }, persist: { try writer.save($0) })
+        return try #require(draft.savedEntry)
+    }
+}
