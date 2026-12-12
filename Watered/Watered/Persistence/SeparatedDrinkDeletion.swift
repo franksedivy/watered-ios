@@ -3,8 +3,7 @@ import SwiftData
 
 /// Recoverable deletion for separate local history and Health stores, without Health I/O.
 ///
-/// Preparation only: production still uses the combined store. Run synchronously on the main
-/// actor with the future worker idle, after both authoritative local stores open. Persisted
+/// Run synchronously on the main actor with the worker idle after both stores open. Persisted
 /// in-flight jobs may represent an interrupted process; no actual Health request may be running.
 @MainActor
 enum SeparatedDrinkDeletion {
@@ -17,22 +16,24 @@ enum SeparatedDrinkDeletion {
     /// Hides drinks first, commits local cleanup second, then removes the hidden history rows.
     /// - Parameters:
     ///   - entryIDs: Logical drink identities to delete; absent entries are harmless.
-    ///   - history: Authoritative local history, not an incomplete cloud restoration.
+    ///   - history: History whose present rows can receive a durable deletion marker.
     ///   - health: This device's consent/export store.
     ///   - date: Deletion timestamp, retained if a drink is already hidden.
+    ///   - historyPolicy: Incomplete replicas retain deletion markers and never infer deletion from absence.
     ///   - beforeCommit: Optional failure injection before each durable write.
     /// - Returns: Durable local deletion, indicating whether cleanup preparation/purge needs retry.
     /// - Throws: A fetch, callback or save error before deletion commits. That transaction rolls back.
     /// - Important: Cleanup completion is independent of this return value. No Health deletion runs here.
     static func delete(entryIDs: Set<UUID>, history: ModelContainer, health: ModelContainer,
                        at date: Date = Date(),
+                       historyPolicy: HealthHistoryPolicy = .authoritativeLocal,
                        beforeCommit: (Checkpoint) throws -> Void = { _ in }) throws -> Outcome {
         guard !entryIDs.isEmpty else { return .deleted }
         try hide(entryIDs: entryIDs, history: history, at: date, beforeSave: {
             try beforeCommit(.hideHistory)
         })
         do {
-            try recover(history: history, health: health, beforeCommit: beforeCommit)
+            try recover(history: history, health: health, historyPolicy: historyPolicy, beforeCommit: beforeCommit)
             return .deleted
         } catch {
             wateredLog("Separate-store deletion saved; recovery deferred.")
@@ -75,14 +76,16 @@ enum SeparatedDrinkDeletion {
     /// their original identity/payload. Existing deletion jobs retain attempts, backoff and state;
     /// acknowledged cleanup is removed. Local changes commit before hidden history is purged.
     /// - Parameters:
-    ///   - history: Authoritative local history; absence must mean local removal, not pending restoration.
+    ///   - history: History interpreted by policy; incomplete replicas require a persisted deletion marker.
     ///   - health: The device-local export store, independently retaining cleanup after history removal.
+    ///   - historyPolicy: Incomplete replicas retain deletion markers and never infer deletion from absence.
     ///   - beforeCommit: Optional failure injection before cleanup preparation or history purge.
     /// - Throws: A fetch, callback or save error. Only the failing transaction rolls back;
     ///   earlier commits remain durable and repeated recovery is safe.
     /// - Important: Run before worker startup or while it is idle. This does not settle live I/O,
     ///   reconcile remote CloudKit tombstones, or perform Health operations.
     static func recover(history: ModelContainer, health: ModelContainer,
+                        historyPolicy: HealthHistoryPolicy = .authoritativeLocal,
                         beforeCommit: (Checkpoint) throws -> Void = { _ in }) throws {
         let shared = ModelContext(history)
         shared.autosaveEnabled = false
@@ -93,7 +96,10 @@ enum SeparatedDrinkDeletion {
             let visible = Set(drinks.filter { $0.deletedAt == nil }.map(\.id))
             let hidden = drinks.filter { $0.deletedAt != nil }
             let jobs = try local.fetch(FetchDescriptor<PersistentHealthExport>())
-            for job in jobs where !visible.contains(job.entryID) {
+            let deleted = Set(hidden.map(\.id))
+            for job in jobs where historyPolicy == .authoritativeLocal
+                ? !visible.contains(job.entryID)
+                : (job.operation == "delete" || deleted.contains(job.entryID)) {
                 if job.operation == "delete" {
                     if job.status == "succeeded" { local.delete(job) }
                     // Never reset a previously prepared cleanup retry or acknowledgement.
@@ -113,7 +119,7 @@ enum SeparatedDrinkDeletion {
                 wateredLog("Separate-store deletion cleanup committed.")
             }
             // No cross-store transaction: local jobs now survive independently of these rows.
-            if !hidden.isEmpty {
+            if historyPolicy == .authoritativeLocal && !hidden.isEmpty {
                 for drink in hidden { shared.delete(drink) }
                 try beforeCommit(.purgeHistory)
                 try shared.save()

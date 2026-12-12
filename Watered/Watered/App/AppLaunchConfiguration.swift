@@ -29,16 +29,14 @@ struct AppLaunchConfiguration {
     /// - Parameter arguments: The arguments supplied when launching the app.
     init(arguments: [String]) {
         #if DEBUG
-        let usesIsolatedStorage = arguments.contains("-uiTestingInMemory")
-        
-        healthTestScenario = usesIsolatedStorage
+        usesInMemoryStorage = arguments.contains("-uiTestingInMemory")
+        healthTestScenario = usesInMemoryStorage
             ? arguments.first(where: { $0.hasPrefix("-uiTestingHealth=") })?
                 .split(separator: "=").last.map(String.init)
             : nil
-        usesInMemoryStorage = usesIsolatedStorage
-        shouldFailFirstDrinkSave = usesIsolatedStorage
+        shouldFailFirstDrinkSave = usesInMemoryStorage
             && arguments.contains("-uiTestingFailFirstDrinkSave")
-        shouldFailFirstDisplayUnitSave = usesIsolatedStorage
+        shouldFailFirstDisplayUnitSave = usesInMemoryStorage
             && arguments.contains("-uiTestingFailFirstDisplayUnitSave")
         #else
         healthTestScenario = nil

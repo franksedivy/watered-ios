@@ -252,19 +252,14 @@ struct AddDrinkView: View {
                         Label {
                             Text(category.name)
                         } icon: {
-                            if category.id == "soft-drinks" {
-                                Image("coke.bottle.outline")
-                                    .renderingMode(.template)
-                            } else {
-                                Image(systemName: categorySymbol(category.id))
-                            }
+                            DrinkCategoryIcon(categoryID: category.id)
                         }
                             .font(.callout)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 10)
-                            .foregroundStyle(selectedCategoryID == category.id ? .white : categoryTint(category.id))
+                            .foregroundStyle(selectedCategoryID == category.id ? .white : DrinkCategoryIcon.tint(for: category.id))
                             .background(
-                                selectedCategoryID == category.id ? categoryTint(category.id) : Color.primary.opacity(0.06),
+                                selectedCategoryID == category.id ? DrinkCategoryIcon.tint(for: category.id) : Color.primary.opacity(0.06),
                                 in: Capsule()
                             )
                     }
@@ -279,32 +274,6 @@ struct AddDrinkView: View {
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .accessibilityIdentifier("addDrinkCategoryScrollView")
         .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func categorySymbol(_ categoryID: String) -> String {
-        switch categoryID {
-        case "other": return "sparkle"
-        case "alcohol": return "wineglass.fill"
-        case "water": return "drop.fill"
-        case "juices": return "takeoutbag.and.cup.and.straw"
-        case "sports-energy": return "waterbottle.fill"
-        case "wellness": return "heart"
-        case "milk-alternatives": return "mug.fill"
-        default: return "cup.and.saucer"
-        }
-    }
-
-    private func categoryTint(_ categoryID: String) -> Color {
-        switch categoryID {
-        case "other": return .gray
-        case "alcohol": return .indigo
-        case "coffee": return .brown
-        case "tea": return .mint
-        case "juices": return .orange
-        case "soft-drinks": return .purple
-        case "milk-alternatives": return .pink
-        default: return .blue
-        }
     }
 
     private var drinkRow: some View {
@@ -329,7 +298,7 @@ struct AddDrinkView: View {
                                 .overlay {
                                     if selectedDrinkID == definition.id {
                                         RoundedRectangle(cornerRadius: 18)
-                                            .strokeBorder(categoryTint(definition.categoryID), lineWidth: 2)
+                                            .strokeBorder(DrinkCategoryIcon.tint(for: definition.categoryID), lineWidth: 2)
                                     }
                                 }
                             Text(definition.name)
@@ -432,7 +401,7 @@ struct AddDrinkView: View {
                 }
                 .padding(16)
                 .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 20))
-                .tint(categoryTint(definition.categoryID))
+                .tint(DrinkCategoryIcon.tint(for: definition.categoryID))
                 .padding(.horizontal, 20)
             }
         }

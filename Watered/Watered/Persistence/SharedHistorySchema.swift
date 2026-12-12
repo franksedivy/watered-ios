@@ -2,7 +2,9 @@ import SwiftData
 
 /// Identical history model membership on iPhone and Watch, with no Health dependencies.
 enum SharedHistorySchema {
-    static var models: [any PersistentModel.Type] {
+    nonisolated static let containerIdentifier = "iCloud.com.franksedivy.wateredapp-ios"
+
+    nonisolated static var models: [any PersistentModel.Type] {
         [PersistentDrinkEntry.self, PersistentAppSettings.self, PersistentHydrationGoalChange.self]
     }
 

@@ -50,7 +50,6 @@ struct ProfileView: View {
     var onDeleteAllDrinks: (() throws -> Void)? = nil
     var needsHealthCleanupNoticeForReset: () throws -> Bool = { false }
     @State private var showsHealthCleanupNotice = false
-    
     /// Controls confirmation before deleting the entire drink history.
     @State private var isConfirmingDrinkReset = false
     

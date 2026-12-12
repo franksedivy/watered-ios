@@ -18,6 +18,25 @@ Domain tests use Swift Testing; UI tests use XCTest. Prefer observable behaviour
 
 ## Running and inspecting tests
 
+Historical synthetic sync results are in the [Development evidence record](review/176/development-cloudkit-evidence.md).
+
+### Health import and deletion-cleanup boundary (#176, #215, #177)
+
+`SeparatedHealthWorkerTests` uses cloud-disabled synthetic stores and a fake Health
+client to check imported-row non-eligibility, consent changes without backfill,
+history removal during upload, and durable cleanup after reopen/authorization failure.
+Run alongside `SeparatedDrinkSaveTests` and `SeparatedDrinkDeletionTests` in hosted
+unit CI. No personal Health data or device fixture reset is required.
+
+The partial-import characterization test deliberately demonstrates the current hazard:
+recovery assumes authoritative local history and interprets missing rows as deletion.
+Its passing result does **not** authorize attaching the default Health processing to an incomplete
+cloud replica. Explicit `.incompleteReplica` tests now cover missing-row deferral, delayed
+arrival after restart, durable deletion markers during upload and cleanup retries.
+This policy still needs real cloud deletion delivery and account isolation before integration. See [the evidence and limitations](review/176/development-cloudkit-evidence.md).
+These tests model delivered history changes directly, not CloudKit delivery itself.
+
+
 For contributor-led local testing, open the shared `Watered` scheme in Xcode and use Product > Test or the test navigator for a focused selection. The selected runtime and toolchain should be recorded with the result.
 
 Agent-run simulator suites default to hosted GitHub Actions. [Continuous Integration](Continuous-Integration.md) owns the pinned environment, execution limits, manual-run instructions and artifact retrieval. `Scripts/CI/run-ios-tests.sh` explicitly refuses local/self-hosted execution; do not bypass that guard.
@@ -1135,3 +1154,16 @@ No simulator test suite or app was launched; no persistent store or cloud connec
 was opened. No application code changed, so existing suites were not repeated.
 Whitespace and local evidence-link checks passed. Signed-device model inspection and
 CloudKit server validation are not established by these simulator probes.
+
+### Migrate a pre-release install to Development iCloud (#226)
+
+With the intended iCloud account signed in, run the Development-signed Debug
+app with `-enableDevelopmentCloudHistory`. Watered copies the current local
+history once into its sync store and retains the original database and
+device-local Health store. Later ordinary
+Debug launches reuse the published store. The existing Development container
+can also import earlier synthetic drinks.
+
+Confirm **iCloud Development** appears on Today, then check one of your
+existing drinks in Stats and in the Development private database. The card
+means the local copy opened for sync. CloudKit Console confirms upload.

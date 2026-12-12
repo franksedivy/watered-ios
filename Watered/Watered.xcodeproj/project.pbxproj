@@ -62,6 +62,12 @@
 		212000000000000000000210 /* WatchLiquidMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000110 /* WatchLiquidMotion.swift */; };
 		212000000000000000000211 /* LiquidUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000111 /* LiquidUnit.swift */; };
 		212000000000000000000212 /* VolumeFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000112 /* VolumeFormatter.swift */; };
+		212000000000000000000213 /* WatchTodayHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000113 /* WatchTodayHistory.swift */; };
+		212000000000000000000214 /* HydrationTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000114 /* HydrationTracker.swift */; };
+		212000000000000000000215 /* AppSettingsResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000115 /* AppSettingsResolver.swift */; };
+		212000000000000000000216 /* DrinkCategoryIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000116 /* DrinkCategoryIcon.swift */; };
+		212000000000000000000217 /* DrinkCatalogue in Resources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000117 /* DrinkCatalogue */; };
+		212000000000000000000218 /* DrinkCategorySymbols.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000118 /* DrinkCategorySymbols.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -152,10 +158,17 @@
 		212000000000000000000110 /* WatchLiquidMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchLiquidMotion.swift; path = Watered/Watch/ViewData/WatchLiquidMotion.swift; sourceTree = SOURCE_ROOT; };
 		212000000000000000000111 /* LiquidUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LiquidUnit.swift; path = Watered/Models/LiquidUnit.swift; sourceTree = SOURCE_ROOT; };
 		212000000000000000000112 /* VolumeFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VolumeFormatter.swift; path = Watered/Utilities/VolumeFormatter.swift; sourceTree = SOURCE_ROOT; };
+		C143349A30C62C7800CC1263 /* WateredWatch-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "WateredWatch-Info.plist"; sourceTree = "<group>"; };
 		C16E611E3071A19E00B1DD04 /* Watered.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = Watered.xctestplan; sourceTree = "<group>"; };
 		C1F5F0B52FEE623F00B03450 /* Watered.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Watered.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C1F5F0C22FEE624000B03450 /* WateredTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WateredTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C1F5F0CC2FEE624000B03450 /* WateredUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WateredUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		212000000000000000000113 /* WatchTodayHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchTodayHistory.swift; path = Watered/Watch/Persistence/WatchTodayHistory.swift; sourceTree = SOURCE_ROOT; };
+		212000000000000000000114 /* HydrationTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HydrationTracker.swift; path = Watered/Models/HydrationTracker.swift; sourceTree = SOURCE_ROOT; };
+		212000000000000000000115 /* AppSettingsResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppSettingsResolver.swift; path = Watered/Persistence/AppSettingsResolver.swift; sourceTree = SOURCE_ROOT; };
+		212000000000000000000116 /* DrinkCategoryIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DrinkCategoryIcon.swift; path = Watered/Views/Shared/DrinkCategoryIcon.swift; sourceTree = SOURCE_ROOT; };
+		212000000000000000000117 /* DrinkCatalogue */ = {isa = PBXFileReference; lastKnownFileType = folder; name = DrinkCatalogue; path = Watered/Resources/DrinkCatalogue; sourceTree = SOURCE_ROOT; };
+		212000000000000000000118 /* DrinkCategorySymbols.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = DrinkCategorySymbols.xcassets; path = Watered/Resources/DrinkCategorySymbols.xcassets; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -268,6 +281,12 @@
 		C1DF38E430C33C2F00432CEF /* Recovered References */ = {
 			isa = PBXGroup;
 			children = (
+				212000000000000000000113 /* WatchTodayHistory.swift */,
+				212000000000000000000114 /* HydrationTracker.swift */,
+				212000000000000000000115 /* AppSettingsResolver.swift */,
+				212000000000000000000116 /* DrinkCategoryIcon.swift */,
+				212000000000000000000117 /* DrinkCatalogue */,
+				212000000000000000000118 /* DrinkCategorySymbols.xcassets */,
 				212000000000000000000100 /* WateredWatchApp.swift */,
 				175000000000000000002001 /* WatchStorageDiagnosticView.swift */,
 				175000000000000000002000 /* WatchStorageDiagnostic.swift */,
@@ -305,6 +324,7 @@
 		C1F5F0AC2FEE623F00B03450 = {
 			isa = PBXGroup;
 			children = (
+				C143349A30C62C7800CC1263 /* WateredWatch-Info.plist */,
 				C16E611E3071A19E00B1DD04 /* Watered.xctestplan */,
 				C1F5F0B72FEE623F00B03450 /* Watered */,
 				191000000000000000000050 /* WateredWidget */,
@@ -516,6 +536,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				212000000000000000000217 /* DrinkCatalogue in Resources */,
+				212000000000000000000218 /* DrinkCategorySymbols.xcassets in Resources */,
 				212000000000000000000208 /* Watered.icon in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -584,6 +606,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				212000000000000000000213 /* WatchTodayHistory.swift in Sources */,
+				212000000000000000000214 /* HydrationTracker.swift in Sources */,
+				212000000000000000000215 /* AppSettingsResolver.swift in Sources */,
+				212000000000000000000216 /* DrinkCategoryIcon.swift in Sources */,
 				212000000000000000000200 /* WateredWatchApp.swift in Sources */,
 				175000000000000000003001 /* WatchStorageDiagnosticView.swift in Sources */,
 				175000000000000000003000 /* WatchStorageDiagnostic.swift in Sources */,
@@ -741,10 +767,12 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = Watered;
+				CODE_SIGN_ENTITLEMENTS = Watered/WateredWatchDebug.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = A5EYYY25C3;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "WateredWatch-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Watered Sample";
 				INFOPLIST_KEY_WKApplication = YES;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "com.franksedivy.wateredapp-ios";
@@ -769,10 +797,12 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = Watered;
+				CODE_SIGN_ENTITLEMENTS = Watered/WateredWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = A5EYYY25C3;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "WateredWatch-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Watered Sample";
 				INFOPLIST_KEY_WKApplication = YES;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "com.franksedivy.wateredapp-ios";
@@ -924,7 +954,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = Watered;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
-				CODE_SIGN_ENTITLEMENTS = Watered/Watered.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Watered/WateredDebug.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer";
 				CODE_SIGN_STYLE = Manual;
 				DEVELOPMENT_TEAM = "";
@@ -965,8 +995,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = Watered/Watered.entitlements;
-				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer";
-				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = "";
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = A5EYYY25C3;
 				ENABLE_PREVIEWS = YES;
@@ -982,8 +1011,6 @@
 				MARKETING_VERSION = 0.7;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.franksedivy.wateredapp-ios";
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				PROVISIONING_PROFILE_SPECIFIER = "";
-				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "Frank's Dev Profile";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;

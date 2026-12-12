@@ -114,6 +114,15 @@ final class PersistentDrinkEntry {
         self.catalogueSchemaVersion = snapshot.catalogueSchemaVersion
     }
 
+    /// Selects one visible captured entry per UUID. Any retained deletion marker hides the group.
+    @MainActor
+    static func visibleEntries(in rows: [PersistentDrinkEntry]) -> [DrinkEntry] {
+        Dictionary(grouping: rows, by: \.id).values.compactMap { copies in
+            guard !copies.contains(where: { $0.deletedAt != nil }) else { return nil }
+            return copies.compactMap { $0.drinkEntry() }.max { $0.updatedAt < $1.updatedAt }
+        }
+    }
+
     /// Restores a visible entry entirely from saved facts, without a catalogue lookup or recalculation.
     ///
     /// - Returns: The restored entry, or nil when the record is intentionally hidden by `deletedAt`,

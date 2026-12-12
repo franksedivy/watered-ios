@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import SwiftData
 
-/// Owns separate local history and Health stores. Neither configuration enables CloudKit.
+/// Owns the history store and a separate device-local Health store.
 @MainActor @Observable
 final class AppStores {
     let history: ModelContainer
@@ -11,9 +11,49 @@ final class AppStores {
     enum CopyCheckpoint { case historySaved, healthSaved, beforePublish }
     enum OpenError: Error { case incompleteStores, countMismatch }
 
+    static let productionHistoryDirectoryName = "WateredProductionHistory-v1"
+    static let developmentHistoryDirectoryName = "WateredDevelopmentHistory-v1"
+
     private init(history: ModelContainer, health: ModelContainer) {
         self.history = history
         self.health = health
+    }
+
+    /// Publishes a copy of committed local history before opening it for sync.
+    /// - Parameters:
+    ///   - local: Existing stores, with app writers and the Health worker stopped.
+    ///   - directory: Dedicated destination on the same volume as its staging directory.
+    ///   - cloud: Explicit private container, or disabled for local verification.
+    /// - Returns: The migrated history and the original device-local Health container.
+    /// - Throws: Copy, publication or store opening errors. The source remains available.
+    static func openCloudHistory(from local: AppStores, in directory: URL,
+                                       cloud: ModelConfiguration.CloudKitDatabase) throws -> AppStores {
+        let schema = Schema(SharedHistorySchema.models)
+        let configurationName = directory.lastPathComponent == productionHistoryDirectoryName
+            ? "WateredProductionHistory" : "WateredDevelopmentHistory"
+        func openHistory(in folder: URL, cloud: ModelConfiguration.CloudKitDatabase) throws -> ModelContainer {
+            try ModelContainer(for: schema, configurations: ModelConfiguration(
+                configurationName, schema: schema, url: folder.appendingPathComponent("history.store"),
+                cloudKitDatabase: cloud))
+        }
+
+        if try exists(directory) {
+            guard try exists(directory.appendingPathComponent("history.store")) else {
+                throw OpenError.incompleteStores
+            }
+        } else {
+            let staging = directory.deletingLastPathComponent()
+                .appendingPathComponent("Watered-history-staging-" + UUID().uuidString, isDirectory: true)
+            let files = FileManager.default
+            try files.createDirectory(at: staging, withIntermediateDirectories: false)
+            defer { try? files.removeItem(at: staging) }
+            try autoreleasepool {
+                try HistoryMigration.copy(from: local.history, to: openHistory(in: staging, cloud: .none))
+            }
+            try files.moveItem(at: staging, to: directory)
+            wateredLog("Cloud history copy published; original stores retained.")
+        }
+        return try AppStores(history: openHistory(in: directory, cloud: cloud), health: local.health)
     }
 
     /// Opens published stores or makes a one-time copy while retaining the original database.
@@ -58,7 +98,7 @@ final class AppStores {
     /// - Parameter url: Store file or directory to inspect.
     /// - Returns: False only for an explicit missing-path error.
     /// - Throws: Other filesystem errors, including permission/protection failures.
-    private static func exists(_ url: URL) throws -> Bool {
+    static func exists(_ url: URL) throws -> Bool {
         do {
             _ = try FileManager.default.attributesOfItem(atPath: url.path)
             return true
