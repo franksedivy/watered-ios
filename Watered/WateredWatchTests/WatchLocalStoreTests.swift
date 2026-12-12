@@ -66,6 +66,36 @@ struct WatchLocalStoreTests {
         }
     }
 
+    @Test func todayUsesSyncedPreferencesAndCountsVisibleUUIDOnce() throws {
+        let store = try WatchLocalStore(inMemory: true)
+        let context = ModelContext(store.container)
+        let drink = entry()
+        context.insert(PersistentDrinkEntry(drinkEntry: drink))
+        context.insert(PersistentDrinkEntry(drinkEntry: drink))
+        try context.save()
+        #expect(try WatchTodayHistory.load(from: store.container) == nil)
+
+        context.insert(PersistentAppSettings(displayUnitID: "usFluidOunces", dailyGoalValue: 3100,
+                                             dailyGoalUnitID: "milliliters"))
+        try context.save()
+        let imported = try #require(try WatchTodayHistory.load(from: store.container))
+        let today = imported.snapshot(at: drink.loggedAt)
+        #expect(imported.settings.displayUnit == .usFluidOunces)
+        #expect(today.goalVolume.value == 3100)
+        #expect(today.drinkCount == 1)
+        #expect(today.totalHydrationVolume?.value == -25)
+        let tomorrow = try #require(Calendar.current.date(byAdding: .day, value: 1, to: drink.loggedAt))
+        #expect(imported.snapshot(at: tomorrow).drinkCount == 0)
+
+        let marker = PersistentDrinkEntry(drinkEntry: drink)
+        marker.deletedAt = drink.updatedAt
+        context.insert(marker)
+        try context.save()
+        let afterDeletion = try #require(try WatchTodayHistory.load(from: store.container))
+        #expect(afterDeletion.snapshot(at: drink.loggedAt).drinkCount == 0)
+        #expect(try context.fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 3)
+    }
+
     /// Saves and releases all contexts before opening a new container; throws on persistence failure.
     private func saveAndRelease(_ entry: DrinkEntry, at url: URL) throws {
         try WatchLocalStore(url: url).save(entry)

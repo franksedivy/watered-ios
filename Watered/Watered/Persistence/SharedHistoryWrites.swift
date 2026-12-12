@@ -61,11 +61,7 @@ final class SharedHistoryWrites {
     /// - Throws: Fetch errors; callers must retain their previous display rather than show false emptiness.
     func visibleDrinks() throws -> [DrinkEntry] {
         let rows = try ModelContext(history).fetch(FetchDescriptor<PersistentDrinkEntry>())
-        let visible: [DrinkEntry] = Dictionary(grouping: rows, by: \.id).values.compactMap { copies in
-            guard !copies.contains(where: { $0.deletedAt != nil }) else { return nil }
-            return copies.compactMap { $0.drinkEntry() }.max { $0.updatedAt < $1.updatedAt }
-        }
-        return visible.sorted {
+        return PersistentDrinkEntry.visibleEntries(in: rows).sorted {
             if $0.loggedAt != $1.loggedAt { return $0.loggedAt < $1.loggedAt }
             return $0.id.uuidString < $1.id.uuidString
         }

@@ -86,7 +86,7 @@ struct WateredApp: App {
             let local = try Self.openDefaultStores(isolated: usesIsolatedStorage, healthClient: healthClient)
             if let syncDirectory {
                 stores = try AppStores.openCloudHistory(from: local, in: syncDirectory,
-                    cloud: .private(AppStores.historyContainerIdentifier))
+                    cloud: .private(SharedHistorySchema.containerIdentifier))
             } else {
                 stores = local
             }

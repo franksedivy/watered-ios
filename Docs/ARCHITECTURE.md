@@ -139,9 +139,8 @@ not validate a CloudKit environment. Opening errors fail visibly without reset.
 
 The Watch save boundary uses a fresh context, rejects duplicate IDs and rolls back
 failed insertions. It preserves resolved snapshots without catalogue lookup or Health
-work. Today remains entirely sample-driven and never calls the save API; opening the
-store does not seed synthetic drinks into real storage. No Watch widget access or
-entitlements are introduced. Future widget storage must remain local to the Watch.
+work. The Debug storage diagnostic uses this local path. Watch Today uses its own
+replica and never calls the save API. Future widget storage must remain local to the Watch.
 
 ### Development CloudKit history (#176)
 
@@ -364,7 +363,7 @@ No imported personal file, fixed incident selection, device gate or recovery lau
 argument is part of the reusable tool. See [Testing](TESTING.md#debug-health-recovery-207)
 for verification and the current-source/iCloud limitations.
 
-## Watch Today review foundation (#211, #212; parent #210)
+## Watch Today (#211, #212, #176)
 
 `Watch/` follows the app's responsibility-based folders: `App`, `Views`,
 `ViewData` and `PreviewData`. The `WateredWatch` target explicitly compiles these
@@ -372,10 +371,13 @@ files with the existing `HydrationSnapshot`, `DrinkBreakdown`, `VolumeCalculatio
 `ProgressFormatter`, `LiquidUnit` and `VolumeFormatter` sources. The iPhone target excludes the Watch entry point,
 view and fixtures; it includes the pure presentation for unit coverage.
 
-This is a sample-only app with its own shared scheme, targeting watchOS 27.0+.
-It runs directly from Xcode; embedding/paired distribution is not configured yet.
-There is no Watch store, catalogue, cloud client, Health access or drink history.
-Menu → Sample states selects fixtures. Add and Menu → Today’s drinks open temporary explanations.
+The Watch scheme targets watchOS 27.0+ and runs directly from Xcode.
+The Watch Today UI reads from a dedicated shared-history replica. Debug uses
+Development and Release uses Production. Today uses the existing hydration
+calculation and rereads committed history after a cloud import or foreground return.
+A retained deletion marker hides all copies of the same drink. Before preferences
+arrive, the screen shows that it is waiting for iCloud history.
+Debug launches with a named Watch sample still open the visual review UI.
 The Watch target uses a temporary build number of 1 and marketing version 0.7,
 with the existing Watered icon resource. Release numbering remains integration work.
 
@@ -385,9 +387,8 @@ label and no liquid; negative estimates clamp only for display. Review fixtures
 use a 2100ml goal. The goal reuses the iPhone unit model and volume formatter
 for ml, US fluid ounces and imperial fluid ounces. The side ruler keeps compact
 labels (l for metric, oz for US/imperial) and 1/2/5 intervals in the selected system; labels near the clock are omitted. Menu → Sample states
-contains a temporary, nonpersistent sample iPhone-unit selector. The intended source
-of truth is the iPhone preference, not an independent Watch setting; preference
-transport and calendar/restoration semantics are not connected in this slice.
+contains a nonpersistent unit selector used only in sample mode. The live view
+uses the iPhone’s saved goal and display unit.
 
 The removable `WatchLiquidSurface` view owns the Depth-inspired two-layer wave
 experiment, driven only by display fraction and activity. Its isolated

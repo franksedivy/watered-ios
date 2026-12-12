@@ -1,7 +1,53 @@
+import CoreData
+import SwiftData
 import SwiftUI
 
-/// Sample-driven Watch Today screen with temporary routes and Crown-controlled hydration.
-/// Display-unit selection is review tooling, not a saved independent Watch preference.
+/// Refreshes the read-only Watch replica after cloud imports and when the app becomes active.
+struct WatchSyncedTodayView: View {
+    let container: ModelContainer
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var history: WatchTodayHistory?
+    @State private var failedToRead = false
+
+    var body: some View {
+        Group {
+            if let history {
+                TimelineView(.everyMinute) { timeline in
+                    WatchTodayView(snapshot: history.snapshot(at: timeline.date),
+                        displayUnit: history.settings.displayUnit,
+                        showingSavedHistory: failedToRead)
+                }
+            } else {
+                ContentUnavailableView(
+                    failedToRead ? "iCloud history unavailable" : "Waiting for iCloud history",
+                    systemImage: failedToRead ? "icloud.slash" : "icloud.and.arrow.down"
+                )
+            }
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active { reload() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSPersistentCloudKitContainer.eventChangedNotification)
+            .receive(on: RunLoop.main)) { notification in
+                guard let event = notification.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
+                    as? NSPersistentCloudKitContainer.Event, event.type == .import,
+                    event.endDate != nil else { return }
+                reload()
+            }
+    }
+
+    private func reload() {
+        do {
+            history = try WatchTodayHistory.load(from: container)
+            failedToRead = false
+        } catch {
+            failedToRead = true
+            wateredLog("Watch shared history could not be read.")
+        }
+    }
+}
+
+/// Watch Today layout shared by the read-only sync screen and sample review mode.
 struct WatchTodayView: View {
     /// System indication that the display is in a reduced-luminance state.
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
@@ -30,16 +76,34 @@ struct WatchTodayView: View {
     /// Focus ownership for sample Crown adjustments.
     @FocusState private var isCrownFocused: Bool
 
+    private let syncedSnapshot: HydrationSnapshot?
+    private let showingSavedHistory: Bool
+    private let syncedDisplayUnit: LiquidUnit?
+
     /// Initializes session-only review state.
     ///
     /// - Parameters:
     ///   - sample: Initial synthetic hydration state; defaults to Partial.
     ///   - displayUnit: Initial sample iPhone unit; defaults to millilitres.
     init(sample: WatchTodaySample = .partial, displayUnit: LiquidUnit = .milliliters) {
+        syncedSnapshot = nil
+        showingSavedHistory = false
+        syncedDisplayUnit = nil
         _sample = State(initialValue: sample)
         _displayUnit = State(initialValue: displayUnit)
         _crownProgress = State(initialValue: max(0, sample.snapshot.hydrationProgress ?? 0))
     }
+
+    /// Presents real hydration with read-only placeholder routes and no Crown override.
+    init(snapshot: HydrationSnapshot, displayUnit: LiquidUnit, showingSavedHistory: Bool) {
+        syncedSnapshot = snapshot
+        self.showingSavedHistory = showingSavedHistory
+        _displayUnit = State(initialValue: .milliliters)
+        _crownProgress = State(initialValue: 0)
+        syncedDisplayUnit = displayUnit
+    }
+
+    private var isSample: Bool { syncedSnapshot == nil }
 
     /// Temporary sheet destinations; diagnostic writes are isolated from real history.
     private enum Route: String, Identifiable {
@@ -51,9 +115,9 @@ struct WatchTodayView: View {
 
     /// Derived values from the named fixture or the current Crown override.
     private var presentation: WatchTodayPresentation {
-        WatchTodayPresentation(snapshot: hasCrownOverride
+        WatchTodayPresentation(snapshot: syncedSnapshot ?? (hasCrownOverride
             ? WatchTodaySample.snapshot(progress: crownProgress)
-            : sample.snapshot, displayUnit: displayUnit)
+            : sample.snapshot), displayUnit: syncedDisplayUnit ?? displayUnit)
     }
     /// Session-only progress binding clamped to 0–150%; writes activate the Crown override.
     private var sampleProgress: Binding<Double> {
@@ -90,7 +154,6 @@ struct WatchTodayView: View {
             todayContent
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        // Reserve the opposite corner so watchOS centres its own clock.
                         Color.clear
                             .frame(width: 32, height: 32)
                             .allowsHitTesting(false)
@@ -123,36 +186,13 @@ struct WatchTodayView: View {
                 }
                 summaryContainer {
                     VStack(alignment: .trailing, spacing: 0) {
-                        VStack(alignment: .trailing, spacing: 0) {
-                            Text(presentation.progressText)
-                                .font(.system(size: min(geometry.size.width * 0.30, 66), weight: .regular, design: .rounded))
-                                .minimumScaleFactor(0.45)
-                                .lineLimit(1)
-                            Text(presentation.goalText)
-                                .font(.system(size: goalFontSize))
+                        summaryWithControls(width: geometry.size.width)
+                            .padding(.horizontal, typeSize.isAccessibilitySize ? 0 : 8)
+                        if showingSavedHistory {
+                            Text("Showing saved history")
+                                .font(.footnote)
                                 .multilineTextAlignment(.trailing)
-                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        .watchLiquidText(liquidEffect)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Sample hydration: \(presentation.progressText). \(presentation.goalText)")
-                        .accessibilityHint("Turn the Digital Crown to adjust the sample hydration level.")
-                        .accessibilityAdjustableAction { direction in
-                            switch direction {
-                            case .increment: sampleProgress.wrappedValue += 0.05
-                            case .decrement: sampleProgress.wrappedValue -= 0.05
-                            @unknown default: break
-                            }
-                        }
-                        .focusable(route == nil && !dimmed)
-                        .focused($isCrownFocused)
-                        .focusEffectDisabled()
-                        .digitalCrownRotation(
-                            crownInput, from: 0, through: 1.5 * crownTravelScale,
-                            sensitivity: .low, isContinuous: false,
-                            isHapticFeedbackEnabled: false
-                        )
-                        .padding(.horizontal, typeSize.isAccessibilitySize ? 0 : 8)
                     }
                     // Anchor below the toolbar; larger goal text expands downwards.
                     .frame(maxWidth: .infinity, alignment: .topTrailing)
@@ -170,34 +210,72 @@ struct WatchTodayView: View {
             }
             .ignoresSafeArea(.container, edges: .bottom)
         }
-        .onAppear { isCrownFocused = true }
+        .onAppear { isCrownFocused = isSample }
         .onChange(of: route) { _, route in
-            isCrownFocused = route == nil && !dimmed
+            isCrownFocused = isSample && route == nil && !dimmed
         }
         .onChange(of: dimmed) { _, dimmed in
-            isCrownFocused = !dimmed && route == nil
+            isCrownFocused = isSample && !dimmed && route == nil
         }
         .sheet(item: $route) { route in
             switch route {
             case .add:
-                placeholder(title: "Add Drink", message: "Temporary preview route. Drink selection and saving are coming in a separate design.")
+                placeholder(title: "Add Drink", message: "Adding drinks from Apple Watch is coming later.")
             case .menu:
                 NavigationStack {
                     List {
                         NavigationLink("Today's drinks") {
-                            placeholder(title: "Today's drinks", message: "Temporary preview route. This sample screen has no saved drink history.")
+                            placeholder(title: "Today's drinks", message: "The drink list is coming later. For now, view today’s drinks on iPhone.")
                         }
-                        #if DEBUG
-                        NavigationLink("Storage check") { WatchStorageDiagnosticView() }
-                        #endif
-                        NavigationLink("Sample states") {
-                            samplePicker
-                                .navigationTitle("Samples")
+                        if isSample {
+                            #if DEBUG
+                            NavigationLink("Storage check") { WatchStorageDiagnosticView() }
+                            #endif
+                            NavigationLink("Sample states") {
+                                samplePicker
+                                    .navigationTitle("Samples")
+                            }
                         }
                     }
                     .navigationTitle("Menu")
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func summaryWithControls(width: CGFloat) -> some View {
+        let summary = VStack(alignment: .trailing, spacing: 0) {
+            Text(presentation.progressText)
+                .font(.system(size: min(width * 0.30, 66), weight: .regular, design: .rounded))
+                .minimumScaleFactor(0.45)
+                .lineLimit(1)
+            Text(presentation.goalText)
+                .font(.system(size: goalFontSize))
+                .multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .watchLiquidText(liquidEffect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Hydration: \(presentation.progressText). \(presentation.goalText)")
+
+        if isSample {
+            summary
+                .accessibilityHint("Turn the Digital Crown to adjust the sample hydration level.")
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: sampleProgress.wrappedValue += 0.05
+                    case .decrement: sampleProgress.wrappedValue -= 0.05
+                    @unknown default: break
+                    }
+                }
+                .focusable(route == nil && !dimmed)
+                .focused($isCrownFocused)
+                .focusEffectDisabled()
+                .digitalCrownRotation(crownInput, from: 0, through: 1.5 * crownTravelScale,
+                    sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: false)
+        } else {
+            summary
         }
     }
 

@@ -11,7 +11,6 @@ final class AppStores {
     enum CopyCheckpoint { case historySaved, healthSaved, beforePublish }
     enum OpenError: Error { case incompleteStores, countMismatch }
 
-    static let historyContainerIdentifier = "iCloud.com.franksedivy.wateredapp-ios"
     static let productionHistoryDirectoryName = "WateredProductionHistory-v1"
     static let developmentHistoryDirectoryName = "WateredDevelopmentHistory-v1"
 
