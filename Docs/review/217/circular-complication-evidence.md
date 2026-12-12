@@ -61,8 +61,8 @@ captured; visual approval alone does not establish refresh or tap acceptance.
 - Plist lint, full diff review and whitespace checks passed.
 
 The verified local Watch app/extension version is 0.7 (1), retaining the existing
-Watch numbering contract. `BuildNumber.txt` was checked at 446 during PR preparation;
-its unrelated local iPhone counter change is excluded from this PR.
+Watch numbering contract. `BuildNumber.txt` records the final local counter, 446, in this PR. This global
+counter is separate from the existing Watch app/extension version 0.7 (1).
 
 ## Remaining checks
 
