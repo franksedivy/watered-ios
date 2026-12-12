@@ -84,6 +84,11 @@ struct WatchLocalStoreTests {
         #expect(today.goalVolume.value == 3100)
         #expect(today.drinkCount == 1)
         #expect(today.totalHydrationVolume?.value == -25)
+        let listedDrink = try #require(imported.drinks(on: drink.loggedAt).first)
+        #expect(listedDrink.id == drink.id)
+        #expect(listedDrink.displayName == "Captured")
+        #expect(listedDrink.amount.value == 250)
+        #expect(listedDrink.loggedAt == drink.loggedAt)
         let tomorrow = try #require(Calendar.current.date(byAdding: .day, value: 1, to: drink.loggedAt))
         #expect(imported.snapshot(at: tomorrow).drinkCount == 0)
 
@@ -92,6 +97,7 @@ struct WatchLocalStoreTests {
         context.insert(marker)
         try context.save()
         let afterDeletion = try #require(try WatchTodayHistory.load(from: store.container))
+        #expect(afterDeletion.drinks(on: drink.loggedAt).isEmpty)
         #expect(afterDeletion.snapshot(at: drink.loggedAt).drinkCount == 0)
         #expect(try context.fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 3)
     }

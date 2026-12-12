@@ -17,9 +17,18 @@ struct WatchTodayHistory {
         return WatchTodayHistory(settings: settings, entries: PersistentDrinkEntry.visibleEntries(in: rows))
     }
 
-    /// Summarizes saved entries for the supplied local calendar day.
+    /// Returns visible drinks for the supplied local day, newest first.
+    func drinks(on date: Date, calendar: Calendar = .autoupdatingCurrent) -> [DrinkEntry] {
+        entries.filter { calendar.isDate($0.loggedAt, inSameDayAs: date) }
+            .sorted {
+                if $0.loggedAt != $1.loggedAt { return $0.loggedAt > $1.loggedAt }
+                return $0.id.uuidString < $1.id.uuidString
+            }
+    }
+
+    /// Summarizes the same local-day entries shown in Today’s Drinks.
     func snapshot(at date: Date, calendar: Calendar = .autoupdatingCurrent) -> HydrationSnapshot {
-        let today = entries.filter { calendar.isDate($0.loggedAt, inSameDayAs: date) }
-        return HydrationTracker(entries: today, dailyGoal: settings.dailyHydrationGoal).snapshot
+        HydrationTracker(entries: drinks(on: date, calendar: calendar),
+                         dailyGoal: settings.dailyHydrationGoal).snapshot
     }
 }

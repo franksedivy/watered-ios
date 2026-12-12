@@ -363,7 +363,7 @@ No imported personal file, fixed incident selection, device gate or recovery lau
 argument is part of the reusable tool. See [Testing](TESTING.md#debug-health-recovery-207)
 for verification and the current-source/iCloud limitations.
 
-## Watch Today (#211, #212, #176)
+## Watch Today (#211, #212, #214, #176)
 
 `Watch/` follows the app's responsibility-based folders: `App`, `Views`,
 `ViewData` and `PreviewData`. The `WateredWatch` target explicitly compiles these
@@ -375,9 +375,14 @@ The Watch scheme targets watchOS 27.0+ and runs directly from Xcode.
 The Watch Today UI reads from a dedicated shared-history replica. Debug uses
 Development and Release uses Production. Today uses the existing hydration
 calculation and rereads committed history after a cloud import or foreground return.
+Today’s Drinks is the next vertical page after the overview and uses the same day
+and visible entries as hydration progress. It shows name, amount in the iPhone’s
+display unit, and time, newest first.
 A retained deletion marker hides all copies of the same drink. Before preferences
 arrive, the screen shows that it is waiting for iCloud history.
-Debug launches with a named Watch sample still open the visual review UI.
+The Watch simulator seeds today’s example drinks in memory and uses the same
+vertical pages as the live view. Debug launches with a named Watch sample still
+open the separate visual review UI.
 The Watch target uses a temporary build number of 1 and marketing version 0.7,
 with the existing Watered icon resource. Release numbering remains integration work.
 

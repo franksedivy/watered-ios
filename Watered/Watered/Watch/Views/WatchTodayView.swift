@@ -15,7 +15,8 @@ struct WatchSyncedTodayView: View {
                 TimelineView(.everyMinute) { timeline in
                     WatchTodayView(snapshot: history.snapshot(at: timeline.date),
                         displayUnit: history.settings.displayUnit,
-                        showingSavedHistory: failedToRead)
+                        showingSavedHistory: failedToRead,
+                        drinks: history.drinks(on: timeline.date))
                 }
             } else {
                 ContentUnavailableView(
@@ -67,6 +68,7 @@ struct WatchTodayView: View {
     @State private var displayUnit: LiquidUnit
     /// Currently presented temporary sheet, or nil on Today.
     @State private var route: Route?
+    @State private var page: Page = .overview
     /// Unpersisted hydration fraction adjusted with the Crown.
     @State private var crownProgress: Double
     /// Whether Crown input replaces the named fixture for presentation.
@@ -79,6 +81,7 @@ struct WatchTodayView: View {
     private let syncedSnapshot: HydrationSnapshot?
     private let showingSavedHistory: Bool
     private let syncedDisplayUnit: LiquidUnit?
+    private let drinks: [DrinkEntry]
 
     /// Initializes session-only review state.
     ///
@@ -89,21 +92,28 @@ struct WatchTodayView: View {
         syncedSnapshot = nil
         showingSavedHistory = false
         syncedDisplayUnit = nil
+        drinks = []
         _sample = State(initialValue: sample)
         _displayUnit = State(initialValue: displayUnit)
         _crownProgress = State(initialValue: max(0, sample.snapshot.hydrationProgress ?? 0))
     }
 
-    /// Presents real hydration with read-only placeholder routes and no Crown override.
-    init(snapshot: HydrationSnapshot, displayUnit: LiquidUnit, showingSavedHistory: Bool) {
+    /// Presents the live overview and its read-only drinks page.
+    init(snapshot: HydrationSnapshot, displayUnit: LiquidUnit, showingSavedHistory: Bool,
+         drinks: [DrinkEntry]) {
         syncedSnapshot = snapshot
         self.showingSavedHistory = showingSavedHistory
         _displayUnit = State(initialValue: .milliliters)
         _crownProgress = State(initialValue: 0)
         syncedDisplayUnit = displayUnit
+        self.drinks = drinks
     }
 
     private var isSample: Bool { syncedSnapshot == nil }
+
+    private enum Page: Hashable {
+        case overview, drinks
+    }
 
     /// Temporary sheet destinations; diagnostic writes are isolated from real history.
     private enum Route: String, Identifiable {
@@ -148,31 +158,69 @@ struct WatchTodayView: View {
     /// Whether inactive or luminance-reduced presentation should suppress decorative water.
     private var dimmed: Bool { isLuminanceReduced || scenePhase != .active }
 
-    /// Native navigation shell with the system clock and accessible main-menu control.
+    /// Native navigation shell with page-specific actions beside the system clock.
     var body: some View {
         NavigationStack {
-            todayContent
+            pages
                 .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Color.clear
-                            .frame(width: 32, height: 32)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        if opaqueControls {
-                            circleButton("list.bullet", label: "Main menu", route: .menu, size: 32)
-                                .foregroundStyle(dimmed ? .white : .black)
-                        } else {
-                            Button { route = .menu } label: {
-                                Image(systemName: "list.bullet")
+                    if isSample || page == .drinks {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Color.clear
+                                .frame(width: 32, height: 32)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            let destination: Route = isSample ? .menu : .add
+                            let symbol = isSample ? "list.bullet" : "plus"
+                            let label = isSample ? "Main menu" : "Add drink"
+                            if opaqueControls {
+                                circleButton(symbol, label: label, route: destination, size: 32)
+                                    .foregroundStyle(dimmed ? .white : .black)
+                            } else {
+                                Button { route = destination } label: {
+                                    Image(systemName: symbol)
+                                }
+                                .accessibilityLabel(label)
+                                .foregroundStyle(isSample && !dimmed ? Color.black : Color.primary)
                             }
-                            .accessibilityLabel("Main menu")
-                            .foregroundStyle(dimmed ? .white : .black)
                         }
                     }
                 }
                 .toolbarBackground(.hidden, for: .navigationBar)
+                .sheet(item: $route) { route in
+                    switch route {
+                    case .add:
+                        placeholder(title: "Add Drink", message: "Adding drinks from Apple Watch is coming later.")
+                    case .menu:
+                        NavigationStack {
+                            List {
+                                #if DEBUG
+                                NavigationLink("Storage check") { WatchStorageDiagnosticView() }
+                                #endif
+                                NavigationLink("Sample states") {
+                                    samplePicker
+                                        .navigationTitle("Samples")
+                                }
+                            }
+                            .navigationTitle("Menu")
+                        }
+                    }
+                }
+        }
+    }
+
+    @ViewBuilder
+    private var pages: some View {
+        if let syncedDisplayUnit {
+            TabView(selection: $page) {
+                todayContent.tag(Page.overview)
+                WatchTodayDrinksView(drinks: drinks, displayUnit: syncedDisplayUnit)
+                    .tag(Page.drinks)
+            }
+            .tabViewStyle(.verticalPage)
+        } else {
+            todayContent
         }
     }
 
@@ -216,30 +264,6 @@ struct WatchTodayView: View {
         }
         .onChange(of: dimmed) { _, dimmed in
             isCrownFocused = isSample && !dimmed && route == nil
-        }
-        .sheet(item: $route) { route in
-            switch route {
-            case .add:
-                placeholder(title: "Add Drink", message: "Adding drinks from Apple Watch is coming later.")
-            case .menu:
-                NavigationStack {
-                    List {
-                        NavigationLink("Today's drinks") {
-                            placeholder(title: "Today's drinks", message: "The drink list is coming later. For now, view today’s drinks on iPhone.")
-                        }
-                        if isSample {
-                            #if DEBUG
-                            NavigationLink("Storage check") { WatchStorageDiagnosticView() }
-                            #endif
-                            NavigationLink("Sample states") {
-                                samplePicker
-                                    .navigationTitle("Samples")
-                            }
-                        }
-                    }
-                    .navigationTitle("Menu")
-                }
-            }
         }
     }
 
@@ -416,6 +440,72 @@ struct WatchTodayView: View {
         .ignoresSafeArea()
     }
 
+}
+
+/// The second Today page scrolls long histories with the same Digital Crown gesture.
+private struct WatchTodayDrinksView: View {
+    let drinks: [DrinkEntry]
+    let displayUnit: LiquidUnit
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                Text("Today’s Drinks")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                if drinks.isEmpty {
+                    Text("No drinks to show")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(drinks) { drink in
+                        let category = Self.categoryIDs[drink.drinkID]
+                        let tint = DrinkCategoryIcon.tint(for: category)
+                        HStack(alignment: .top, spacing: 8) {
+                            DrinkCategoryIcon(categoryID: category)
+                                .foregroundStyle(tint)
+                                .frame(width: 28, height: 28)
+                                .background(tint.opacity(0.16), in: Circle())
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(drink.displayName)
+                                    .font(.headline)
+                                Text(VolumeFormatter().string(from: drink.amount.volume, displayedAs: displayUnit))
+                                Text(drink.loggedAt, style: .time)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .font(.footnote)
+                        .padding(8)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal)
+        }
+    }
+
+    /// Reads category identifiers from the bundled catalogue for display only.
+    private static let categoryIDs: [String: String] = {
+        struct CategoryReference: Decodable {
+            let id: String
+            let categoryID: String
+        }
+
+        let files = Bundle.main.urls(forResourcesWithExtension: "json", subdirectory: "DrinkCatalogue") ?? []
+        let decoder = JSONDecoder()
+        var categories: [String: String] = [:]
+        for file in files where file.lastPathComponent != "Manifest.json" {
+            guard let data = try? Data(contentsOf: file),
+                  let drinks = try? decoder.decode([CategoryReference].self, from: data) else { continue }
+            for drink in drinks {
+                categories[drink.id] = drink.categoryID
+            }
+        }
+        return categories
+    }()
 }
 
 /// Uses the container's resolved corners; absent corner information leaves a straight scale.

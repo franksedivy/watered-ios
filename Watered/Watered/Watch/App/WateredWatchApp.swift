@@ -32,7 +32,11 @@ struct WateredWatchApp: App {
             cloudKitDatabase: .private(SharedHistorySchema.containerIdentifier))
         #endif
         do {
-            history = try ModelContainer(for: schema, configurations: configuration)
+            let container = try ModelContainer(for: schema, configurations: configuration)
+            #if targetEnvironment(simulator)
+            try WatchTodaySample.seedSimulatorHistory(in: container)
+            #endif
+            history = container
         } catch {
             wateredLog("Watch shared history failed to open.")
             history = nil

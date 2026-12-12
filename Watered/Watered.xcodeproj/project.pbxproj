@@ -65,6 +65,9 @@
 		212000000000000000000213 /* WatchTodayHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000113 /* WatchTodayHistory.swift */; };
 		212000000000000000000214 /* HydrationTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000114 /* HydrationTracker.swift */; };
 		212000000000000000000215 /* AppSettingsResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000115 /* AppSettingsResolver.swift */; };
+		212000000000000000000216 /* DrinkCategoryIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000116 /* DrinkCategoryIcon.swift */; };
+		212000000000000000000217 /* DrinkCatalogue in Resources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000117 /* DrinkCatalogue */; };
+		212000000000000000000218 /* DrinkCategorySymbols.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000118 /* DrinkCategorySymbols.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -163,6 +166,9 @@
 		212000000000000000000113 /* WatchTodayHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchTodayHistory.swift; path = Watered/Watch/Persistence/WatchTodayHistory.swift; sourceTree = SOURCE_ROOT; };
 		212000000000000000000114 /* HydrationTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HydrationTracker.swift; path = Watered/Models/HydrationTracker.swift; sourceTree = SOURCE_ROOT; };
 		212000000000000000000115 /* AppSettingsResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppSettingsResolver.swift; path = Watered/Persistence/AppSettingsResolver.swift; sourceTree = SOURCE_ROOT; };
+		212000000000000000000116 /* DrinkCategoryIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DrinkCategoryIcon.swift; path = Watered/Views/Shared/DrinkCategoryIcon.swift; sourceTree = SOURCE_ROOT; };
+		212000000000000000000117 /* DrinkCatalogue */ = {isa = PBXFileReference; lastKnownFileType = folder; name = DrinkCatalogue; path = Watered/Resources/DrinkCatalogue; sourceTree = SOURCE_ROOT; };
+		212000000000000000000118 /* DrinkCategorySymbols.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = DrinkCategorySymbols.xcassets; path = Watered/Resources/DrinkCategorySymbols.xcassets; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -278,6 +284,9 @@
 				212000000000000000000113 /* WatchTodayHistory.swift */,
 				212000000000000000000114 /* HydrationTracker.swift */,
 				212000000000000000000115 /* AppSettingsResolver.swift */,
+				212000000000000000000116 /* DrinkCategoryIcon.swift */,
+				212000000000000000000117 /* DrinkCatalogue */,
+				212000000000000000000118 /* DrinkCategorySymbols.xcassets */,
 				212000000000000000000100 /* WateredWatchApp.swift */,
 				175000000000000000002001 /* WatchStorageDiagnosticView.swift */,
 				175000000000000000002000 /* WatchStorageDiagnostic.swift */,
@@ -527,6 +536,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				212000000000000000000217 /* DrinkCatalogue in Resources */,
+				212000000000000000000218 /* DrinkCategorySymbols.xcassets in Resources */,
 				212000000000000000000208 /* Watered.icon in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -598,6 +609,7 @@
 				212000000000000000000213 /* WatchTodayHistory.swift in Sources */,
 				212000000000000000000214 /* HydrationTracker.swift in Sources */,
 				212000000000000000000215 /* AppSettingsResolver.swift in Sources */,
+				212000000000000000000216 /* DrinkCategoryIcon.swift in Sources */,
 				212000000000000000000200 /* WateredWatchApp.swift in Sources */,
 				175000000000000000003001 /* WatchStorageDiagnosticView.swift in Sources */,
 				175000000000000000003000 /* WatchStorageDiagnostic.swift in Sources */,
