@@ -1,0 +1,36 @@
+import Foundation
+import WidgetKit
+
+/// Publishes only the history successfully read for Today. Cache failure never affects logging.
+@MainActor
+final class WatchComplicationPublisher {
+    private let reader: WidgetSummaryReader
+    private let writer: WidgetSummaryWriter
+    private let reload: () -> Void
+    private var needsRetry = false
+
+    init(reader: WidgetSummaryReader = .production(), writer: WidgetSummaryWriter? = nil,
+         reload: @escaping () -> Void = {
+             WidgetCenter.shared.reloadTimelines(ofKind: WatchComplicationPresentation.kind)
+         }) {
+        self.reader = reader
+        self.writer = writer ?? .production()
+        self.reload = reload
+    }
+
+    func publish(_ history: WatchTodayHistory, at now: Date = .now, calendar: Calendar = .current) {
+        guard let day = calendar.dateInterval(of: .day, for: now) else { return }
+        let summary = WidgetSummary(snapshot: history.snapshot(at: now, calendar: calendar),
+            displayUnit: history.settings.displayUnit, generatedAt: now, day: day, calendar: calendar)
+        if !needsRetry, case .available(let previous) = reader.read(at: now, calendar: calendar),
+           previous.hasSameContent(as: summary) { return }
+        needsRetry = true
+        do {
+            try writer.write(summary, at: now, calendar: calendar)
+            needsRetry = false
+            reload()
+        } catch {
+            wateredLog("Watch complication publication failed; will retry on the next Today refresh.")
+        }
+    }
+}

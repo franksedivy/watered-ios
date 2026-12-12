@@ -83,6 +83,23 @@ selection/retry has injected regression coverage; physical storage failure and
 haptic/UI behaviour need separate evidence. Keep #211/#213 open until their device
 and integration acceptance is reconciled.
 
+## Watch circular complication (#217)
+
+`WatchComplicationTests` covers agreement with Today (including rounding, negative,
+unknown and above-goal values), empty-day rollover and failed-publication retry.
+The existing widget codec/storage/timeline suites cover the reused cache boundary.
+These tests do not establish watchOS scheduling or face navigation.
+
+On a compatible physical Watch, install a signed build with the Watch app and
+`WateredWatchWidget` extension provisioned for the existing App Group. Add Watered
+to a circular face slot. Compare with Today at zero, partial and above-goal progress;
+log offline, return to the face and record refresh timing. Check a synced change,
+midnight, tinted/Always On rendering, smaller Watch sizing and VoiceOver. Tap from
+a cold launch and while the app is on Today's Drinks or has Add Drink open: each
+must return to the overview without saving. Record revision, Watch build/version,
+watchOS version, face/slot and screenshots. Keep #217 acceptance unchecked until
+physical display and tap evidence is recorded.
+
 ## Manual review menu
 
 Select scenarios relevant to the change; use the full applicable set during release verification.

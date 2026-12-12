@@ -392,6 +392,28 @@ A completed draft ignores repeated submissions. No Health work is created.
 Logging needs the initial synced preferences, but no network for subsequent local
 saves. Cloud delivery and physical offline/reconnect acceptance remain #216 checks.
 
+Both widget extensions compile the shared `Resources/WidgetAssets.xcassets` catalog.
+The catalog retains a small Watch-specific bitmap rendition for shared use; the
+current Watch drop is drawn as a vector outline with quarter-step fills and a subtle
+S-curve. The iPhone app target excludes this extension-only catalog.
+
+The circular `WateredWatchWidget` complication reads the existing versioned widget
+summary cache on the Watch. `WatchComplicationPublisher` publishes the exact
+`WatchTodayHistory.snapshot` after a successful Today read (activation, local save,
+cloud import or local day change). It reuses atomic protected-file publication and
+requests a timeline reload only after a successful write; failed writes retry on
+subsequent refreshes. The App Group shares only this regenerable summary between
+Watch processes, not the database or a new iPhone-to-Watch transport.
+The timeline clears yesterday's progress at midnight while keeping saved goal and
+units. Missing cache and unknown estimates leave the ring empty and are identified by
+VoiceOver. The drop rounds to the nearest quarter fill at 12.5%, 37.5% and 62.5%,
+but stays at 75% until actual progress reaches 100%. Unknown uses an outline with
+an explicit VoiceOver description. The centred drop has no visible percentage;
+VoiceOver percentages match Today and the ring clamps at one turn. `watered://widget/today`
+dismisses the logging sheet and selects the overview without logging a drink.
+The extension supports only `accessoryCircular`. Frank confirmed physical signing
+and final appearance; refresh timing and navigation use the #217 device checklist.
+
 The Watch simulator seeds today’s example drinks in memory and uses the same
 vertical pages as the live view. Debug launches with a named Watch sample still
 open the separate visual review UI.
