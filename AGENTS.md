@@ -42,6 +42,12 @@ Report exactly what ran, on which revision/environment, and what remains unverif
 
 Before a commit, inspect the full diff and explicitly include intended new files. Keep commits focused. Reference the relevant tickets in every commit message, including any related or parent tickets that the change contributes to, for example `Add reviewed tea estimates (#101, #102)`. Create a PR, including a draft PR, only when Frank explicitly requests it; implementation, commit or push requests do not authorize PR creation. A PR should explain the problem, resulting behaviour and verification. Before reporting a PR as created, complete and verify its applicable metadata using the [PR metadata checklist](CONTRIBUTING.md#pr-metadata-checklist): assignee, labels, milestone, project, reviewers and issue links. Inspect relevant and parent tickets for context; report fields that are intentionally inapplicable or blocked by permissions rather than silently leaving them blank. Explicit agreement is required before merging or publishing a release; issue or PR approval does not itself authorize production release.
 
+Before opening a PR after local Xcode verification, check `BuildNumber.txt` against the final verified build. If the task calls for the final counter to be recorded, include it in the final branch commit and verify it in the PR diff. Temporary scheme settings used for verification stay out of the PR unless they are an agreed project change.
+
+Frank handles merges. Merge only when Frank explicitly says “Go ahead and merge it” for the specific PR. A request to create or prepare a PR, a green check, or release approval does not grant merge permission.
+
+Read the issue’s native GitHub sub-issues and blocking relationships before adding a closing keyword to a PR. If an open item is still part of the issue, leave the parent open and use a reference instead.
+
 Before reporting an issue complete or a closing PR ready, reconcile every acceptance checkbox against recorded evidence. Check satisfied criteria; leave unmet criteria unchecked with an explicit blocker or agreed scope decision. After a merge, verify the issue state, acceptance checklist and relevant parent child-ticket checkbox, then read back the saved changes. A completion comment or automatic issue closure does not replace checklist updates.
 
 Finish with the changed behaviour, checks and result, limitations and any required next action. For unfinished work moving chats, use the [handoff template](Docs/handoffs/TEMPLATE.md). Do not mark incomplete work done because a time budget ended.

@@ -65,6 +65,24 @@ checkpoints below retain their original evidence and are not current ticket stat
 
 UI tests use `-uiTestingInMemory` with synthetic data. Debug failure hooks include `-uiTestingFailFirstDrinkSave` and `-uiTestingFailFirstDisplayUnitSave`, which require isolated storage. Release builds ignore test arguments. Do not use personal drink history or Health data for automated tests.
 
+## Watch quick logging (#213, #211)
+
+`WatchQuickLogTests` runs in the hosted iOS unit target using the actual Watch draft,
+shared catalogue resolver and storage boundary. It checks all display units, Today
+updates, captured facts after disk reopening, rollback/retry with the same identity,
+changed amounts after failure, catalogue failure and repeated-submit protection.
+Existing shared calculation tests remain authoritative; these tests do not model
+CloudKit delivery or execute the watchOS UI.
+
+For #216, reuse one signed physical Watch/iPhone pair: after preferences have synced,
+disconnect the Watch, add one still-water amount, verify Today and Today's Drinks,
+and relaunch while offline. Reconnect and verify the same UUID/facts appear once on
+iPhone. Record the candidate revision/build and hosted result. Review the amount
+picker and dismissal on Watch, including large text and VoiceOver. Failed-save
+selection/retry has injected regression coverage; physical storage failure and
+haptic/UI behaviour need separate evidence. Keep #211/#213 open until their device
+and integration acceptance is reconciled.
+
 ## Manual review menu
 
 Select scenarios relevant to the change; use the full applicable set during release verification.

@@ -68,6 +68,22 @@
 		212000000000000000000216 /* DrinkCategoryIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000116 /* DrinkCategoryIcon.swift */; };
 		212000000000000000000217 /* DrinkCatalogue in Resources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000117 /* DrinkCatalogue */; };
 		212000000000000000000218 /* DrinkCategorySymbols.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000118 /* DrinkCategorySymbols.xcassets */; };
+		213000000000000000000200 /* WatchQuickLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 213000000000000000000100 /* WatchQuickLog.swift */; };
+		213000000000000000000201 /* WatchQuickLogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 213000000000000000000101 /* WatchQuickLogView.swift */; };
+		213000000000000000000202 /* DrinkCatalogueLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 213000000000000000000102 /* DrinkCatalogueLoader.swift */; };
+		213000000000000000000203 /* DrinkCatalogueSnapshotResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 213000000000000000000103 /* DrinkCatalogueSnapshotResolver.swift */; };
+		213000000000000000000204 /* DrinkEstimateCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 213000000000000000000104 /* DrinkEstimateCalculator.swift */; };
+		213000000000000000000205 /* DrinkCatalogue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 213000000000000000000105 /* DrinkCatalogue.swift */; };
+		213000000000000000000206 /* DrinkDefinition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 213000000000000000000106 /* DrinkDefinition.swift */; };
+		213000000000000000000207 /* DrinkCategory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 213000000000000000000107 /* DrinkCategory.swift */; };
+		213000000000000000000208 /* HydrationContributionRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 213000000000000000000108 /* HydrationContributionRule.swift */; };
+		213000000000000000000209 /* CaffeineContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 213000000000000000000109 /* CaffeineContent.swift */; };
+		21300000000000000000020A /* CaffeineOption.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21300000000000000000010A /* CaffeineOption.swift */; };
+		21300000000000000000020B /* CaffeineRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21300000000000000000010B /* CaffeineRule.swift */; };
+		21300000000000000000020C /* ShotConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21300000000000000000010C /* ShotConfiguration.swift */; };
+		21300000000000000000020D /* WaterContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21300000000000000000010D /* WaterContent.swift */; };
+		21300000000000000000020E /* AlcoholContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21300000000000000000010E /* AlcoholContent.swift */; };
+		21300000000000000000020F /* AlcoholConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21300000000000000000010F /* AlcoholConfiguration.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -169,6 +185,22 @@
 		212000000000000000000116 /* DrinkCategoryIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DrinkCategoryIcon.swift; path = Watered/Views/Shared/DrinkCategoryIcon.swift; sourceTree = SOURCE_ROOT; };
 		212000000000000000000117 /* DrinkCatalogue */ = {isa = PBXFileReference; lastKnownFileType = folder; name = DrinkCatalogue; path = Watered/Resources/DrinkCatalogue; sourceTree = SOURCE_ROOT; };
 		212000000000000000000118 /* DrinkCategorySymbols.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = DrinkCategorySymbols.xcassets; path = Watered/Resources/DrinkCategorySymbols.xcassets; sourceTree = SOURCE_ROOT; };
+		213000000000000000000100 /* WatchQuickLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchQuickLog.swift; path = Watered/Watch/ViewData/WatchQuickLog.swift; sourceTree = SOURCE_ROOT; };
+		213000000000000000000101 /* WatchQuickLogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchQuickLogView.swift; path = Watered/Watch/Views/WatchQuickLogView.swift; sourceTree = SOURCE_ROOT; };
+		213000000000000000000102 /* DrinkCatalogueLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DrinkCatalogueLoader.swift; path = Watered/Catalogue/DrinkCatalogueLoader.swift; sourceTree = SOURCE_ROOT; };
+		213000000000000000000103 /* DrinkCatalogueSnapshotResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DrinkCatalogueSnapshotResolver.swift; path = Watered/Catalogue/DrinkCatalogueSnapshotResolver.swift; sourceTree = SOURCE_ROOT; };
+		213000000000000000000104 /* DrinkEstimateCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DrinkEstimateCalculator.swift; path = Watered/Catalogue/DrinkEstimateCalculator.swift; sourceTree = SOURCE_ROOT; };
+		213000000000000000000105 /* DrinkCatalogue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DrinkCatalogue.swift; path = Watered/Models/DrinkCatalogue.swift; sourceTree = SOURCE_ROOT; };
+		213000000000000000000106 /* DrinkDefinition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DrinkDefinition.swift; path = Watered/Models/DrinkDefinition.swift; sourceTree = SOURCE_ROOT; };
+		213000000000000000000107 /* DrinkCategory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DrinkCategory.swift; path = Watered/Models/DrinkCategory.swift; sourceTree = SOURCE_ROOT; };
+		213000000000000000000108 /* HydrationContributionRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HydrationContributionRule.swift; path = Watered/Models/HydrationContributionRule.swift; sourceTree = SOURCE_ROOT; };
+		213000000000000000000109 /* CaffeineContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaffeineContent.swift; path = Watered/Models/CaffeineContent.swift; sourceTree = SOURCE_ROOT; };
+		21300000000000000000010A /* CaffeineOption.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaffeineOption.swift; path = Watered/Models/CaffeineOption.swift; sourceTree = SOURCE_ROOT; };
+		21300000000000000000010B /* CaffeineRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaffeineRule.swift; path = Watered/Models/CaffeineRule.swift; sourceTree = SOURCE_ROOT; };
+		21300000000000000000010C /* ShotConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ShotConfiguration.swift; path = Watered/Models/ShotConfiguration.swift; sourceTree = SOURCE_ROOT; };
+		21300000000000000000010D /* WaterContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WaterContent.swift; path = Watered/Models/WaterContent.swift; sourceTree = SOURCE_ROOT; };
+		21300000000000000000010E /* AlcoholContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AlcoholContent.swift; path = Watered/Models/AlcoholContent.swift; sourceTree = SOURCE_ROOT; };
+		21300000000000000000010F /* AlcoholConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AlcoholConfiguration.swift; path = Watered/Models/AlcoholConfiguration.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -179,6 +211,7 @@
 				Watch/App/WateredWatchApp.swift,
 				Watch/PreviewData/WatchTodaySample.swift,
 				Watch/Views/WatchLiquidSurface.swift,
+				Watch/Views/WatchQuickLogView.swift,
 				Watch/Views/WatchTodayView.swift,
 			);
 			target = C1F5F0B42FEE623F00B03450 /* Watered */;
@@ -281,6 +314,22 @@
 		C1DF38E430C33C2F00432CEF /* Recovered References */ = {
 			isa = PBXGroup;
 			children = (
+				213000000000000000000100 /* WatchQuickLog.swift */,
+				213000000000000000000101 /* WatchQuickLogView.swift */,
+				213000000000000000000102 /* DrinkCatalogueLoader.swift */,
+				213000000000000000000103 /* DrinkCatalogueSnapshotResolver.swift */,
+				213000000000000000000104 /* DrinkEstimateCalculator.swift */,
+				213000000000000000000105 /* DrinkCatalogue.swift */,
+				213000000000000000000106 /* DrinkDefinition.swift */,
+				213000000000000000000107 /* DrinkCategory.swift */,
+				213000000000000000000108 /* HydrationContributionRule.swift */,
+				213000000000000000000109 /* CaffeineContent.swift */,
+				21300000000000000000010A /* CaffeineOption.swift */,
+				21300000000000000000010B /* CaffeineRule.swift */,
+				21300000000000000000010C /* ShotConfiguration.swift */,
+				21300000000000000000010D /* WaterContent.swift */,
+				21300000000000000000010E /* AlcoholContent.swift */,
+				21300000000000000000010F /* AlcoholConfiguration.swift */,
 				212000000000000000000113 /* WatchTodayHistory.swift */,
 				212000000000000000000114 /* HydrationTracker.swift */,
 				212000000000000000000115 /* AppSettingsResolver.swift */,
@@ -606,6 +655,22 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				213000000000000000000200 /* WatchQuickLog.swift in Sources */,
+				213000000000000000000201 /* WatchQuickLogView.swift in Sources */,
+				213000000000000000000202 /* DrinkCatalogueLoader.swift in Sources */,
+				213000000000000000000203 /* DrinkCatalogueSnapshotResolver.swift in Sources */,
+				213000000000000000000204 /* DrinkEstimateCalculator.swift in Sources */,
+				213000000000000000000205 /* DrinkCatalogue.swift in Sources */,
+				213000000000000000000206 /* DrinkDefinition.swift in Sources */,
+				213000000000000000000207 /* DrinkCategory.swift in Sources */,
+				213000000000000000000208 /* HydrationContributionRule.swift in Sources */,
+				213000000000000000000209 /* CaffeineContent.swift in Sources */,
+				21300000000000000000020A /* CaffeineOption.swift in Sources */,
+				21300000000000000000020B /* CaffeineRule.swift in Sources */,
+				21300000000000000000020C /* ShotConfiguration.swift in Sources */,
+				21300000000000000000020D /* WaterContent.swift in Sources */,
+				21300000000000000000020E /* AlcoholContent.swift in Sources */,
+				21300000000000000000020F /* AlcoholConfiguration.swift in Sources */,
 				212000000000000000000213 /* WatchTodayHistory.swift in Sources */,
 				212000000000000000000214 /* HydrationTracker.swift in Sources */,
 				212000000000000000000215 /* AppSettingsResolver.swift in Sources */,

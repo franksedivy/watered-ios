@@ -1,11 +1,16 @@
 import Foundation
 import SwiftData
 
-/// Watch-owned offline history. No Health work, App Group discovery or cloud synchronization.
+/// Watch history writes commit locally without Health work or waiting for cloud delivery.
 @MainActor
 final class WatchLocalStore {
     let container: ModelContainer
     enum StoreError: Error { case incompatibleSchema, duplicateEntry }
+
+    /// Uses the app's existing history replica, including its configured cloud transport.
+    init(container: ModelContainer) {
+        self.container = container
+    }
 
     /// Opens a local store without resetting existing data on failure.
     /// - Parameters:
@@ -34,7 +39,7 @@ final class WatchLocalStore {
         }
     }
 
-    /// Saves captured facts using a fresh context; Today does not call this preparation API yet.
+    /// Saves captured facts using a fresh context in the supplied history store.
     /// - Parameters:
     ///   - entry: Fully resolved drink with its original identity and snapshot.
     ///   - beforeSave: Test interruption hook after insertion, before the durable commit.

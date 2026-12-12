@@ -139,8 +139,9 @@ not validate a CloudKit environment. Opening errors fail visibly without reset.
 
 The Watch save boundary uses a fresh context, rejects duplicate IDs and rolls back
 failed insertions. It preserves resolved snapshots without catalogue lookup or Health
-work. The Debug storage diagnostic uses this local path. Watch Today uses its own
-replica and never calls the save API. Future widget storage must remain local to the Watch.
+work. The Debug storage diagnostic uses this local path. Watch quick logging supplies
+the already-open Today replica to this same save boundary, so local commits become
+available to its configured cloud transport. Future widget storage must remain local to the Watch.
 
 ### Development CloudKit history (#176)
 
@@ -363,7 +364,7 @@ No imported personal file, fixed incident selection, device gate or recovery lau
 argument is part of the reusable tool. See [Testing](TESTING.md#debug-health-recovery-207)
 for verification and the current-source/iCloud limitations.
 
-## Watch Today (#211, #212, #214, #176)
+## Watch Today (#211, #212, #213, #214, #176)
 
 `Watch/` follows the app's responsibility-based folders: `App`, `Views`,
 `ViewData` and `PreviewData`. The `WateredWatch` target explicitly compiles these
@@ -380,6 +381,17 @@ and visible entries as hydration progress. It shows name, amount in the iPhoneâ€
 display unit, and time, newest first.
 A retained deletion marker hides all copies of the same drink. Before preferences
 arrive, the screen shows that it is waiting for iCloud history.
+
+Add opens `WatchQuickLogView`, a native still-water amount picker: 150/250/500 ml
+or 4/8/16 ounces in the iPhone's saved unit. `WatchQuickLog` resolves the bundled
+catalogue through the shared loader/resolver and retains the entry identity,
+timestamps and captured facts on failure. Changing the amount creates a new draft
+entry. `WatchLocalStore(container:)` commits to the same replica before the draft
+reports success, Today reloads, or the sheet dismisses with a success haptic.
+A completed draft ignores repeated submissions. No Health work is created.
+Logging needs the initial synced preferences, but no network for subsequent local
+saves. Cloud delivery and physical offline/reconnect acceptance remain #216 checks.
+
 The Watch simulator seeds todayâ€™s example drinks in memory and uses the same
 vertical pages as the live view. Debug launches with a named Watch sample still
 open the separate visual review UI.
