@@ -10,44 +10,6 @@ struct SeparatedHealthWorkerTests {
     private enum Failure: Error { case injected }
     private let date = Date(timeIntervalSince1970: 1000)
 
-    #if DEBUG
-    @Test func migrationSenderPublishesEachVariantOnceWithoutChangingSource() throws {
-        let local = try AppStores.inMemory()
-        let context = ModelContext(local.history)
-        let fixture = PersistentDrinkEntry(drinkEntry: entry())
-        #expect(throws: SyntheticMigrationSender.Failure.invalidFixture) {
-            try SyntheticMigrationSender.prepare(from: local.history,
-                at: FileManager.default.temporaryDirectory, marked: false)
-        }
-        fixture.volumeValue = 451
-        fixture.catalogueDrinkName = "Synthetic migration water"
-        fixture.catalogueVersion = "migration-fixture"
-        context.insert(fixture)
-        try context.save()
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let schema = Schema(SharedHistorySchema.models)
-        for marked in [false, true] {
-            let directory = folder.appendingPathComponent(marked ? "marked" : "active")
-            for _ in 0..<2 {
-                #expect(try SyntheticMigrationSender.prepare(from: local.history, at: directory,
-                    marked: marked) == fixture.id)
-            }
-            let sender = try ModelContainer(for: schema, configurations: ModelConfiguration(
-                SyntheticMigrationSender.configurationName, schema: schema,
-                url: directory.appendingPathComponent("history.store"), cloudKitDatabase: .none))
-            let rows = try ModelContext(sender).fetch(FetchDescriptor<PersistentDrinkEntry>())
-            #expect(rows.count == 1 && rows.first?.id == fixture.id)
-            #expect((rows.first?.deletedAt != nil) == marked)
-            #expect(rows.first?.createdAt == fixture.createdAt)
-        }
-        let originals = try ModelContext(local.history).fetch(FetchDescriptor<PersistentDrinkEntry>())
-        #expect(originals.count == 1 && originals.first?.deletedAt == nil)
-        #expect(try rows(local.health).isEmpty)
-    }
-    #endif
-
     @Test(arguments: [false, true])
     func lateMatchingUUIDKeepsDeletionAndSettlesOnlyExistingWork(markerArrivesLate: Bool) async throws {
         let local = try AppStores.inMemory()
@@ -76,9 +38,9 @@ struct SeparatedHealthWorkerTests {
         work.insert(waiting)
         try work.save()
 
-        let migrated = try AppStores.migrateExistingInstall(local: local, to: history)
+        try HistoryMigration.copy(from: local.history, to: history)
         let client = Client()
-        let writes = SharedHistoryWrites(history: migrated.history, health: migrated.health, client: client)
+        let writes = SharedHistoryWrites(history: history, health: local.health, client: client)
         #expect(try writes.visibleDrinks().contains { $0.id == deleted.id } == markerArrivesLate)
         let imported = ModelContext(history)
         let matching = PersistentDrinkEntry(drinkEntry: deleted)
@@ -90,8 +52,6 @@ struct SeparatedHealthWorkerTests {
         #expect(try writes.visibleDrinks().map(\.id) == [visible.id])
         #expect(await writes.reconcile())
         #expect(await writes.reconcile())
-        // A restart can repeat the migration after duplicate physical rows have arrived.
-        _ = try AppStores.migrateExistingInstall(local: local, to: history)
         let rowsAfterImport = try ModelContext(history).fetch(FetchDescriptor<PersistentDrinkEntry>())
         let markedCopies = rowsAfterImport.filter { $0.id == deleted.id }
         #expect(markedCopies.count == 2 && markedCopies.allSatisfy { $0.deletedAt == date })
@@ -100,102 +60,6 @@ struct SeparatedHealthWorkerTests {
         let jobs = try rows(local.health)
         #expect(jobs.count == 1 && jobs.first?.entryID == absentID && jobs.first?.status == "awaitingDrink")
         #expect(jobs.first?.payload == Data([1]))
-    }
-
-    @Test(arguments: [false, true])
-    func existingInstallResumesWithOverlapsAndOriginalHealthJobs(interruptAfterCommit: Bool) async throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let legacy = folder.appendingPathComponent("unused-legacy.store")
-        let originalDirectory = folder.appendingPathComponent("original")
-        let schema = Schema(SharedHistorySchema.models)
-        func openReplica() throws -> ModelContainer {
-            try ModelContainer(for: schema, configurations: ModelConfiguration(
-                schema: schema, url: folder.appendingPathComponent("replica.store"), cloudKitDatabase: .none))
-        }
-        let localOnly = entry()
-        let cloudOnly = entry()
-        let localDelete = entry()
-        let cloudDelete = entry()
-        let equalOverlap = entry()
-        let historyIDs = Set([localOnly.id, cloudOnly.id, localDelete.id, cloudDelete.id, equalOverlap.id])
-        let retryDate = date.addingTimeInterval(200)
-        let payload = Data([1, 2, 3])
-        let goal = HydrationGoalChange(goal: .init(amount: .init(value: 2100, unit: .milliliters)),
-                                      changedAt: date, source: .appDefault)
-
-        try autoreleasepool {
-            let local = try AppStores.open(legacyURL: legacy, directory: originalDirectory)
-            let replica = try openReplica()
-            let source = ModelContext(local.history)
-            let cloud = ModelContext(replica)
-            for entry in [localOnly, localDelete, cloudDelete, equalOverlap] {
-                let row = PersistentDrinkEntry(drinkEntry: entry)
-                if entry.id == localDelete.id { row.deletedAt = date }
-                source.insert(row)
-            }
-            source.insert(PersistentAppSettings(appSettings: .defaults()))
-            source.insert(PersistentHydrationGoalChange(change: goal))
-            try source.save()
-            for entry in [cloudOnly, localDelete, cloudDelete, equalOverlap] {
-                let row = PersistentDrinkEntry(drinkEntry: entry)
-                if entry.id == cloudDelete.id { row.deletedAt = date }
-                if entry.id == localDelete.id { row.updatedAt = retryDate }
-                cloud.insert(row)
-            }
-            try cloud.save()
-            let jobs = ModelContext(local.health)
-            try HealthExportPersistence.setEnabled(true, in: jobs, at: date)
-            let retry = PersistentHealthExport(entryID: localOnly.id, type: .water, payload: payload)
-            retry.attemptCount = 3
-            retry.nextAttemptAt = retryDate
-            retry.failureCategory = "temporary"
-            retry.mayHaveWritten = true
-            jobs.insert(retry)
-            let acknowledged = PersistentHealthExport(entryID: cloudDelete.id, type: .water, payload: nil)
-            acknowledged.status = "succeeded"
-            acknowledged.mayHaveWritten = true
-            jobs.insert(acknowledged)
-            try jobs.save()
-
-            #expect(throws: Failure.self) {
-                try AppStores.migrateExistingInstall(local: local, to: replica) { checkpoint in
-                    switch (interruptAfterCommit, checkpoint) {
-                    case (false, .beforeCommit), (true, .afterCommit): throw Failure.injected
-                    default: break
-                    }
-                }
-            }
-        }
-
-        let local = try AppStores.open(legacyURL: legacy, directory: originalDirectory)
-        let replica = try openReplica()
-        let beforeRetry = try ModelContext(replica).fetch(FetchDescriptor<PersistentDrinkEntry>())
-        #expect(beforeRetry.count == (interruptAfterCommit ? 5 : 4))
-        #expect(beforeRetry.first { $0.id == localDelete.id }?.deletedAt == (interruptAfterCommit ? date : nil))
-        let migrated = try AppStores.migrateExistingInstall(local: local, to: replica)
-        _ = try AppStores.migrateExistingInstall(local: local, to: replica)
-        let context = ModelContext(migrated.history)
-        let records = try context.fetch(FetchDescriptor<PersistentDrinkEntry>())
-        #expect(records.count == 5 && Set(records.map(\.id)) == historyIDs)
-        #expect(records.first { $0.id == localDelete.id }?.deletedAt == date)
-        #expect(records.first { $0.id == localDelete.id }?.updatedAt == retryDate)
-        #expect(records.first { $0.id == cloudDelete.id }?.deletedAt == date)
-        #expect(records.first { $0.id == localOnly.id }?.drinkEntry()?.catalogueSnapshot == localOnly.catalogueSnapshot)
-        #expect(try context.fetch(FetchDescriptor<PersistentHydrationGoalChange>()).map(\.id) == [goal.id])
-        #expect(try context.fetchCount(FetchDescriptor<PersistentAppSettings>()) == 1)
-        let sourceRows = try ModelContext(local.history).fetch(FetchDescriptor<PersistentDrinkEntry>())
-        #expect(sourceRows.count == 4 && sourceRows.first { $0.id == cloudDelete.id }?.deletedAt == nil)
-
-        #expect(migrated.health === local.health)
-        let jobs = try rows(migrated.health)
-        #expect(jobs.count == 2)
-        let retry = try #require(jobs.first { $0.entryID == localOnly.id })
-        #expect(retry.payload == payload && retry.attemptCount == 3 && retry.nextAttemptAt == retryDate)
-        #expect(retry.failureCategory == "temporary" && retry.mayHaveWritten)
-        #expect(jobs.first { $0.entryID == cloudDelete.id }?.status == "succeeded")
-        #expect(try ModelContext(migrated.health).fetch(FetchDescriptor<PersistentHealthSyncPreference>()).first?.isEnabled == true)
     }
 
     @Test func historyMigrationRollsBackAndPreservesSourceAndMarkers() async throws {

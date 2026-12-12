@@ -143,30 +143,16 @@ work. Today remains entirely sample-driven and never calls the save API; opening
 store does not seed synthetic drinks into real storage. No Watch widget access or
 entitlements are introduced. Future widget storage must remain local to the Watch.
 
-### Isolated development CloudKit diagnostic (#176)
+### Development CloudKit history (#176)
 
-Debug **CloudKit check** is reachable from iPhone Profile developer tools and the
-Watch menu. `CloudKitDevelopmentDiagnostic` uses the shared three-model schema in
-`CloudKitDevelopmentDiagnostic-v1/synthetic.store`, explicitly selecting the private
-`iCloud.com.franksedivy.wateredapp-ios` container. Both Debug targets are signed for
-Development; Release entitlements retain their previous configuration. Both targets
-declare remote-notification background delivery. Personal history, Health storage
-and the original local Watch storage diagnostic remain cloud-disabled.
-
-An explicit initialization action uses Core Data only for Apple's SwiftData development
-schema bootstrap. A dedicated serial background queue creates, loads, initializes and
-unloads that temporary Core Data stack before SwiftData can open the store. A process-wide
-observable state displays progress and blocks overlapping initialization/opening even
-if the screen is dismissed. Cancellation after starting waits for the operation to finish;
-an initialization/unload failure requires restart. Initialization is blocked after
-any SwiftData opening attempt in that process. Watch-only save controls create either
-of two fixed synthetic fixtures; iPhone-only verification compares each identity and
-complete captured snapshot from a fresh context. Local success is distinct from
-cloud delivery, and fixtures are not reset automatically. This path has no Health
-worker or companion relay. It does not connect Today or personal history to CloudKit.
-
-The [development evidence and review](review/176/development-cloudkit-evidence.md)
-records the manual direct-Watch/offline-reconnect proof and diagnostic limitations.
+The iPhone Debug app can open the shared history schema in the existing private
+Development container. `-enableDevelopmentCloudHistory` copies committed local
+history once into a separate store before opening it for sync. The original
+database and device-local Health store are retained. The app reopens the
+published Development store on later Debug launches. Device procedures are in
+[Testing](TESTING.md#migrate-a-pre-release-install-to-development-icloud-226).
+[Earlier fixture evidence](review/176/development-cloudkit-evidence.md) remains
+available for reference.
 
 ## Settings and goal history
 
@@ -463,27 +449,9 @@ The boundary owns the worker for its store pair. `setActive` manages scheduling 
 work. A coalesced reconcile is not a completion barrier or cloud-delivery acknowledgement.
 Creation only reports success after history commits; pending activation remains success.
 
-This boundary is exercised by isolated tests and the Debug app-flow mode below.
-Normal personal-store callers remain local. Before enabling personal shared history,
-provide remote-import refresh for derived UI and recovery; review migration and account
-isolation; resolve original-creation Health ownership under #215. No personal/cloud store
-is opened by this type. Retained rows contain drink details; physical erasure/compaction
-and product corrections require separate decisions, not an implicit expiry policy.
-
-The actual iPhone app can now select this boundary with the Debug-only
-`-debugSharedHistoryCheck` launch argument. The argument forces isolated in-memory stores
-and `DebugHealthUITestClient` with authorized fake permissions and no seeded records.
-`WateredTabView` routes creation/deletion and scene lifecycle through the boundary;
-Profile/status UI receives its same worker, not a second executor. Normal personal-store
-routing is unchanged. Isolated launches do not construct the production widget publisher.
-This is app-flow integration against synthetic storage, not migration or cloud enablement.
-
-`-debugCloudHistoryCheck` selects a persistent app replica of the existing Development
-CloudKit container, in the separate `IsolatedAppCloudHistory-v1` local directory.
-Existing cloud fixtures can import into editable app history; they are disposable by
-agreement. No second container or custom provisioning-profile gate remains. Original
-local history is neither modified nor migrated. Fake Health consent/jobs persist locally
-without actual samples. `SharedHistoryWrites.observeImports` listens for remote-store
-and completed-import hints, advances a revision and wakes the same worker. Fresh committed
-reads refresh Today, Stats and Recents and select deletion targets. Foreground provides
-fallback refresh; no hint implies complete history. Normal local mode and Release are unchanged.
+The Development app routes create, delete and scene lifecycle through this
+boundary. Remote-store changes and completed imports trigger fresh reads for
+Today, Stats and Recents. Foreground refresh provides a fallback. Matching drink
+UUIDs appear once in the app, and a persisted deletion marker hides every copy.
+Health continues to use the original device-local store, and imports create no
+Health work. Account-switch isolation for an active replica remains unverified.

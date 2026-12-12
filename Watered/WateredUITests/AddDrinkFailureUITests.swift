@@ -12,16 +12,6 @@ final class AddDrinkFailureUITests: XCTestCase {
     // THEN the alert preserves the form and the successful retry adds only one drink.
     @MainActor
     func testFailedSavePreservesVolumeAndAllowsRetry() {
-        assertFailedSave(sharedHistory: false)
-    }
-
-    @MainActor
-    func testSharedHistoryBoundaryFailedSaveAllowsSingleRetry() {
-        assertFailedSave(sharedHistory: true)
-    }
-
-    @MainActor
-    private func assertFailedSave(sharedHistory: Bool) {
         continueAfterFailure = false
 
         let app = XCUIApplication()
@@ -31,7 +21,6 @@ final class AddDrinkFailureUITests: XCTestCase {
             "-AppleLanguages", "(en)",
             "-AppleLocale", "en_GB"
         ]
-        if sharedHistory { app.launchArguments.append("-debugSharedHistoryCheck") }
         app.launch()
 
         let addButton = app.buttons["addDrinkActionButton"]

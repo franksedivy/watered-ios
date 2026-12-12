@@ -50,36 +50,6 @@ struct ProfileView: View {
     var onDeleteAllDrinks: (() throws -> Void)? = nil
     var needsHealthCleanupNoticeForReset: () throws -> Bool = { false }
     @State private var showsHealthCleanupNotice = false
-    @State private var migrationSenderStatus: String?
-    @State private var migrationFixtureID: UUID?
-    @State private var migrationReceiverStatus: String?
-    @Environment(SharedHistoryWrites.self) private var sharedHistoryWrites: SharedHistoryWrites?
-
-    private func refreshMigrationReceiver() {
-        guard let appStores, let id = migrationFixtureID else { return }
-        do {
-            let context = ModelContext(appStores.history)
-            let rows = try context.fetch(FetchDescriptor<PersistentDrinkEntry>(
-                predicate: #Predicate { $0.id == id }))
-            let marked = rows.filter { $0.deletedAt != nil }.count
-            migrationReceiverStatus = "Receiver has \(rows.count) physical rows, \(marked) marked."
-        } catch {
-            migrationReceiverStatus = "Could not read the receiver."
-        }
-    }
-
-    private func sendMigrationCopy(marked: Bool) {
-        guard let appStores else { return }
-        do {
-            let id = try appStores.sendSyntheticMigrationCopy(marked: marked)
-            migrationFixtureID = id
-            refreshMigrationReceiver()
-            migrationSenderStatus = "\(marked ? "Marked" : "Active") sender opened. Check Development CloudKit for \(id.uuidString)."
-        } catch {
-            migrationSenderStatus = "Could not open the synthetic sender. Check the migration fixture and storage."
-        }
-    }
-    
     /// Controls confirmation before deleting the entire drink history.
     @State private var isConfirmingDrinkReset = false
     
@@ -158,19 +128,6 @@ struct ProfileView: View {
                 #if DEBUG
                 if healthExport != nil || onDeleteAllDrinks != nil {
                     Section("Developer Tools") {
-                        NavigationLink("CloudKit check") { CloudKitDevelopmentDiagnosticView() }
-                        if appStores?.isSyntheticMigration == true {
-                            Button("Send active same-UUID copy") { sendMigrationCopy(marked: false) }
-                            Button("Send marked same-UUID copy") { sendMigrationCopy(marked: true) }
-                            if let migrationSenderStatus { Text(migrationSenderStatus).font(.footnote) }
-                            if let migrationReceiverStatus {
-                                Text(migrationReceiverStatus)
-                                    .font(.footnote)
-                                    .onChange(of: sharedHistoryWrites?.importRevision) {
-                                        refreshMigrationReceiver()
-                                    }
-                            }
-                        }
                         if let healthExport {
                             NavigationLink("Health recovery") {
                                 DebugHealthRecoveryView(coordinator: healthExport)

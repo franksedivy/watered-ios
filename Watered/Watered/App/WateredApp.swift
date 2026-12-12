@@ -34,8 +34,8 @@ struct WateredApp: App {
     // MARK: - Launch Configuration
 
     /// Determines storage and test behaviour from this launch's arguments.
-    private let launchConfiguration: AppLaunchConfiguration
-    /// Owns local history and device-local Health storage, with CloudKit disabled.
+    private let usesDevelopmentHistory: Bool
+    /// Owns the selected history and device-local Health storage.
     private let stores: AppStores
 
     /// The bundled catalogue is loaded once; a failure must not prevent history access.
@@ -52,9 +52,19 @@ struct WateredApp: App {
         let configuration = AppLaunchConfiguration(
             arguments: ProcessInfo.processInfo.arguments
         )
-        let usesIsolatedStorage = configuration.usesSharedHistoryCheck || configuration.usesInMemoryStorage
+        let usesIsolatedStorage = configuration.usesInMemoryStorage
             || ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
             || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        let legacyURL = PrimaryStoreConfiguration.configuration(inMemory: false).url
+        let developmentDirectory = legacyURL.deletingLastPathComponent()
+            .appendingPathComponent(AppStores.developmentHistoryDirectoryName, isDirectory: true)
+        let hasDevelopmentHistory = !usesIsolatedStorage && ((try? AppStores.exists(developmentDirectory)) ?? true)
+        #if DEBUG
+        usesDevelopmentHistory = !usesIsolatedStorage && (hasDevelopmentHistory
+            || ProcessInfo.processInfo.arguments.contains("-enableDevelopmentCloudHistory"))
+        #else
+        usesDevelopmentHistory = false
+        #endif
         var healthClient: any HealthExportClient = usesIsolatedStorage ? FakeHealthKitClient() : AppleHealthKitClient()
         var beforeHealthSave: () throws -> Void = {}
         #if DEBUG
@@ -66,21 +76,10 @@ struct WateredApp: App {
         #endif
         do {
             #if DEBUG
-            if configuration.usesExistingInstallMigrationCheck {
-                let base = try FileManager.default.url(for: .applicationSupportDirectory,
-                    in: .userDomainMask, appropriateFor: nil, create: true)
-                let delayedImport: AppStores.DelayedImportPhase? = configuration.preparesMarkedStartupOverlap
-                    ? .prepare : (configuration.usesDelayedImportMigrationCheck ? .receive : nil)
-                let folder = delayedImport == nil
-                    ? "SyntheticExistingInstallMigration-v1" : "SyntheticDelayedImportMigration-v1"
-                stores = try AppStores.openExistingInstallRehearsal(
-                    in: base.appendingPathComponent(folder, isDirectory: true),
-                    cloud: .private(CloudKitDevelopmentDiagnostic.containerIdentifier),
-                    interruptAfterCommit: configuration.interruptsExistingInstallMigration,
-                    delayedImport: delayedImport)
-            } else if configuration.usesCloudHistoryCheck {
-                stores = try AppStores.isolatedDevelopmentCloud(
-                    migratingSyntheticHistory: configuration.usesCloudMigrationCheck)
+            if usesDevelopmentHistory {
+                let local = try Self.openDefaultStores(isolated: false, healthClient: healthClient)
+                stores = try AppStores.openDevelopmentHistory(from: local, in: developmentDirectory,
+                    cloud: .private(AppStores.developmentContainerIdentifier))
             } else {
                 stores = try Self.openDefaultStores(isolated: usesIsolatedStorage, healthClient: healthClient)
             }
@@ -88,31 +87,28 @@ struct WateredApp: App {
             stores = try Self.openDefaultStores(isolated: usesIsolatedStorage, healthClient: healthClient)
             #endif
         } catch {
-            #if DEBUG
-            if case AppStores.RehearsalInterruption.afterCommit = error {
-                fatalError("Synthetic existing-install migration stopped after commit. Relaunch with the same arguments.")
-            }
-            #endif
             fatalError("Unable to open selected stores. No reset or personal fallback. Original local database retained.")
         }
-        let boundary = configuration.usesSharedHistoryCheck
+        // A local-only launch can see an older snapshot after opting into Development.
+        // Keep the worker from treating jobs for cloud-only drinks as deletions.
+        let boundary = (usesDevelopmentHistory || hasDevelopmentHistory)
             ? SharedHistoryWrites(history: stores.history, health: stores.health, client: healthClient) : nil
         let worker: HealthExportCoordinator
         if let boundary {
             worker = boundary.worker
-            wateredLog("Isolated app shared-history check active; fake Health and no widget publication.")
         } else {
             worker = HealthExportCoordinator(client: healthClient, beforeSave: beforeHealthSave)
             worker.attach(history: stores.history, health: stores.health)
         }
         #if DEBUG
-        if configuration.usesCloudHistoryCheck && !configuration.preparesMarkedStartupOverlap { boundary?.observeImports() }
+        if usesDevelopmentHistory {
+            boundary?.observeImports()
+        }
         #endif
         _sharedHistoryWrites = State(initialValue: boundary)
         _widgetPublication = State(initialValue: usesIsolatedStorage ? nil : .production())
         _healthExport = State(initialValue: worker)
         _healthAuthorization = State(initialValue: HealthAuthorizationController(client: healthClient))
-        launchConfiguration = configuration
         catalogueResult = Result { try DrinkCatalogueLoader().load() }
 
         #if DEBUG
@@ -146,35 +142,17 @@ struct WateredApp: App {
         WindowGroup {
             Group {
                 #if DEBUG
-                if let id = stores.preparedStartupOverlapID {
-                    ContentUnavailableView {
-                        Label("Marked overlap prepared", systemImage: "icloud.and.arrow.up")
-                    } description: {
-                        Text("Check Development CloudKit for the marked 619 ml record before starting the receiver.")
-                        Text(id.uuidString).textSelection(.enabled)
-                    }
-                } else {
-                    WateredRootView(
-                        analytics: analytics,
-                        catalogueResult: catalogueResult,
-                        beforeDrinkSave: saveFailureController.beforeDrinkSave,
-                        beforeDisplayUnitSave: saveFailureController.beforeDisplayUnitSave
-                    )
-                }
+                WateredRootView(
+                    analytics: analytics,
+                    catalogueResult: catalogueResult,
+                    beforeDrinkSave: saveFailureController.beforeDrinkSave,
+                    beforeDisplayUnitSave: saveFailureController.beforeDisplayUnitSave
+                )
                 #else
                 WateredRootView(analytics: analytics, catalogueResult: catalogueResult)
                 #endif
             }
-            .environment(\.appAnnouncement, launchConfiguration.usesSharedHistoryCheck
-                ? AppAnnouncement(
-                    title: launchConfiguration.usesDelayedImportMigrationCheck ? "Delayed import rehearsal"
-                        : launchConfiguration.usesExistingInstallMigrationCheck ? "Migration rehearsal"
-                        : launchConfiguration.usesCloudHistoryCheck ? "Development cloud" : "Local test mode",
-                    message: launchConfiguration.usesCloudHistoryCheck
-                        ? "Test history persists across launches. Apple Health is simulated."
-                        : "Test history resets on launch. Apple Health is simulated.",
-                    systemImage: launchConfiguration.usesCloudHistoryCheck ? "icloud" : "internaldrive")
-                : nil)
+            .environment(\.appAnnouncement, announcement)
             .environment(sharedHistoryWrites)
             .environment(stores)
             .environment(widgetPublication)
@@ -185,5 +163,16 @@ struct WateredApp: App {
             }
         }
         .modelContainer(stores.history)
+    }
+
+    private var announcement: AppAnnouncement? {
+        #if DEBUG
+        if usesDevelopmentHistory {
+            return AppAnnouncement(title: "iCloud Development",
+                message: "Local history was copied to the sync store. Your original database was kept.",
+                systemImage: "icloud")
+        }
+        #endif
+        return nil
     }
 }

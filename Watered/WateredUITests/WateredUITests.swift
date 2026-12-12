@@ -34,14 +34,13 @@ final class WateredUITests: XCTestCase {
     // Uses an empty in-memory store and an English/UK locale so previous
     // drinks and settings cannot affect tests that expect millilitre values.
     @MainActor
-    private func launchIsolatedApp(sharedHistory: Bool = false) -> XCUIApplication {
+    private func launchIsolatedApp() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [
             "-uiTestingInMemory",
             "-AppleLanguages", "(en)",
             "-AppleLocale", "en_GB"
         ]
-        if sharedHistory { app.launchArguments.append("-debugSharedHistoryCheck") }
         app.launch()
         return app
     }
@@ -295,17 +294,7 @@ final class WateredUITests: XCTestCase {
     // and Today shows only the remaining drink's volume.
     @MainActor
     func testDeletingOneOfTwoIndeticalDrinksKeepsTheOther() throws {
-        try assertDeletingOneOfTwo(sharedHistory: false)
-    }
-
-    @MainActor
-    func testSharedHistoryBoundaryCreatesAndDeletesThroughApp() throws {
-        try assertDeletingOneOfTwo(sharedHistory: true)
-    }
-
-    @MainActor
-    private func assertDeletingOneOfTwo(sharedHistory: Bool) throws {
-        let app = launchIsolatedApp(sharedHistory: sharedHistory)
+        let app = launchIsolatedApp()
         let addDrinkButton = app.buttons["addDrinkActionButton"]
         let submitButton = app.buttons["addDrinkSubmitButton"]
         
