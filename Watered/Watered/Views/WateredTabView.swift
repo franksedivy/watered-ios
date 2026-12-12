@@ -208,6 +208,7 @@ struct WateredTabView: View {
             }
             .onChange(of: sharedHistoryWrites?.importRevision) {
                 loadPersistedDrinkEntries()
+                loadImportedAppSettings()
             }
             .onChange(of: persistentDrinkEntries) {
                 loadPersistedDrinkEntries()
@@ -364,6 +365,19 @@ struct WateredTabView: View {
         store.loadDrinkEntries(loadedEntries)
     }
     
+    /// Reads committed preferences after a cloud import without creating default records.
+    private func loadImportedAppSettings() {
+        do {
+            let context = ModelContext(modelContext.container)
+            let records = try context.fetch(FetchDescriptor<PersistentAppSettings>())
+            guard let settings = AppSettingsResolver.preferred(in: records)?.appSettings() else { return }
+            displayUnit = settings.displayUnit
+            dailyHydrationGoal = settings.dailyHydrationGoal
+        } catch {
+            wateredLog("Cloud preferences could not be refreshed.")
+        }
+    }
+
     /// Loads saved settings, creating first-run settings and initial goal history if needed.
     ///
     /// Existing settings are preserved. If loading fails or stored values cannot be mapped, the current UI state remains

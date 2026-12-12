@@ -1,9 +1,7 @@
 import Foundation
 import SwiftData
 import Observation
-#if DEBUG
 import CoreData
-#endif
 
 /// Serializes shared-history writes with device-local Health work. No store is opened here.
 /// Own one instance per store pair; do not attach another Health worker to those stores.
@@ -11,7 +9,10 @@ import CoreData
 @MainActor @Observable
 final class SharedHistoryWrites {
     private(set) var importRevision = 0
-    #if DEBUG
+    private var activeImports: Set<UUID> = []
+
+    /// True while CloudKit is actively importing changes into shared history.
+    var isImporting: Bool { !activeImports.isEmpty }
     @ObservationIgnored private var importTokens: [NSObjectProtocol] = []
     @ObservationIgnored private var importCenter: NotificationCenter?
 
@@ -25,25 +26,35 @@ final class SharedHistoryWrites {
         })
         importTokens.append(center.addObserver(forName: NSPersistentCloudKitContainer.eventChangedNotification, object: nil, queue: nil) { [weak self] notification in
             guard let event = notification.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
-                as? NSPersistentCloudKitContainer.Event, event.type == .import, event.endDate != nil else { return }
-            Task { @MainActor [weak self] in self?.importArrived() }
+                as? NSPersistentCloudKitContainer.Event, event.type == .import else { return }
+            let id = event.identifier
+            let ended = event.endDate != nil
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if ended {
+                    activeImports.remove(id)
+                    importArrived()
+                } else {
+                    activeImports.insert(id)
+                }
+            }
         })
-        wateredLog("Isolated app import observer active; notifications are refresh hints.")
+        wateredLog("Cloud history import observer active; notifications are refresh hints.")
     }
 
     /// Ends observation when an isolated owner is disposed or replaced.
     func stopObservingImports() {
         for token in importTokens { importCenter?.removeObserver(token) }
         importTokens.removeAll()
+        activeImports.removeAll()
         importCenter = nil
     }
 
     private func importArrived() {
         refreshArrivals()
         worker.wake()
-        wateredLog("Isolated app import refresh requested; delivery unverified.")
+        wateredLog("Cloud history import refresh requested; delivery unverified.")
     }
-    #endif
 
     /// Returns freshly committed visible drinks without creating Health work or changing history.
     /// - Returns: Captured entries; marked rows remain hidden.

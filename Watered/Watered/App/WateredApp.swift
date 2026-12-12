@@ -56,14 +56,22 @@ struct WateredApp: App {
             || ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
             || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         let legacyURL = PrimaryStoreConfiguration.configuration(inMemory: false).url
-        let developmentDirectory = legacyURL.deletingLastPathComponent()
+        let storesDirectory = legacyURL.deletingLastPathComponent()
+        let developmentDirectory = storesDirectory
             .appendingPathComponent(AppStores.developmentHistoryDirectoryName, isDirectory: true)
+        let productionDirectory = storesDirectory
+            .appendingPathComponent(AppStores.productionHistoryDirectoryName, isDirectory: true)
         let hasDevelopmentHistory = !usesIsolatedStorage && ((try? AppStores.exists(developmentDirectory)) ?? true)
         #if DEBUG
         usesDevelopmentHistory = !usesIsolatedStorage && (hasDevelopmentHistory
             || ProcessInfo.processInfo.arguments.contains("-enableDevelopmentCloudHistory"))
+        let syncDirectory = usesDevelopmentHistory ? developmentDirectory : nil
+        #elseif targetEnvironment(simulator)
+        usesDevelopmentHistory = false
+        let syncDirectory: URL? = nil
         #else
         usesDevelopmentHistory = false
+        let syncDirectory = usesIsolatedStorage ? nil : productionDirectory
         #endif
         var healthClient: any HealthExportClient = usesIsolatedStorage ? FakeHealthKitClient() : AppleHealthKitClient()
         var beforeHealthSave: () throws -> Void = {}
@@ -75,23 +83,19 @@ struct WateredApp: App {
         }
         #endif
         do {
-            #if DEBUG
-            if usesDevelopmentHistory {
-                let local = try Self.openDefaultStores(isolated: false, healthClient: healthClient)
-                stores = try AppStores.openDevelopmentHistory(from: local, in: developmentDirectory,
-                    cloud: .private(AppStores.developmentContainerIdentifier))
+            let local = try Self.openDefaultStores(isolated: usesIsolatedStorage, healthClient: healthClient)
+            if let syncDirectory {
+                stores = try AppStores.openCloudHistory(from: local, in: syncDirectory,
+                    cloud: .private(AppStores.historyContainerIdentifier))
             } else {
-                stores = try Self.openDefaultStores(isolated: usesIsolatedStorage, healthClient: healthClient)
+                stores = local
             }
-            #else
-            stores = try Self.openDefaultStores(isolated: usesIsolatedStorage, healthClient: healthClient)
-            #endif
         } catch {
             fatalError("Unable to open selected stores. No reset or personal fallback. Original local database retained.")
         }
-        // A local-only launch can see an older snapshot after opting into Development.
-        // Keep the worker from treating jobs for cloud-only drinks as deletions.
-        let boundary = (usesDevelopmentHistory || hasDevelopmentHistory)
+        // A local-only launch can see an older snapshot, so missing cloud history cannot authorize cleanup.
+        let hasProductionHistory = !usesIsolatedStorage && ((try? AppStores.exists(productionDirectory)) ?? true)
+        let boundary = (syncDirectory != nil || hasDevelopmentHistory || hasProductionHistory)
             ? SharedHistoryWrites(history: stores.history, health: stores.health, client: healthClient) : nil
         let worker: HealthExportCoordinator
         if let boundary {
@@ -100,11 +104,9 @@ struct WateredApp: App {
             worker = HealthExportCoordinator(client: healthClient, beforeSave: beforeHealthSave)
             worker.attach(history: stores.history, health: stores.health)
         }
-        #if DEBUG
-        if usesDevelopmentHistory {
+        if syncDirectory != nil {
             boundary?.observeImports()
         }
-        #endif
         _sharedHistoryWrites = State(initialValue: boundary)
         _widgetPublication = State(initialValue: usesIsolatedStorage ? nil : .production())
         _healthExport = State(initialValue: worker)
@@ -118,7 +120,7 @@ struct WateredApp: App {
         #endif
     }
     
-    /// Selects existing local/preview storage; cloud-check mode bypasses this function entirely.
+    /// Opens the local migration source or a separate in-memory store for tests and previews.
     @MainActor
     private static func openDefaultStores(isolated: Bool, healthClient: any HealthExportClient) throws -> AppStores {
         if isolated {
@@ -166,6 +168,11 @@ struct WateredApp: App {
     }
 
     private var announcement: AppAnnouncement? {
+        if sharedHistoryWrites?.isImporting == true {
+            return AppAnnouncement(title: "Fetching drinks from iCloud",
+                message: "You can keep logging drinks while Watered syncs.",
+                systemImage: "icloud.and.arrow.down")
+        }
         #if DEBUG
         if usesDevelopmentHistory {
             return AppAnnouncement(title: "iCloud Development",

@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import SwiftData
 
-/// Owns separate local history and Health stores. Neither configuration enables CloudKit.
+/// Owns the history store and a separate device-local Health store.
 @MainActor @Observable
 final class AppStores {
     let history: ModelContainer
@@ -11,7 +11,8 @@ final class AppStores {
     enum CopyCheckpoint { case historySaved, healthSaved, beforePublish }
     enum OpenError: Error { case incompleteStores, countMismatch }
 
-    static let developmentContainerIdentifier = "iCloud.com.franksedivy.wateredapp-ios"
+    static let historyContainerIdentifier = "iCloud.com.franksedivy.wateredapp-ios"
+    static let productionHistoryDirectoryName = "WateredProductionHistory-v1"
     static let developmentHistoryDirectoryName = "WateredDevelopmentHistory-v1"
 
     private init(history: ModelContainer, health: ModelContainer) {
@@ -19,20 +20,21 @@ final class AppStores {
         self.health = health
     }
 
-    #if DEBUG
-    /// Publishes a copy of the user's committed local history before opening it for Development sync.
+    /// Publishes a copy of committed local history before opening it for sync.
     /// - Parameters:
     ///   - local: Existing stores, with app writers and the Health worker stopped.
     ///   - directory: Dedicated destination on the same volume as its staging directory.
-    ///   - cloud: Explicit Development private container, or disabled for local verification.
+    ///   - cloud: Explicit private container, or disabled for local verification.
     /// - Returns: The migrated history and the original device-local Health container.
     /// - Throws: Copy, publication or store opening errors. The source remains available.
-    static func openDevelopmentHistory(from local: AppStores, in directory: URL,
+    static func openCloudHistory(from local: AppStores, in directory: URL,
                                        cloud: ModelConfiguration.CloudKitDatabase) throws -> AppStores {
         let schema = Schema(SharedHistorySchema.models)
+        let configurationName = directory.lastPathComponent == productionHistoryDirectoryName
+            ? "WateredProductionHistory" : "WateredDevelopmentHistory"
         func openHistory(in folder: URL, cloud: ModelConfiguration.CloudKitDatabase) throws -> ModelContainer {
             try ModelContainer(for: schema, configurations: ModelConfiguration(
-                "WateredDevelopmentHistory", schema: schema, url: folder.appendingPathComponent("history.store"),
+                configurationName, schema: schema, url: folder.appendingPathComponent("history.store"),
                 cloudKitDatabase: cloud))
         }
 
@@ -50,12 +52,10 @@ final class AppStores {
                 try HistoryMigration.copy(from: local.history, to: openHistory(in: staging, cloud: .none))
             }
             try files.moveItem(at: staging, to: directory)
-            wateredLog("Development history copy published; original stores retained.")
+            wateredLog("Cloud history copy published; original stores retained.")
         }
         return try AppStores(history: openHistory(in: directory, cloud: cloud), health: local.health)
     }
-
-    #endif
 
     /// Opens published stores or makes a one-time copy while retaining the original database.
     /// - Parameters:

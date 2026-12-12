@@ -6,7 +6,7 @@ import Testing
 
 @MainActor
 struct DevelopmentHistoryUpgradeTests {
-    @Test func developmentUpgradeCopiesOnceAndReusesLocalHealth() throws {
+    @Test func productionUpgradeCopiesOnceAndReusesLocalHealth() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = try AppStores.open(legacyURL: directory.appendingPathComponent("unused-legacy.store"),
@@ -36,8 +36,8 @@ struct DevelopmentHistoryUpgradeTests {
         job.attemptCount = 3
         health.insert(job)
         try health.save()
-        let destination = directory.appendingPathComponent(AppStores.developmentHistoryDirectoryName)
-        let migrated = try AppStores.openDevelopmentHistory(from: source, in: destination, cloud: .none)
+        let destination = directory.appendingPathComponent(AppStores.productionHistoryDirectoryName)
+        let migrated = try AppStores.openCloudHistory(from: source, in: destination, cloud: .none)
         #expect(migrated.health === source.health)
         let sourceRows = try ModelContext(source.history).fetch(FetchDescriptor<PersistentDrinkEntry>())
         let context = ModelContext(migrated.history)
@@ -50,7 +50,7 @@ struct DevelopmentHistoryUpgradeTests {
         let visible = try #require(migratedRows.first { $0.deletedAt == nil })
         context.delete(visible)
         try context.save()
-        let reopened = try AppStores.openDevelopmentHistory(from: source, in: destination, cloud: .none)
+        let reopened = try AppStores.openCloudHistory(from: source, in: destination, cloud: .none)
         #expect(try ModelContext(reopened.history).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 2)
         #expect(try ModelContext(source.history).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 3)
         #expect(try ModelContext(reopened.health).fetch(FetchDescriptor<PersistentHealthExport>()).first?.attemptCount == 3)
