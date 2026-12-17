@@ -27,8 +27,8 @@ UI failures tracked in #155/#138 or replace manual/device review.
 
 ## Environment
 
-- GitHub-hosted `xcode-27` arm64 image, currently a public preview.
-- Stable Xcode `27.1`, selected through `DEVELOPER_DIR`; not the 27.2 release candidate.
+- GitHub-hosted `xcode-27` arm64 image, generally available.
+- Xcode `27.3`, selected through `DEVELOPER_DIR` (published inventory identifies build `27C47` as RC).
 - One available iPhone Air running iOS `27.0`.
 - Shared `Watered` scheme and `Watered.xctestplan`, including its intentional exclusions.
 - Simulator tests without distribution signing, provisioning or personal Apple credentials.
@@ -48,6 +48,27 @@ bash Scripts/CI/test-run-ios-tests.sh
 UI tests use the existing isolated-storage launch arguments and synthetic data.
 CI does not inspect personal drink stores or write to personal Health data.
 Physical-device behaviour and visual review remain separate checks.
+
+## Xcode 27.3 migration (#237)
+
+Inventory checked on 17 December 2026: the published `xcode-27` image
+`20261216.0451.1` lists Xcode 27.3 RC (`27C47`) at
+`/Applications/Xcode_27.3_Release_Candidate.app`, with the 27.3 iOS and watchOS
+SDKs. Its simulator inventory lists 27.0 and 27.2, but no 27.3 runtimes.
+SDK availability alone does not establish runtime availability.
+
+CI now selects Xcode 27.3 while retaining the available iOS 27.0 runtime.
+The Watch scheme and embedded extension receive a separate unsigned Debug build. A 27.3 SDK build with an older runtime must be reported separately
+from 27.3 flow checks. When changing the toolchain pin, update the helper fixtures
+and workflow assertions together, run the headless checks, and verify a hosted
+unit run. Build the `Watered` and `WateredWatch` schemes and their embedded
+extensions; retain minimum deployment versions of 27.0.
+
+The inspected development Mac has Xcode 27.2 (`27B52`) and 27.2 SDKs, so it
+cannot yet provide the requested 27.3 build evidence. Install/select Xcode 27.3
+and matching iOS/watchOS runtimes before recording 27.3 manual flow results.
+No 27.3 build, hosted unit result or device acceptance is established by this
+inventory check.
 
 ## Results
 
