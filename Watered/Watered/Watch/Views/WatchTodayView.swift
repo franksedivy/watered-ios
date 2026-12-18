@@ -8,6 +8,7 @@ struct WatchSyncedTodayView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var history: WatchTodayHistory?
     @State private var failedToRead = false
+    @State private var complicationPublisher = WatchComplicationPublisher()
 
     var body: some View {
         Group {
@@ -26,6 +27,9 @@ struct WatchSyncedTodayView: View {
                 )
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.NSCalendarDayChanged)) { _ in
+            reload()
+        }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active { reload() }
         }
@@ -42,6 +46,7 @@ struct WatchSyncedTodayView: View {
         do {
             history = try WatchTodayHistory.load(from: container)
             failedToRead = false
+            if let history { complicationPublisher.publish(history) }
         } catch {
             failedToRead = true
             wateredLog("Watch shared history could not be read.")
@@ -169,6 +174,12 @@ struct WatchTodayView: View {
     var body: some View {
         NavigationStack {
             pages
+                .onOpenURL { url in
+                    guard WidgetRoute(url: url) == .today else { return }
+                    route = nil
+                    page = .overview
+                    onSave()
+                }
                 .toolbar {
                     if isSample || page == .drinks {
                         ToolbarItem(placement: .topBarLeading) {
