@@ -58,7 +58,7 @@ SDKs. Its simulator inventory lists 27.0 and 27.2, but no 27.3 runtimes.
 SDK availability alone does not establish runtime availability.
 
 CI now selects Xcode 27.3 while retaining the available iOS 27.0 runtime.
-The Watch scheme receives a separate unsigned Debug build. A 27.3 SDK build with an older runtime must be reported separately
+The Watch scheme and embedded complication extension receive a separate unsigned Debug build. A 27.3 SDK build with an older runtime must be reported separately
 from 27.3 flow checks. When changing the toolchain pin, update the helper fixtures
 and workflow assertions together, run the headless checks, and verify a hosted
 unit run. Build the `Watered` and `WateredWatch` schemes and their embedded
@@ -119,9 +119,27 @@ iOS/watchOS Simulator SDKs 27.3, unsigned Debug builds. `Watered`,
 on iPhone Air / iOS 27.0. UI tests did not execute. Local helper checks
 passed (nine CI checks and four build-number tests).
 
-This branch starts from main `cdbd2df`, whose Watch scheme has no complication
-extension dependency. The Watch complication extension needs separate verification
-once its implementation is included in the integration baseline. No compatibility
+That initial run started from main `cdbd2df`, whose Watch scheme had no complication
+extension dependency; it did not verify the Watch complication extension. No compatibility
 source fixes were needed for the targets present here. Minimum app and widget
 OS versions remain 27.0. Local 27.3 flow checks and signed-device verification
 remain pending; this run does not complete #237.
+
+### Integrated Watch complication verification — 18 December 2026
+
+Main `049945c` (including #217 / PR #235) was integrated into the #237 branch.
+[Hosted run 50369902159](https://github.com/franksedivy/watered-ios/actions/runs/50369902159)
+passed at `26dee98d5c6858e26579547b0fe25852fb89ff15` with Xcode 27.3
+(`27C47`), iOS/watchOS Simulator SDKs 27.3 and unsigned Debug configuration:
+
+- `WateredWatch` and its `WateredWatchWidget` complication extension built successfully.
+- `Watered` and `WateredWidget` built; 465 unit tests in 67 suites passed on
+  iPhone Air / iOS 27.0. UI tests did not execute.
+- Nine headless CI helper checks and four build-number tests passed locally.
+- App and extension minimum deployment versions remain 27.0; no compatibility
+  source changes were needed.
+
+This supersedes the missing-complication build gap in the initial run above.
+Local iOS/watchOS 27.3 flow checks, watch-face navigation and signed-device
+verification remain pending. The hosted unit result does not complete #237.
+The subsequent verification-notes commit changes documentation only.
