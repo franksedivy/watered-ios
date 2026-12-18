@@ -58,7 +58,7 @@ SDKs. Its simulator inventory lists 27.0 and 27.2, but no 27.3 runtimes.
 SDK availability alone does not establish runtime availability.
 
 CI now selects Xcode 27.3 while retaining the available iOS 27.0 runtime.
-The Watch scheme and embedded extension receive a separate unsigned Debug build. A 27.3 SDK build with an older runtime must be reported separately
+The Watch scheme receives a separate unsigned Debug build. A 27.3 SDK build with an older runtime must be reported separately
 from 27.3 flow checks. When changing the toolchain pin, update the helper fixtures
 and workflow assertions together, run the headless checks, and verify a hosted
 unit run. Build the `Watered` and `WateredWatch` schemes and their embedded
@@ -109,3 +109,19 @@ Do not merge a failure-probe test into the application.
 - [Hosted runner inventory](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)
 - [Preview image notice](https://github.com/actions/runner-images/issues/14404)
 - [GitHub-hosted runner usage](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+
+### Hosted verification — 17 December 2026
+
+[Run 50141679340](https://github.com/franksedivy/watered-ios/actions/runs/50141679340)
+passed at `8faa1cf50614e418e4e548014aa6c7809601cfaa`: Xcode 27.3 (`27C47`),
+iOS/watchOS Simulator SDKs 27.3, unsigned Debug builds. `Watered`,
+`WateredWidget` and `WateredWatch` built; 461 unit tests in 66 suites passed
+on iPhone Air / iOS 27.0. UI tests did not execute. Local helper checks
+passed (nine CI checks and four build-number tests).
+
+This branch starts from main `cdbd2df`, whose Watch scheme has no complication
+extension dependency. The Watch complication extension needs separate verification
+once its implementation is included in the integration baseline. No compatibility
+source fixes were needed for the targets present here. Minimum app and widget
+OS versions remain 27.0. Local 27.3 flow checks and signed-device verification
+remain pending; this run does not complete #237.
