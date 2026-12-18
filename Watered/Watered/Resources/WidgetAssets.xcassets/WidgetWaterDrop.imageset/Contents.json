@@ -1,0 +1,16 @@
+{
+  "images": [
+    {
+      "filename": "drop.png",
+      "idiom": "universal"
+    },
+    {
+      "filename": "drop-watch.png",
+      "idiom": "watch"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}
