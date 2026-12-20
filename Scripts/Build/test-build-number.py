@@ -27,6 +27,22 @@ class BuildNumberTests(unittest.TestCase):
             self.assertEqual((path / "Version.h").read_text(),
                              "#define WATERED_BUILD_NUMBER 43\n")
 
+    def test_platform_counters_and_headers_are_independent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            phone = root / "BuildNumber.txt"
+            watch = root / "WatchBuildNumber.txt"
+            phone.write_text("478\n")
+            watch.write_text("1\n")
+            self.assertEqual(allocator.allocate(watch, root / "WatchBuildVersion"), 2)
+            self.assertEqual(phone.read_text(), "478\n")
+            self.assertEqual(allocator.allocate(phone, root / "BuildVersion"), 479)
+            self.assertEqual(watch.read_text(), "2\n")
+            self.assertEqual((root / "WatchBuildVersion/Version.h").read_text(),
+                             "#define WATERED_BUILD_NUMBER 2\n")
+            self.assertEqual((root / "BuildVersion/Version.h").read_text(),
+                             "#define WATERED_BUILD_NUMBER 479\n")
+
     def test_parallel_processes_do_not_reuse_a_number(self):
         with tempfile.TemporaryDirectory() as directory:
             counter = Path(directory) / "BuildNumber.txt"

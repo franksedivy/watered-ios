@@ -418,7 +418,8 @@ The Watch simulator seeds today’s example drinks in memory and uses the same
 vertical pages as the live view. Debug launches with a named Watch sample still
 open the separate visual review UI.
 The iPhone app embeds WateredWatch under `Watch/`. Both apps and their widgets
-inherit the project marketing version and read the same generated build header.
+inherit the project marketing version. Each app shares its own generated build
+header with its widget. iPhone and Watch allocate independently.
 
 Liquid height and ruler show estimated hydration against the goal. Text retains
 above-goal percentages; the level clamps to the screen. Unknown has an explicit

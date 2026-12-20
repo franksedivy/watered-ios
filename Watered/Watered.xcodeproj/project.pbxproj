@@ -18,6 +18,17 @@
 			name = "Build Version";
 			productName = "Build Version";
 		};
+		221100000000000000000001 /* Watch Build Version */ = {
+			isa = PBXAggregateTarget;
+			buildConfigurationList = 221100000000000000000002 /* Build configuration list for PBXAggregateTarget "Watch Build Version" */;
+			buildPhases = (
+				221100000000000000000003 /* Allocate build number */,
+			);
+			dependencies = (
+			);
+			name = "Watch Build Version";
+			productName = "Watch Build Version";
+		};
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
@@ -127,6 +138,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 196000000000000000000001;
 			remoteInfo = "Build Version";
+		};
+		221100000000000000000007 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C1F5F0AD2FEE623F00B03450 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 221100000000000000000001;
+			remoteInfo = "Watch Build Version";
 		};
 		C1F5F0C32FEE624000B03450 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -521,7 +539,7 @@
 			buildRules = (
 			);
 			dependencies = (
-				196000000000000000000004 /* PBXTargetDependency */,
+				221100000000000000000004 /* PBXTargetDependency */,
 				217000000000000000000009 /* PBXTargetDependency */,
 			);
 			name = WateredWatch;
@@ -540,7 +558,7 @@
 			buildRules = (
 			);
 			dependencies = (
-				196000000000000000000004 /* PBXTargetDependency */,
+				221100000000000000000004 /* PBXTargetDependency */,
 			);
 			name = WateredWatchWidget;
 			productName = WateredWatchWidget;
@@ -677,6 +695,7 @@
 			projectRoot = "";
 			targets = (
 				196000000000000000000001 /* Build Version */,
+				221100000000000000000001 /* Watch Build Version */,
 				C1F5F0B42FEE623F00B03450 /* Watered */,
 				212000000000000000000001 /* WateredWatch */,
 				217000000000000000000001 /* WateredWatchWidget */,
@@ -754,6 +773,23 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "set -eu\n/usr/bin/python3 -B \"$SRCROOT/../Scripts/Build/allocate-build-number.py\" \"$SRCROOT/../BuildNumber.txt\" \"$PROJECT_TEMP_DIR/$CONFIGURATION/BuildVersion\"\n";
+		};
+		221100000000000000000003 /* Allocate build number */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/../Scripts/Build/allocate-build-number.py",
+			);
+			name = "Allocate build number";
+			outputPaths = (
+				"$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/WatchBuildVersion/Version.h",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\n/usr/bin/python3 -B \"$SRCROOT/../Scripts/Build/allocate-build-number.py\" \"$SRCROOT/../WatchBuildNumber.txt\" \"$PROJECT_TEMP_DIR/$CONFIGURATION/WatchBuildVersion\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -888,6 +924,11 @@
 			target = 196000000000000000000001 /* Build Version */;
 			targetProxy = C19DB38B30BAD00B0055D170 /* PBXContainerItemProxy */;
 		};
+		221100000000000000000004 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 221100000000000000000001 /* Watch Build Version */;
+			targetProxy = 221100000000000000000007 /* PBXContainerItemProxy */;
+		};
 		217000000000000000000009 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 217000000000000000000001 /* WateredWatchWidget */;
@@ -976,7 +1017,21 @@
 			};
 			name = Debug;
 		};
+		221100000000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+			};
+			name = Debug;
+		};
 		196000000000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+			};
+			name = Release;
+		};
+		221100000000000000000006 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -992,7 +1047,7 @@
 				DEVELOPMENT_TEAM = A5EYYY25C3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Watered/WateredWatch-Info.plist";
-				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/BuildVersion/Version.h";
+				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/WatchBuildVersion/Version.h";
 				INFOPLIST_PREPROCESS = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1019,7 +1074,7 @@
 				DEVELOPMENT_TEAM = A5EYYY25C3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Watered/WateredWatch-Info.plist";
-				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/BuildVersion/Version.h";
+				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/WatchBuildVersion/Version.h";
 				INFOPLIST_PREPROCESS = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1046,7 +1101,7 @@
 				DEVELOPMENT_TEAM = A5EYYY25C3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WateredWatchWidget/Info.plist;
-				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/BuildVersion/Version.h";
+				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/WatchBuildVersion/Version.h";
 				INFOPLIST_PREPROCESS = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1073,7 +1128,7 @@
 				DEVELOPMENT_TEAM = A5EYYY25C3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WateredWatchWidget/Info.plist;
-				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/BuildVersion/Version.h";
+				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/WatchBuildVersion/Version.h";
 				INFOPLIST_PREPROCESS = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1410,6 +1465,15 @@
 			buildConfigurations = (
 				196000000000000000000005 /* Debug */,
 				196000000000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		221100000000000000000002 /* Build configuration list for PBXAggregateTarget "Watch Build Version" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				221100000000000000000005 /* Debug */,
+				221100000000000000000006 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

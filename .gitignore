@@ -65,3 +65,5 @@ fastlane/test_output
 # Build counter synchronization and atomic-write scratch files
 /BuildNumber.lock
 /BuildNumber.tmp
+/WatchBuildNumber.lock
+/WatchBuildNumber.tmp

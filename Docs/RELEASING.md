@@ -49,36 +49,33 @@ Version/tag naming, signing and upload ownership, supported physical-device matr
 
 ## Build identifiers
 
-Each Debug or Release app build (including an incremental build or archive)
-runs the **Build Version → Allocate build number** Xcode script. It increments
-the repository's `BuildNumber.txt`, initially `0`, so the first build is `1`.
-Include the updated counter in your next commit: another checkout continues
-from that committed number. Routine builds change this small file, not the
-tracked Xcode project. Marketing version remains a deliberate project setting shared by both apps and their widgets.
+Both apps and widgets inherit the project marketing version. Debug and Release
+builds use the same allocator script with separate counters and generated headers.
 
-The script writes a generated header in DerivedData. Xcode preprocesses the
-app's Info.plist with that number before signing; it never patches a signed
-bundle. App metadata lives in the explicit `Watered/Watered/Info.plist` so
-automatic plist generation cannot override the scripted number.
-The shared dependency runs once per build, even when tests depend on
-the app. Running an already-built app or `test-without-building` does not allocate.
-Allocation failures stop the build; failed builds may consume numbers. A small
-file lock prevents simultaneous builds in this checkout reusing a number.
-Only this allocation target disables Xcode's script sandbox, because it must
-update the source-controlled counter; other targets retain their settings.
+| Target | Counter | Shared with |
+| --- | --- | --- |
+| Build Version | `BuildNumber.txt` | iPhone app and widget |
+| Watch Build Version | `WatchBuildNumber.txt` | Watch app and complication |
 
-This is intentionally a simple development counter, as agreed for #196.
-Separate machines, branches and fresh CI checkouts can reuse numbers until an
-updated counter is committed and shared. CI uses the same script but does not
-push counter changes. Resolve counter conflicts by retaining the highest used
-number. Global uniqueness/distribution numbering is deferred until closer to
-release. Both apps and their widgets depend on **Build Version**. The generated header
-is shared across iOS and watchOS within the build configuration.
+A Watch-only build advances only Watch. The Watered scheme embeds WateredWatch,
+so it builds both platforms and advances each counter once, including on an
+incremental build or archive. Relaunch and `test-without-building` allocate nothing.
+Xcode preprocesses each platform's plists with its header before signing.
 
-In one Release archive, open `Products/Applications/Watered.app`. Compare
-`CFBundleShortVersionString` and `CFBundleVersion` in its `Info.plist` and
-`Watch/WateredWatch.app/Info.plist`. Both pairs must match the intended
-project version and the number allocated for that archive.
+Only the allocation targets disable script sandboxing. Each counter has its own
+lock. Allocation errors fail the build and failed builds can consume numbers.
+Commit updated counters and resolve conflicts using the highest value for each
+platform. Other branches and CI checkouts can reuse numbers. CI does not push them.
+
+In a Release archive, inspect `Products/Applications/Watered.app/Info.plist`
+and the embedded `Watch/WateredWatch.app/Info.plist`. Check the shared
+`CFBundleShortVersionString` and compare each `CFBundleVersion` with its
+own allocation. Each widget must match its host.
+
+For an authorised App Store Connect upload, leave **Manage version and build number**
+enabled in Xcode Organizer. Xcode synchronises embedded build numbers in the
+distribution copy. Record the uploaded build separately and verify it in App Store
+Connect. The local archive and counters retain their development values.
 
 Testers can find **Version … (build …)** at the bottom of Profile. Record it
 alongside source revision (and any uncommitted changes), Debug/Release,

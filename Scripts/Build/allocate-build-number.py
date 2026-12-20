@@ -15,7 +15,7 @@ def allocate(counter: Path, directory: Path) -> int:
         fcntl.flock(lock, fcntl.LOCK_EX)
         value = counter.read_text().strip()
         if not value.isascii() or not value.isdecimal():
-            raise ValueError("BuildNumber.txt must contain a non-negative integer")
+            raise ValueError(f"{counter.name} must contain a non-negative integer")
         number = int(value) + 1
         temporary_counter = counter.with_suffix(".tmp")
         temporary_counter.write_text(f"{number}\n")
