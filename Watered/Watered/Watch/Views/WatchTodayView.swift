@@ -581,6 +581,7 @@ struct WatchTodayView: View {
 
 /// The second Today page scrolls long histories with the same Digital Crown gesture.
 private struct WatchTodayDrinksView: View {
+    @ScaledMetric(relativeTo: .caption2) private var footerSize: CGFloat = 10
     let drinks: [DrinkEntry]
     let displayUnit: LiquidUnit
 
@@ -618,10 +619,23 @@ private struct WatchTodayDrinksView: View {
                         .accessibilityElement(children: .combine)
                     }
                 }
+                Divider()
+                Text(installedVersion)
+                    .font(.system(size: footerSize))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 8)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal)
         }
+    }
+
+    private var installedVersion: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown"
+        return "Version \(version) (build \(build))"
     }
 
     /// Reads category identifiers from the bundled catalogue for display only.
