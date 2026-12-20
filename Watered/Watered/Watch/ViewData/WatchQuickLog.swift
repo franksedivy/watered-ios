@@ -40,11 +40,22 @@ final class WatchQuickLog {
         set { selectedAmount = amounts[min(max(newValue, 0), amounts.count - 1)] }
     }
 
-    /// Align the selected volume with Today’s goal-based ruler.
-    func fillFraction(for goal: Measurement<UnitVolume>) -> Double {
-        let capacity = goal.converted(to: unit.foundationUnit).value
-        guard capacity.isFinite, capacity > 0 else { return 0 }
+    /// The largest Crown preset fills the Add ruler independently of the daily goal.
+    private var capacity: Double { amounts.last ?? 0 }
+
+    var fillFraction: Double {
+        guard capacity > 0 else { return 0 }
         return min(selectedAmount / capacity, 1)
+    }
+
+    /// Five intervals per quarter keep the marks aligned with a two-litre Today ruler.
+    var scaleTicks: [WatchTodayPresentation.Tick] {
+        let suffix = unit == .milliliters ? "ml" : "oz"
+        return (1..<20).map { index in
+            let fraction = Double(index) / 20
+            let label = index.isMultiple(of: 5) ? "\(Int(capacity * fraction))\(suffix)" : nil
+            return WatchTodayPresentation.Tick(id: index, fraction: fraction, label: label)
+        }
     }
 
     /// Resolves shared catalogue facts once per selection and publishes success only after commit.

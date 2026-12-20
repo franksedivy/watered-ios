@@ -14,8 +14,7 @@ struct WatchQuickLogTests {
         for (index, amount) in stops.enumerated() {
             draft.amountIndex = index
             #expect(draft.selectedAmount == amount)
-            let goal = Measurement(value: 2000, unit: UnitVolume.milliliters)
-            #expect(draft.fillFraction(for: goal) == amount / goal.converted(to: unit.foundationUnit).value)
+            #expect(draft.fillFraction == amount / (unit == .milliliters ? 1000 : 32))
         }
         draft.amountIndex += 1
         #expect(draft.selectedAmount == stops.last)
@@ -23,14 +22,16 @@ struct WatchQuickLogTests {
         #expect(draft.amountIndex == 0)
     }
 
-    @Test func amountMatchesTodayRuler() {
-        let draft = WatchQuickLog(unit: .milliliters)
-        let goal = Measurement(value: 2, unit: UnitVolume.liters)
-        #expect(draft.fillFraction(for: goal) == 0.125)
-        draft.selectedAmount = 500
-        #expect(draft.fillFraction(for: goal) == 0.25)
-        draft.selectedAmount = 1000
-        #expect(draft.fillFraction(for: goal) == 0.5)
+    @Test(arguments: LiquidUnit.allCases)
+    func addRulerMarksMatchCrownAmounts(unit: LiquidUnit) {
+        let draft = WatchQuickLog(unit: unit)
+        let major = draft.scaleTicks.filter { $0.label != nil }
+        let labels = unit == .milliliters ? ["250ml", "500ml", "750ml"] : ["8oz", "16oz", "24oz"]
+        #expect(major.compactMap(\.label) == labels)
+        #expect(major.map(\.fraction) == [0.25, 0.5, 0.75])
+        #expect(draft.fillFraction == 0.25)
+        draft.amountIndex = draft.amounts.count - 1
+        #expect(draft.fillFraction == 1)
     }
 
     private enum Failure: Error { case interrupted }

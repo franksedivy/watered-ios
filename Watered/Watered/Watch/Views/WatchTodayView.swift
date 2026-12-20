@@ -327,11 +327,20 @@ struct WatchTodayView: View {
                 .animation(readoutAnimation, value: isAdding)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                circleButton("plus",
-                             label: !isAdding ? "Add drink" : "Cancel", route: .add, size: 44)
-                    .foregroundStyle(dimmed ? .white : .black)
-                    .padding(.top, 8)
-                    .padding(.bottom, 12)
+                let diameter: CGFloat = 44
+                ZStack {
+                    circleButton("plus", label: isAdding ? "Cancel" : "Add drink", route: .add, size: diameter)
+                        .foregroundStyle(dimmed ? .white : .black)
+                    confirmationMark(diameter: diameter)
+                        .scaleEffect(isAdding ? 1 : 0.55)
+                        .opacity(isAdding ? 1 : 0)
+                        .offset(x: (geometry.size.width + diameter) / 4)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                .animation(readoutAnimation, value: isAdding)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
             }
             .ignoresSafeArea(.container, edges: .bottom)
         }
@@ -454,6 +463,19 @@ struct WatchTodayView: View {
         isAdding.toggle()
     }
 
+    @ViewBuilder
+    private func confirmationMark(diameter: CGFloat) -> some View {
+        let mark = Image(systemName: "checkmark")
+            .font(.system(size: 20, weight: .semibold))
+            .foregroundStyle(.black)
+            .frame(width: diameter, height: diameter)
+        if opaqueControls {
+            mark.background(.green, in: Circle())
+        } else {
+            mark.glassEffect(.regular.tint(.green), in: Circle())
+        }
+    }
+
     /// Builds a circular route control with native glass or a solid accessibility fallback.
     ///
     /// - Parameters:
@@ -474,7 +496,7 @@ struct WatchTodayView: View {
                 Button { activate(route) } label: {
                     icon
                         .frame(width: size, height: size)
-                        .background(dimmed ? Color.black : Color.white, in: Circle())
+                        .background(dimmed ? Color.black : (rotated ? .red : .white), in: Circle())
                         .overlay(Circle().stroke(
                             increasedContrast ? (dimmed ? Color.white : Color.black) : Color.white.opacity(0.9),
                             lineWidth: increasedContrast ? 2 : 1
@@ -485,7 +507,7 @@ struct WatchTodayView: View {
                 Button { activate(route) } label: {
                     icon.watchLiquidText(liquidEffect)
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.glass(rotated ? .regular.tint(.red) : .regular))
                 .buttonBorderShape(.circle)
                 .frame(width: size, height: size)
             }
@@ -496,16 +518,23 @@ struct WatchTodayView: View {
 
     /// Full-screen water decoration; unknown hydration omits water and inactive display uses black.
     private var background: some View {
-        let amount = isAdding ? syncedSnapshot.map { draft.fillFraction(for: $0.goalVolume) } : nil
-        return WatchLiquidBackground(fraction: amount ?? presentation.liquidFraction, dimmed: dimmed,
+        WatchLiquidBackground(fraction: isAdding ? draft.fillFraction : presentation.liquidFraction, dimmed: dimmed,
                                      isActive: route == nil, variesWaves: isAdding, effect: liquidEffect)
     }
 
     /// Decorative leading-edge marks following system corner geometry and the shared text mask.
     private var ruler: some View {
+        ZStack {
+            rulerMarks(presentation.scaleTicks).opacity(isAdding ? 0 : 1)
+            rulerMarks(draft.scaleTicks).opacity(isAdding ? 1 : 0)
+        }
+        .animation(readoutAnimation, value: isAdding)
+    }
+
+    private func rulerMarks(_ ticks: [WatchTodayPresentation.Tick]) -> some View {
         // Keep each rim intersection level with the corresponding liquid volume.
         GeometryReader { proxy in
-            ForEach(presentation.scaleTicks) { tick in
+            ForEach(ticks) { tick in
                 let mark = WatchScaleTickGeometry(
                     size: proxy.size,
                     cornerRadii: proxy.concentricCornerRadii,
