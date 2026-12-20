@@ -712,8 +712,8 @@ cross-device convergence need their own isolated setup and evidence.
 
 Run the shared **WateredWatch** scheme on a watchOS 27+ destination. The **Menu → Sample states**
 entry selects Empty, Partial (11%), Goal reached, Over goal (130%), Unknown and
-Negative. Add/list are temporary routes, with no saving or sync. The separate
-Watch scheme is not embedded in the iPhone app yet. Physical installation/signing was subsequently reviewed on 5 December (below);
+Negative. Add/list are temporary routes, with no saving or sync. At this checkpoint the iPhone app
+did not yet embed the Watch app. Physical installation/signing was subsequently reviewed on 5 December (below);
 embedding/paired distribution through the iPhone app remains unverified. Debug launch arguments
 `--watch-sample "Over goal"` can select a fixture for screenshots.
 

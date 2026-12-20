@@ -54,7 +54,7 @@ runs the **Build Version → Allocate build number** Xcode script. It increments
 the repository's `BuildNumber.txt`, initially `0`, so the first build is `1`.
 Include the updated counter in your next commit: another checkout continues
 from that committed number. Routine builds change this small file, not the
-tracked Xcode project. Marketing version remains a deliberate project setting shared by app and widget.
+tracked Xcode project. Marketing version remains a deliberate project setting shared by both apps and their widgets.
 
 The script writes a generated header in DerivedData. Xcode preprocesses the
 app's Info.plist with that number before signing; it never patches a signed
@@ -72,8 +72,13 @@ Separate machines, branches and fresh CI checkouts can reuse numbers until an
 updated counter is committed and shared. CI uses the same script but does not
 push counter changes. Resolve counter conflicts by retaining the highest used
 number. Global uniqueness/distribution numbering is deferred until closer to
-release. The widget target also depends on **Build Version** and consumes the same generated
-header and project marketing version. There is only one allocator per build.
+release. Both apps and their widgets depend on **Build Version**. The generated header
+is shared across iOS and watchOS within the build configuration.
+
+In one Release archive, open `Products/Applications/Watered.app`. Compare
+`CFBundleShortVersionString` and `CFBundleVersion` in its `Info.plist` and
+`Watch/WateredWatch.app/Info.plist`. Both pairs must match the intended
+project version and the number allocated for that archive.
 
 Testers can find **Version … (build …)** at the bottom of Profile. Record it
 alongside source revision (and any uncommitted changes), Debug/Release,

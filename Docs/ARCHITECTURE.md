@@ -417,8 +417,8 @@ and final appearance; refresh timing and navigation use the #217 device checklis
 The Watch simulator seeds today’s example drinks in memory and uses the same
 vertical pages as the live view. Debug launches with a named Watch sample still
 open the separate visual review UI.
-The Watch target uses a temporary build number of 1 and marketing version 0.7,
-with the existing Watered icon resource. Release numbering remains integration work.
+The iPhone app embeds WateredWatch under `Watch/`. Both apps and their widgets
+inherit the project marketing version and read the same generated build header.
 
 Liquid height and ruler show estimated hydration against the goal. Text retains
 above-goal percentages; the level clamps to the screen. Unknown has an explicit
