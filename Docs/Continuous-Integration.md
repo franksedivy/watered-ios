@@ -64,9 +64,9 @@ and workflow assertions together, run the headless checks, and verify a hosted
 unit run. Build the `Watered` and `WateredWatch` schemes and their embedded
 extensions; retain minimum deployment versions of 27.0.
 
-The inspected development Mac has Xcode 27.2 (`27B52`) and 27.2 SDKs, so it
-cannot yet provide the requested 27.3 build evidence. Install/select Xcode 27.3
-and matching iOS/watchOS runtimes before recording 27.3 manual flow results.
+At the initial inventory check, the development Mac had Xcode 27.2 (`27B52`).
+Xcode 27.3 and both 27.3 runtimes were subsequently installed; see the
+[simulator record](review/237/simulator-flow-checks.md).
 No 27.3 build, hosted unit result or device acceptance is established by this
 inventory check.
 
@@ -143,3 +143,5 @@ This supersedes the missing-complication build gap in the initial run above.
 Local iOS/watchOS 27.3 flow checks, watch-face navigation and signed-device
 verification remain pending. The hosted unit result does not complete #237.
 The subsequent verification-notes commit changes documentation only.
+
+Subsequent [physical checks and the accepted UI-phase deferral](review/237/physical-device-checks.md) supersede the pending-flow status above.

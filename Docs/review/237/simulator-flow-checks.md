@@ -41,7 +41,13 @@ were not checked in this session. This is partial smoke evidence, not completion
 of #237 or a full UI regression pass. Unrelated local build-counter and reduced
 suite document changes were not included in this record.
 
-## Physical-device evidence still needed
+## Physical-device follow-up
+
+Subsequent [physical-device results](physical-device-checks.md) record Frank’s
+completed checks and remaining gaps. The list below is the original checklist,
+not a claim that those subsequent checks are still unperformed.
+
+### Original checklist
 
 Use a signed, revision-identified iPhone/Watch pair on 27.3 and record versions:
 
