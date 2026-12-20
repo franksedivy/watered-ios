@@ -24,7 +24,12 @@ struct ProfileView: View {
     /// Closes Profile through the parent's existing goal-commit-on-dismiss boundary.
     @Environment(\.dismiss) private var dismiss
     
+    var catalogueResult: Result<DrinkCatalogue, Error> = Result { try DrinkCatalogueLoader().load() }
+
     var analytics: any AnalyticsClient = NoOpAnalyticsClient()
+
+    @State private var watchPairing = WatchPairingObserver.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     /// Identifies the installed artifact, independently of the current checkout.
     private var installedVersion: String {
@@ -110,6 +115,12 @@ struct ProfileView: View {
                     .accessibilityHint("Changes the daily hydration goal used by Today.")
                 }
                 Section("Syncing") {
+                    if watchPairing.isPaired {
+                        NavigationLink("Apple Watch") {
+                            WatchDrinkAvailabilityView(catalogueResult: catalogueResult)
+                        }
+                        .accessibilityIdentifier("appleWatchPreferencesLink")
+                    }
                     if let healthAuthorization, let healthExport {
                         Section {
                             NavigationLink("Apple Health") {
@@ -194,6 +205,10 @@ struct ProfileView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("profileAppVersion")
                 }
+            }
+            .task { watchPairing.start() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { watchPairing.start() }
             }
             .navigationTitle("Profile")
             .accessibilityIdentifier("profileScreen")

@@ -16,6 +16,7 @@ struct WatchSyncedTodayView: View {
                 TimelineView(.everyMinute) { timeline in
                     WatchTodayView(snapshot: history.snapshot(at: timeline.date),
                         displayUnit: history.settings.displayUnit,
+                        enabledDrinkIDs: history.settings.watchDrinkIDs,
                         showingSavedHistory: failedToRead,
                         drinks: history.drinks(on: timeline.date),
                         historyContainer: container, onSave: reload)
@@ -87,6 +88,7 @@ struct WatchTodayView: View {
     private let syncedSnapshot: HydrationSnapshot?
     private let showingSavedHistory: Bool
     private let syncedDisplayUnit: LiquidUnit?
+    private let enabledDrinkIDs: Set<String>
     private let drinks: [DrinkEntry]
     private let historyContainer: ModelContainer?
     private let onSave: () -> Void
@@ -100,6 +102,7 @@ struct WatchTodayView: View {
         syncedSnapshot = nil
         showingSavedHistory = false
         syncedDisplayUnit = nil
+        enabledDrinkIDs = ["still-water"]
         drinks = []
         historyContainer = nil
         onSave = {}
@@ -109,13 +112,15 @@ struct WatchTodayView: View {
     }
 
     /// Presents the live overview and its read-only drinks page.
-    init(snapshot: HydrationSnapshot, displayUnit: LiquidUnit, showingSavedHistory: Bool,
+    init(snapshot: HydrationSnapshot, displayUnit: LiquidUnit,
+         enabledDrinkIDs: Set<String> = ["still-water"], showingSavedHistory: Bool,
          drinks: [DrinkEntry], historyContainer: ModelContainer, onSave: @escaping () -> Void) {
         syncedSnapshot = snapshot
         self.showingSavedHistory = showingSavedHistory
         _displayUnit = State(initialValue: .milliliters)
         _crownProgress = State(initialValue: 0)
         syncedDisplayUnit = displayUnit
+        self.enabledDrinkIDs = enabledDrinkIDs
         self.drinks = drinks
         self.historyContainer = historyContainer
         self.onSave = onSave
@@ -210,7 +215,8 @@ struct WatchTodayView: View {
                     switch route {
                     case .add:
                         if let historyContainer, let syncedDisplayUnit {
-                            WatchQuickLogView(container: historyContainer, unit: syncedDisplayUnit, onSave: onSave)
+                            WatchQuickLogView(container: historyContainer, unit: syncedDisplayUnit,
+                                              enabledDrinkIDs: enabledDrinkIDs, onSave: onSave)
                         } else {
                             placeholder(title: "Sample data", message: "Logging is unavailable in sample review mode.")
                         }

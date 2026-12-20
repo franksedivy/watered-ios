@@ -495,3 +495,30 @@ Today, Stats and Recents. Foreground refresh provides a fallback. Matching drink
 UUIDs appear once in the app, and a persisted deletion marker hides every copy.
 Health continues to use the original device-local store, and imports create no
 Health work. Account-switch isolation for an active replica remains unverified.
+
+### Watch drink availability (#234)
+
+Profile → Syncing → Apple Watch lists catalogue categories under Drink availability.
+Category screens select active drinks by stable catalogue ID. Still water remains
+available; energy drink, sports drink and electrolyte drink are also selected initially.
+`AppSettingsPersistence.saveWatchDrinkIDs` saves changes without changing drink facts
+or goal history. The optional `PersistentAppSettings.watchDrinkSelection` attribute
+stores sorted newline-separated IDs (catalogue IDs cannot contain whitespace).
+Absent values use the initial defaults for existing stores. Unknown IDs are retained
+for compatibility but are not shown in the current catalogue browser.
+
+The existing shared CloudKit settings replica transports these choices to Watch.
+`WatchTodayHistory.settings.watchDrinkIDs` exposes the last persisted selection offline.
+This adds a CloudKit schema attribute: Production schema deployment and signed-device
+receipt must be verified before release. Watch Add Drink (#238) shows a native Drink
+picker above Amount when more than one enabled active definition is available. It uses
+the selection captured when the sheet opens, catalogue ordering and default preparations.
+Unknown/retired IDs are omitted. Still-water-only selection keeps the amount-only flow.
+`WatchQuickLog` retains drink, amount and captured facts on failure; changing either
+selection resolves a fresh entry. Success follows the existing local-save boundary.
+
+`WatchPairingObserver` activates WatchConnectivity on iPhone and observes pairing
+changes and active-Watch switches. Profile shows Apple Watch only after pairing is
+confirmed. Reachability and app-installation state do not gate editing; a disconnected
+paired Watch retains access. Pending session activation preserves the last confirmed
+in-memory pairing state. Availability preferences remain stored when a Watch is unpaired.

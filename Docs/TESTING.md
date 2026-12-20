@@ -1202,3 +1202,31 @@ can also import earlier synthetic drinks.
 Confirm **iCloud Development** appears on Today, then check one of your
 existing drinks in Stats and in the Development private database. The card
 means the local copy opened for sync. CloudKit Console confirms upload.
+
+## Watch drink availability (#234)
+
+`WatchDrinkAvailabilityTests` covers initial/legacy defaults, copied preferences,
+disk reopening through the Watch reader, captured-fact preservation and save rollback.
+Run it with the settings resolver, persistence and store-upgrade suites in hosted CI.
+
+On a signed iPhone/Watch pair, open Profile → Syncing → Apple Watch, browse categories
+and change selected drinks. Verify the four defaults on a fresh synthetic store,
+still water remaining selected, selection after relaunch and unchanged drink history.
+After iCloud delivery, inspect `WatchTodayHistory.settings.watchDrinkIDs`, disconnect
+and relaunch Watch to verify the persisted selection. Verify the new settings attribute
+in the appropriate CloudKit schema before claiming Production delivery. Verify the
+Watch Drink picker contains the enabled active drinks, uses the selected
+drink’s captured facts and retains drink/amount after an injected failed save. Check
+a single still-water selection omits the Drink picker. After reconnecting, confirm
+each new entry appears once on iPhone with the selected drink and amount. Review
+category navigation, checkmarks, Dynamic Type
+and VoiceOver on iPhone; no device acceptance is implied by unit tests or compilation.
+
+For pairing visibility, verify no paired Watch hides the Apple Watch row, pairing
+shows it, and disconnecting a paired Watch leaves it editable. Reopen Profile and
+foreground the iPhone app after pairing/unpairing; also review switching the active
+Watch. `WatchPairingObserverTests` checks pending activation and confirmed pairing
+transitions; these tests do not simulate system WatchConnectivity delivery.
+
+Recorded physical results and the pending cooled-device check are in the
+[device sync verification record](review/234/device-sync-verification.md).
