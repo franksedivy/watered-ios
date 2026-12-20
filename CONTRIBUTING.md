@@ -4,7 +4,7 @@ Project workflow agreed on 6 November 2026. See [project principles](Docs/PRINCI
 
 ## Setup
 
-Open `Watered/Watered.xcodeproj` in Xcode and select the shared `Watered` scheme. The README specifies Xcode 27 or later; the app target currently requires iOS 27. CI's exact toolchain pins belong in [Continuous Integration](Docs/Continuous-Integration.md).
+Open `Watered/Watered.xcodeproj` in Xcode and select the shared `Watered` scheme. For the 0.7 toolchain update (#237), use Xcode 27.3 with the iOS and watchOS 27.3 SDKs. Install matching simulator runtimes separately for flow review. Minimum iOS and watchOS deployment versions remain 27.0; selecting a newer SDK does not require raising them. CI's exact toolchain pins belong in [Continuous Integration](Docs/Continuous-Integration.md).
 
 Use synthetic data for testing. Before working with older development stores, read [Development Drink Data](Docs/Development-Drink-Data.md); do not delete data as an automatic setup step.
 

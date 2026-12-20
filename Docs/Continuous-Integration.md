@@ -27,8 +27,8 @@ UI failures tracked in #155/#138 or replace manual/device review.
 
 ## Environment
 
-- GitHub-hosted `xcode-27` arm64 image, currently a public preview.
-- Stable Xcode `27.1`, selected through `DEVELOPER_DIR`; not the 27.2 release candidate.
+- GitHub-hosted `xcode-27` arm64 image, generally available.
+- Xcode `27.3`, selected through `DEVELOPER_DIR` (published inventory identifies build `27C47` as RC).
 - One available iPhone Air running iOS `27.0`.
 - Shared `Watered` scheme and `Watered.xctestplan`, including its intentional exclusions.
 - Simulator tests without distribution signing, provisioning or personal Apple credentials.
@@ -48,6 +48,27 @@ bash Scripts/CI/test-run-ios-tests.sh
 UI tests use the existing isolated-storage launch arguments and synthetic data.
 CI does not inspect personal drink stores or write to personal Health data.
 Physical-device behaviour and visual review remain separate checks.
+
+## Xcode 27.3 migration (#237)
+
+Inventory checked on 17 December 2026: the published `xcode-27` image
+`20261216.0451.1` lists Xcode 27.3 RC (`27C47`) at
+`/Applications/Xcode_27.3_Release_Candidate.app`, with the 27.3 iOS and watchOS
+SDKs. Its simulator inventory lists 27.0 and 27.2, but no 27.3 runtimes.
+SDK availability alone does not establish runtime availability.
+
+CI now selects Xcode 27.3 while retaining the available iOS 27.0 runtime.
+The Watch scheme and embedded complication extension receive a separate unsigned Debug build. A 27.3 SDK build with an older runtime must be reported separately
+from 27.3 flow checks. When changing the toolchain pin, update the helper fixtures
+and workflow assertions together, run the headless checks, and verify a hosted
+unit run. Build the `Watered` and `WateredWatch` schemes and their embedded
+extensions; retain minimum deployment versions of 27.0.
+
+At the initial inventory check, the development Mac had Xcode 27.2 (`27B52`).
+Xcode 27.3 and both 27.3 runtimes were subsequently installed; see the
+[simulator record](review/237/simulator-flow-checks.md).
+No 27.3 build, hosted unit result or device acceptance is established by this
+inventory check.
 
 ## Results
 
@@ -88,3 +109,39 @@ Do not merge a failure-probe test into the application.
 - [Hosted runner inventory](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)
 - [Preview image notice](https://github.com/actions/runner-images/issues/14404)
 - [GitHub-hosted runner usage](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+
+### Hosted verification — 17 December 2026
+
+[Run 50141679340](https://github.com/franksedivy/watered-ios/actions/runs/50141679340)
+passed at `8faa1cf50614e418e4e548014aa6c7809601cfaa`: Xcode 27.3 (`27C47`),
+iOS/watchOS Simulator SDKs 27.3, unsigned Debug builds. `Watered`,
+`WateredWidget` and `WateredWatch` built; 461 unit tests in 66 suites passed
+on iPhone Air / iOS 27.0. UI tests did not execute. Local helper checks
+passed (nine CI checks and four build-number tests).
+
+That initial run started from main `cdbd2df`, whose Watch scheme had no complication
+extension dependency; it did not verify the Watch complication extension. No compatibility
+source fixes were needed for the targets present here. Minimum app and widget
+OS versions remain 27.0. Local 27.3 flow checks and signed-device verification
+remain pending; this run does not complete #237.
+
+### Integrated Watch complication verification — 18 December 2026
+
+Main `049945c` (including #217 / PR #235) was integrated into the #237 branch.
+[Hosted run 50369902159](https://github.com/franksedivy/watered-ios/actions/runs/50369902159)
+passed at `26dee98d5c6858e26579547b0fe25852fb89ff15` with Xcode 27.3
+(`27C47`), iOS/watchOS Simulator SDKs 27.3 and unsigned Debug configuration:
+
+- `WateredWatch` and its `WateredWatchWidget` complication extension built successfully.
+- `Watered` and `WateredWidget` built; 465 unit tests in 67 suites passed on
+  iPhone Air / iOS 27.0. UI tests did not execute.
+- Nine headless CI helper checks and four build-number tests passed locally.
+- App and extension minimum deployment versions remain 27.0; no compatibility
+  source changes were needed.
+
+This supersedes the missing-complication build gap in the initial run above.
+Local iOS/watchOS 27.3 flow checks, watch-face navigation and signed-device
+verification remain pending. The hosted unit result does not complete #237.
+The subsequent verification-notes commit changes documentation only.
+
+Subsequent [physical checks and the accepted UI-phase deferral](review/237/physical-device-checks.md) supersede the pending-flow status above.
