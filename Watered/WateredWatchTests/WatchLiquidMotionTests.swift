@@ -3,6 +3,23 @@ import Testing
 
 /// Deterministic coverage of settling, directional impulses, bounds and motion resets.
 struct WatchLiquidMotionTests {
+    @Test func variedWavesKeepTheSameFillInBothDirections() {
+        var a = WatchLiquidMotion(level: 0.25)
+        var b = a
+        for target in [0.5, 0.33] {
+            a.setTarget(target, variation: -1)
+            b.setTarget(target, variation: 1)
+            for _ in 0..<120 {
+                a.advance(by: 1.0 / 30)
+                b.advance(by: 1.0 / 30)
+                #expect(abs(a.level - b.level) < 0.0005)
+            }
+            #expect(a.phase != b.phase)
+            #expect(a.isSettled && b.isSettled)
+            #expect(a.level == target && b.level == target)
+        }
+    }
+
     @Test func levelLagsThenSettlesOnTarget() {
         var motion = WatchLiquidMotion(level: 0.2)
         motion.setTarget(0.8)

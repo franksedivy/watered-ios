@@ -5,6 +5,34 @@ import Testing
 
 @MainActor
 struct WatchQuickLogTests {
+    @Test(arguments: LiquidUnit.allCases)
+    func crownUsesPhonePresetsAndStopsAtBothEnds(unit: LiquidUnit) {
+        let draft = WatchQuickLog(unit: unit)
+        let phone = AddDrinkVolumeSelection(value: draft.selectedAmount, unit: unit)
+        let stops = phone.options(in: unit)
+        #expect(stops[draft.amountIndex] == draft.selectedAmount)
+        for (index, amount) in stops.enumerated() {
+            draft.amountIndex = index
+            #expect(draft.selectedAmount == amount)
+            let goal = Measurement(value: 2000, unit: UnitVolume.milliliters)
+            #expect(draft.fillFraction(for: goal) == amount / goal.converted(to: unit.foundationUnit).value)
+        }
+        draft.amountIndex += 1
+        #expect(draft.selectedAmount == stops.last)
+        draft.amountIndex = -1
+        #expect(draft.amountIndex == 0)
+    }
+
+    @Test func amountMatchesTodayRuler() {
+        let draft = WatchQuickLog(unit: .milliliters)
+        let goal = Measurement(value: 2, unit: UnitVolume.liters)
+        #expect(draft.fillFraction(for: goal) == 0.125)
+        draft.selectedAmount = 500
+        #expect(draft.fillFraction(for: goal) == 0.25)
+        draft.selectedAmount = 1000
+        #expect(draft.fillFraction(for: goal) == 0.5)
+    }
+
     private enum Failure: Error { case interrupted }
 
     @Test(arguments: LiquidUnit.allCases, ["still-water", "energy-drink", "sports-drink", "electrolyte-drink"])

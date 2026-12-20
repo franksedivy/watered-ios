@@ -67,6 +67,7 @@ struct WatchTodayView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     /// System preference for opaque control backgrounds.
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Goal font size scaled from 13 points relative to the body text style.
     @ScaledMetric(relativeTo: .body) private var goalFontSize = 13.0
     /// Current named synthetic state for this review session.
@@ -75,6 +76,8 @@ struct WatchTodayView: View {
     @State private var displayUnit: LiquidUnit
     /// Currently presented temporary sheet, or nil on Today.
     @State private var route: Route?
+    @State private var isAdding = false
+    @State private var draft: WatchQuickLog
     @State private var page: Page = .overview
     /// Unpersisted hydration fraction adjusted with the Crown.
     @State private var crownProgress: Double
@@ -84,6 +87,7 @@ struct WatchTodayView: View {
     @State private var liquidEffect = WatchLiquidEffect()
     /// Focus ownership for sample Crown adjustments.
     @FocusState private var isCrownFocused: Bool
+    @FocusState private var amountFocused: Bool
 
     private let syncedSnapshot: HydrationSnapshot?
     private let showingSavedHistory: Bool
@@ -101,6 +105,7 @@ struct WatchTodayView: View {
     init(sample: WatchTodaySample = .partial, displayUnit: LiquidUnit = .milliliters) {
         syncedSnapshot = nil
         showingSavedHistory = false
+        _draft = State(initialValue: WatchQuickLog(unit: displayUnit))
         syncedDisplayUnit = nil
         enabledDrinkIDs = ["still-water"]
         drinks = []
@@ -119,6 +124,7 @@ struct WatchTodayView: View {
         self.showingSavedHistory = showingSavedHistory
         _displayUnit = State(initialValue: .milliliters)
         _crownProgress = State(initialValue: 0)
+        _draft = State(initialValue: WatchQuickLog(unit: displayUnit, enabledDrinkIDs: enabledDrinkIDs))
         syncedDisplayUnit = displayUnit
         self.enabledDrinkIDs = enabledDrinkIDs
         self.drinks = drinks
@@ -179,9 +185,15 @@ struct WatchTodayView: View {
     var body: some View {
         NavigationStack {
             pages
+                .background {
+                    if isAdding && !dimmed {
+                        amountCrownInput
+                    }
+                }
                 .onOpenURL { url in
                     guard WidgetRoute(url: url) == .today else { return }
                     route = nil
+                    isAdding = false
                     page = .overview
                     onSave()
                 }
@@ -201,7 +213,7 @@ struct WatchTodayView: View {
                                 circleButton(symbol, label: label, route: destination, size: 32)
                                     .foregroundStyle(dimmed ? .white : .black)
                             } else {
-                                Button { route = destination } label: {
+                                Button { activate(destination) } label: {
                                     Image(systemName: symbol)
                                 }
                                 .accessibilityLabel(label)
@@ -214,12 +226,7 @@ struct WatchTodayView: View {
                 .sheet(item: $route) { route in
                     switch route {
                     case .add:
-                        if let historyContainer, let syncedDisplayUnit {
-                            WatchQuickLogView(container: historyContainer, unit: syncedDisplayUnit,
-                                              enabledDrinkIDs: enabledDrinkIDs, onSave: onSave)
-                        } else {
-                            placeholder(title: "Sample data", message: "Logging is unavailable in sample review mode.")
-                        }
+                        placeholder(title: "Sample data", message: "Logging is unavailable in sample review mode.")
                     case .menu:
                         NavigationStack {
                             List {
@@ -238,13 +245,33 @@ struct WatchTodayView: View {
         }
     }
 
+    /// Keep Crown focus outside the vertical pager and the moving readouts.
+    private var amountCrownInput: some View {
+        Color.clear
+            .focusable()
+            .focused($amountFocused)
+            .focusEffectDisabled()
+            .digitalCrownRotation(
+                detent: Binding(get: { Double(draft.amountIndex) },
+                                set: { draft.amountIndex = Int($0.rounded()) }),
+                from: 0, through: Double(draft.amounts.count - 1), by: 1,
+                sensitivity: .high, isContinuous: false, isHapticFeedbackEnabled: true)
+            .task {
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                amountFocused = true
+            }
+    }
+
     @ViewBuilder
     private var pages: some View {
         if let syncedDisplayUnit {
             TabView(selection: $page) {
                 todayContent.tag(Page.overview)
-                WatchTodayDrinksView(drinks: drinks, displayUnit: syncedDisplayUnit)
-                    .tag(Page.drinks)
+                if !isAdding {
+                    WatchTodayDrinksView(drinks: drinks, displayUnit: syncedDisplayUnit)
+                        .tag(Page.drinks)
+                }
             }
             .tabViewStyle(.verticalPage)
         } else {
@@ -255,31 +282,53 @@ struct WatchTodayView: View {
     /// Top-anchored summary, decorative ruler and water, with reserved bottom space for Add.
     private var todayContent: some View {
         GeometryReader { geometry in
+            let numberSize = min(geometry.size.width * 0.30, 66)
+            let readoutTravel = numberSize + goalFontSize + 8
             ZStack(alignment: .top) {
                 background
-                if !typeSize.isAccessibilitySize && !dimmed && presentation.liquidFraction != nil {
+                if !typeSize.isAccessibilitySize && !dimmed && (presentation.liquidFraction != nil || isAdding) {
                     ruler.watchLiquidText(liquidEffect).foregroundStyle(.black).accessibilityHidden(true)
                 }
-                summaryContainer {
-                    VStack(alignment: .trailing, spacing: 0) {
-                        summaryWithControls(width: geometry.size.width)
-                            .padding(.horizontal, typeSize.isAccessibilitySize ? 0 : 8)
-                        if showingSavedHistory {
-                            Text("Showing saved history")
-                                .font(.footnote)
-                                .multilineTextAlignment(.trailing)
-                        }
+                ZStack(alignment: .top) {
+                    if let historyContainer {
+                        WatchQuickLogView(container: historyContainer, onSave: {
+                            self.isAdding = false
+                            onSave()
+                        }, draft: draft, liquidEffect: liquidEffect, numberSize: numberSize)
+                        .onTapGesture { amountFocused = true }
+                        .offset(y: isAdding ? 0 : readoutTravel)
+                        .opacity(isAdding ? 1 : 0)
+                        .allowsHitTesting(isAdding)
+                        .accessibilityHidden(!isAdding)
                     }
-                    // Anchor below the toolbar; larger goal text expands downwards.
-                    .frame(maxWidth: .infinity, alignment: .topTrailing)
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 6)
-                    .foregroundStyle(dimmed ? .white : .black)
+                    summaryContainer {
+                        VStack(alignment: .trailing, spacing: 0) {
+                            summaryWithControls(numberSize: numberSize)
+                                .padding(.horizontal, typeSize.isAccessibilitySize ? 0 : 8)
+                            if showingSavedHistory {
+                                Text("Showing saved history")
+                                    .font(.footnote)
+                                    .multilineTextAlignment(.trailing)
+                            }
+                        }
+                        // Anchor below the toolbar; larger goal text expands downwards.
+                        .frame(maxWidth: .infinity, alignment: .topTrailing)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 6)
+                        .foregroundStyle(dimmed ? .white : .black)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .offset(y: isAdding ? -readoutTravel : 0)
+                    .opacity(isAdding ? 0 : 1)
+                    .allowsHitTesting(!isAdding)
+                    .accessibilityHidden(isAdding)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .clipped()
+                .animation(readoutAnimation, value: isAdding)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                circleButton("plus", label: "Add drink", route: .add, size: 44)
+                circleButton("plus",
+                             label: !isAdding ? "Add drink" : "Cancel", route: .add, size: 44)
                     .foregroundStyle(dimmed ? .white : .black)
                     .padding(.top, 8)
                     .padding(.bottom, 12)
@@ -295,11 +344,15 @@ struct WatchTodayView: View {
         }
     }
 
+    private var readoutAnimation: Animation? {
+        reduceMotion ? nil : .easeInOut(duration: 0.3)
+    }
+
     @ViewBuilder
-    private func summaryWithControls(width: CGFloat) -> some View {
+    private func summaryWithControls(numberSize: CGFloat) -> some View {
         let summary = VStack(alignment: .trailing, spacing: 0) {
             Text(presentation.progressText)
-                .font(.system(size: min(width * 0.30, 66), weight: .regular, design: .rounded))
+                .font(.system(size: numberSize, weight: .regular, design: .rounded))
                 .minimumScaleFactor(0.45)
                 .lineLimit(1)
             Text(presentation.goalText)
@@ -388,20 +441,38 @@ struct WatchTodayView: View {
         }
     }
 
+    /// Keep Today mounted so the same liquid surface follows the draft in both directions.
+    private func activate(_ destination: Route) {
+        guard destination == .add, let syncedDisplayUnit else {
+            route = destination
+            return
+        }
+        page = .overview
+        if !isAdding {
+            draft = WatchQuickLog(unit: syncedDisplayUnit, enabledDrinkIDs: enabledDrinkIDs)
+        }
+        isAdding.toggle()
+    }
+
     /// Builds a circular route control with native glass or a solid accessibility fallback.
     ///
     /// - Parameters:
     ///   - symbol: SF Symbol name for the visible icon.
     ///   - label: VoiceOver label describing the action.
-    ///   - route: Temporary sheet destination opened on activation.
+    ///   - route: Action triggered on activation.
     ///   - size: Visual diameter in points; the outer target is at least 44 points.
     /// - Returns: A labelled button respecting contrast, transparency and inactive display settings.
     private func circleButton(_ symbol: String, label: String, route: Route, size: CGFloat) -> some View {
-        Group {
+        let rotated = route == .add && isAdding
+        let icon = Image(systemName: symbol)
+            .font(.system(size: size * 0.46, weight: .medium))
+            .rotationEffect(.degrees(rotated ? 45 : 0))
+            .animation(readoutAnimation, value: rotated)
+
+        return Group {
             if opaqueControls {
-                Button { self.route = route } label: {
-                    Image(systemName: symbol)
-                        .font(.system(size: size * 0.46, weight: .medium))
+                Button { activate(route) } label: {
+                    icon
                         .frame(width: size, height: size)
                         .background(dimmed ? Color.black : Color.white, in: Circle())
                         .overlay(Circle().stroke(
@@ -411,9 +482,8 @@ struct WatchTodayView: View {
                 }
                 .buttonStyle(.plain)
             } else {
-                Button { self.route = route } label: {
-                    Image(systemName: symbol)
-                        .font(.system(size: size * 0.46, weight: .medium))
+                Button { activate(route) } label: {
+                    icon.watchLiquidText(liquidEffect)
                 }
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
@@ -426,18 +496,9 @@ struct WatchTodayView: View {
 
     /// Full-screen water decoration; unknown hydration omits water and inactive display uses black.
     private var background: some View {
-        ZStack(alignment: .bottom) {
-            if dimmed {
-                Color.black
-            } else {
-                LinearGradient(colors: [Color(red: 0.48, green: 0.78, blue: 0.9), Color(red: 0.82, green: 0.93, blue: 0.97)], startPoint: .top, endPoint: .bottom)
-                if let fraction = presentation.liquidFraction {
-                    WatchLiquidSurface(fraction: fraction, isActive: route == nil, effect: liquidEffect)
-                }
-            }
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
+        let amount = isAdding ? syncedSnapshot.map { draft.fillFraction(for: $0.goalVolume) } : nil
+        return WatchLiquidBackground(fraction: amount ?? presentation.liquidFraction, dimmed: dimmed,
+                                     isActive: route == nil, variesWaves: isAdding, effect: liquidEffect)
     }
 
     /// Decorative leading-edge marks following system corner geometry and the shared text mask.

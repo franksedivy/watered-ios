@@ -30,8 +30,21 @@ final class WatchQuickLog {
     init(unit: LiquidUnit, enabledDrinkIDs: Set<String> = ["still-water"]) {
         self.enabledDrinkIDs = enabledDrinkIDs.union(["still-water"])
         self.unit = unit
-        amounts = unit == .milliliters ? [150, 250, 500] : [4, 8, 16]
+        amounts = AddDrinkVolumeSelection.presets(for: unit)
         selectedAmount = unit == .milliliters ? 250 : 8
+    }
+
+    /// Equal Crown steps select unevenly spaced serving sizes.
+    var amountIndex: Int {
+        get { amounts.firstIndex(of: selectedAmount) ?? 0 }
+        set { selectedAmount = amounts[min(max(newValue, 0), amounts.count - 1)] }
+    }
+
+    /// Align the selected volume with Today’s goal-based ruler.
+    func fillFraction(for goal: Measurement<UnitVolume>) -> Double {
+        let capacity = goal.converted(to: unit.foundationUnit).value
+        guard capacity.isFinite, capacity > 0 else { return 0 }
+        return min(selectedAmount / capacity, 1)
     }
 
     /// Resolves shared catalogue facts once per selection and publishes success only after commit.

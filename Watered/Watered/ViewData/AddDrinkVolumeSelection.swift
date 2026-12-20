@@ -24,13 +24,16 @@ nonisolated struct AddDrinkVolumeSelection: Equatable {
 
     /// Includes a converted, non-preset selection without snapping or rounding its value.
     func options(in displayUnit: LiquidUnit) -> [Double] {
-        let presets: [Double]
+        Array(Set(Self.presets(for: displayUnit) + [displayValue(in: displayUnit)])).sorted()
+    }
+
+    /// Ordered stops shared by the iPhone wheel and Watch Digital Crown.
+    static func presets(for displayUnit: LiquidUnit) -> [Double] {
         switch displayUnit {
-        case .milliliters: presets = [150, 200, 250, 300, 330, 400, 500, 600, 750, 1000]
-        case .usFluidOunces: presets = [6, 8, 10, 12, 16, 20, 24, 32]
-        case .imperialFluidOunces: presets = [5, 8, 10, 12, 16, 20, 24, 32]
+        case .milliliters: [150, 200, 250, 300, 330, 400, 500, 600, 750, 1000]
+        case .usFluidOunces: [6, 8, 10, 12, 16, 20, 24, 32]
+        case .imperialFluidOunces: [5, 8, 10, 12, 16, 20, 24, 32]
         }
-        return Array(Set(presets + [displayValue(in: displayUnit)])).sorted()
     }
 
     /// Rounds presentation only: whole millilitres or up to three decimal places for ounces.
