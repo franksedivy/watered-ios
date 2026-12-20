@@ -18,6 +18,17 @@
 			name = "Build Version";
 			productName = "Build Version";
 		};
+		221100000000000000000001 /* Watch Build Version */ = {
+			isa = PBXAggregateTarget;
+			buildConfigurationList = 221100000000000000000002 /* Build configuration list for PBXAggregateTarget "Watch Build Version" */;
+			buildPhases = (
+				221100000000000000000003 /* Allocate build number */,
+			);
+			dependencies = (
+			);
+			name = "Watch Build Version";
+			productName = "Watch Build Version";
+		};
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
@@ -104,6 +115,7 @@
 		217000000000000000000140 /* LiquidUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190000000000000000000023 /* LiquidUnit.swift */; };
 		217000000000000000000141 /* WateredDebug.swift in Sources */ = {isa = PBXBuildFile; fileRef = 191000000000000000000023 /* WateredDebug.swift */; };
 		217000000000000000000142 /* ProgressFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000106 /* ProgressFormatter.swift */; };
+		221000000000000000000001 /* WateredWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 212000000000000000000002 /* WateredWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -128,6 +140,13 @@
 			remoteGlobalIDString = 196000000000000000000001;
 			remoteInfo = "Build Version";
 		};
+		221100000000000000000007 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C1F5F0AD2FEE623F00B03450 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 221100000000000000000001;
+			remoteInfo = "Watch Build Version";
+		};
 		C1F5F0C32FEE624000B03450 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = C1F5F0AD2FEE623F00B03450 /* Project object */;
@@ -141,6 +160,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = C1F5F0B42FEE623F00B03450;
 			remoteInfo = Watered;
+		};
+		221000000000000000000002 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C1F5F0AD2FEE623F00B03450 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 212000000000000000000001;
+			remoteInfo = WateredWatch;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -165,6 +191,17 @@
 				217000000000000000000003 /* WateredWatchWidget.appex in Embed Watch Complication */,
 			);
 			name = "Embed Watch Complication";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		221000000000000000000003 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				221000000000000000000001 /* WateredWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -505,6 +542,7 @@
 			buildRules = (
 			);
 			dependencies = (
+				221100000000000000000004 /* PBXTargetDependency */,
 				217000000000000000000009 /* PBXTargetDependency */,
 			);
 			name = WateredWatch;
@@ -523,6 +561,7 @@
 			buildRules = (
 			);
 			dependencies = (
+				221100000000000000000004 /* PBXTargetDependency */,
 			);
 			name = WateredWatchWidget;
 			productName = WateredWatchWidget;
@@ -537,12 +576,14 @@
 				C1F5F0B22FEE623F00B03450 /* Frameworks */,
 				C1F5F0B32FEE623F00B03450 /* Resources */,
 				190000000000000000000004 /* Embed Widget Extension */,
+				221000000000000000000003 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				196000000000000000000004 /* PBXTargetDependency */,
 				190000000000000000000009 /* PBXTargetDependency */,
+				221000000000000000000004 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				C1F5F0B72FEE623F00B03450 /* Watered */,
@@ -657,6 +698,7 @@
 			projectRoot = "";
 			targets = (
 				196000000000000000000001 /* Build Version */,
+				221100000000000000000001 /* Watch Build Version */,
 				C1F5F0B42FEE623F00B03450 /* Watered */,
 				212000000000000000000001 /* WateredWatch */,
 				217000000000000000000001 /* WateredWatchWidget */,
@@ -729,11 +771,28 @@
 			);
 			name = "Allocate build number";
 			outputPaths = (
-				"$(PROJECT_TEMP_DIR)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)/BuildVersion/Version.h",
+				"$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/BuildVersion/Version.h",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -eu\n/usr/bin/python3 -B \"$SRCROOT/../Scripts/Build/allocate-build-number.py\" \"$SRCROOT/../BuildNumber.txt\" \"$PROJECT_TEMP_DIR/$CONFIGURATION$EFFECTIVE_PLATFORM_NAME/BuildVersion\"\n";
+			shellScript = "set -eu\n/usr/bin/python3 -B \"$SRCROOT/../Scripts/Build/allocate-build-number.py\" \"$SRCROOT/../BuildNumber.txt\" \"$PROJECT_TEMP_DIR/$CONFIGURATION/BuildVersion\"\n";
+		};
+		221100000000000000000003 /* Allocate build number */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/../Scripts/Build/allocate-build-number.py",
+			);
+			name = "Allocate build number";
+			outputPaths = (
+				"$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/WatchBuildVersion/Version.h",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\n/usr/bin/python3 -B \"$SRCROOT/../Scripts/Build/allocate-build-number.py\" \"$SRCROOT/../WatchBuildNumber.txt\" \"$PROJECT_TEMP_DIR/$CONFIGURATION/WatchBuildVersion\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -869,6 +928,11 @@
 			target = 196000000000000000000001 /* Build Version */;
 			targetProxy = C19DB38B30BAD00B0055D170 /* PBXContainerItemProxy */;
 		};
+		221100000000000000000004 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 221100000000000000000001 /* Watch Build Version */;
+			targetProxy = 221100000000000000000007 /* PBXContainerItemProxy */;
+		};
 		217000000000000000000009 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 217000000000000000000001 /* WateredWatchWidget */;
@@ -884,6 +948,11 @@
 			target = C1F5F0B42FEE623F00B03450 /* Watered */;
 			targetProxy = C1F5F0CD2FEE624000B03450 /* PBXContainerItemProxy */;
 		};
+		221000000000000000000004 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 212000000000000000000001 /* WateredWatch */;
+			targetProxy = 221000000000000000000002 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -896,7 +965,7 @@
 				DEVELOPMENT_TEAM = A5EYYY25C3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WateredWidget/Info.plist;
-				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)/BuildVersion/Version.h";
+				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/BuildVersion/Version.h";
 				INFOPLIST_PREPROCESS = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -904,7 +973,6 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.7;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.franksedivy.wateredapp-ios.widget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -926,7 +994,7 @@
 				DEVELOPMENT_TEAM = A5EYYY25C3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WateredWidget/Info.plist;
-				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)/BuildVersion/Version.h";
+				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/BuildVersion/Version.h";
 				INFOPLIST_PREPROCESS = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -934,7 +1002,6 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.7;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.franksedivy.wateredapp-ios.widget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -954,7 +1021,21 @@
 			};
 			name = Debug;
 		};
+		221100000000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+			};
+			name = Debug;
+		};
 		196000000000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+			};
+			name = Release;
+		};
+		221100000000000000000006 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -967,22 +1048,19 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = Watered;
 				CODE_SIGN_ENTITLEMENTS = Watered/WateredWatchDebug.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = A5EYYY25C3;
-				GENERATE_INFOPLIST_FILE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Watered/WateredWatch-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Watered Sample";
-				INFOPLIST_KEY_WKApplication = YES;
-				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "com.franksedivy.wateredapp-ios";
-				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
+				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/WatchBuildVersion/Version.h";
+				INFOPLIST_PREPROCESS = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.7;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.franksedivy.wateredapp-ios.watchkitapp";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "watchos watchsimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -997,22 +1075,19 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = Watered;
 				CODE_SIGN_ENTITLEMENTS = Watered/WateredWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = A5EYYY25C3;
-				GENERATE_INFOPLIST_FILE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Watered/WateredWatch-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Watered Sample";
-				INFOPLIST_KEY_WKApplication = YES;
-				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "com.franksedivy.wateredapp-ios";
-				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
+				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/WatchBuildVersion/Version.h";
+				INFOPLIST_PREPROCESS = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.7;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.franksedivy.wateredapp-ios.watchkitapp";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "watchos watchsimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -1027,16 +1102,16 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WateredWatchWidget/WateredWatchWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = A5EYYY25C3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WateredWatchWidget/Info.plist;
+				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/WatchBuildVersion/Version.h";
+				INFOPLIST_PREPROCESS = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.7;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.franksedivy.wateredapp-ios.watchkitapp.widget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -1054,16 +1129,16 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = WateredWatchWidget/WateredWatchWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = A5EYYY25C3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = WateredWatchWidget/Info.plist;
+				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/WatchBuildVersion/Version.h";
+				INFOPLIST_PREPROCESS = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.7;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.franksedivy.wateredapp-ios.watchkitapp.widget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -1130,7 +1205,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 0.6;
+				MARKETING_VERSION = 0.7;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -1190,7 +1265,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 0.6;
+				MARKETING_VERSION = 0.7;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
@@ -1214,14 +1289,13 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Watered/Info.plist;
-				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)/BuildVersion/Version.h";
+				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/BuildVersion/Version.h";
 				INFOPLIST_PREPROCESS = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.7;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.franksedivy.wateredapp-ios";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1253,14 +1327,13 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Watered/Info.plist;
-				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)/BuildVersion/Version.h";
+				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/BuildVersion/Version.h";
 				INFOPLIST_PREPROCESS = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.7;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.franksedivy.wateredapp-ios";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -1396,6 +1469,15 @@
 			buildConfigurations = (
 				196000000000000000000005 /* Debug */,
 				196000000000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		221100000000000000000002 /* Build configuration list for PBXAggregateTarget "Watch Build Version" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				221100000000000000000005 /* Debug */,
+				221100000000000000000006 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
