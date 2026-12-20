@@ -171,4 +171,28 @@ enum AppSettingsPersistence {
         wateredLog("Persistence saved display unit \(unit.rawValue).")
         return true
     }
+
+    /// Commits Watch availability without touching drink facts or goal history.
+    /// Failed saves restore the previous selection; unrelated pending edits commit first.
+    static func saveWatchDrinkIDs(
+        _ ids: Set<String>,
+        settings: PersistentAppSettings,
+        in context: ModelContext,
+        at date: Date = Date(),
+        beforeSave: () throws -> Void = {}
+    ) throws {
+        let selection = ids.union(["still-water"])
+        guard selection != settings.watchDrinkIDs else { return }
+        if context.hasChanges { try context.save() }
+        settings.watchDrinkSelection = selection.sorted().joined(separator: "\n")
+        settings.updatedAt = date
+        settings.hasUserEdits = true
+        do {
+            try beforeSave()
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
 }

@@ -20,6 +20,14 @@ final class PersistentAppSettings {
     var displayUnitID: String = "milliliters"
     var dailyGoalValue: Double = 2700
     var dailyGoalUnitID: String = "milliliters"
+    /// Nil preserves the agreed defaults for existing stores until the first selection edit.
+    var watchDrinkSelection: String? = nil
+
+    var watchDrinkIDs: Set<String> {
+        guard let watchDrinkSelection else { return AppSettings.defaultWatchDrinkIDs }
+        return Set(watchDrinkSelection.split(separator: "\n").map(String.init)).union(["still-water"])
+    }
+
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
 
@@ -30,6 +38,7 @@ final class PersistentAppSettings {
     /// Copies every stored field for the one-time store split, without remapping or saving.
     /// - Parameter record: The original persisted row, including incomplete or hidden facts.
     init(copying record: PersistentAppSettings) {
+        self.watchDrinkSelection = record.watchDrinkSelection
         self.id = record.id
         self.displayUnitID = record.displayUnitID
         self.dailyGoalValue = record.dailyGoalValue
@@ -72,6 +81,7 @@ final class PersistentAppSettings {
             dailyGoalValue: appSettings.dailyHydrationGoal.amount.value,
             dailyGoalUnitID: appSettings.dailyHydrationGoal.amount.unit.persistenceIdentifier
         )
+        watchDrinkSelection = appSettings.watchDrinkIDs.union(["still-water"]).sorted().joined(separator: "\n")
     }
     
     /// Restores preferences without rewriting their recorded amounts or timestamps.
@@ -83,7 +93,7 @@ final class PersistentAppSettings {
             return nil
         }
         
-        return AppSettings(
+        var settings = AppSettings(
             displayUnit: displayUnit,
             dailyHydrationGoal: HydrationGoal(
                 amount: DrinkAmount(
@@ -92,5 +102,7 @@ final class PersistentAppSettings {
                 )
             )
         )
+        settings.watchDrinkIDs = watchDrinkIDs
+        return settings
     }
 }

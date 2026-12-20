@@ -39,6 +39,9 @@ enum AppSettingsResolver {
         if lhs.dailyGoalValue != rhs.dailyGoalValue { return lhs.dailyGoalValue < rhs.dailyGoalValue }
         if lhs.dailyGoalUnitID != rhs.dailyGoalUnitID { return lhs.dailyGoalUnitID < rhs.dailyGoalUnitID }
         if lhs.displayUnitID != rhs.displayUnitID { return lhs.displayUnitID < rhs.displayUnitID }
+        let leftSelection = lhs.watchDrinkIDs.sorted().joined(separator: "\n")
+        let rightSelection = rhs.watchDrinkIDs.sorted().joined(separator: "\n")
+        if leftSelection != rightSelection { return leftSelection < rightSelection }
         return lhs.id < rhs.id
     }
 }

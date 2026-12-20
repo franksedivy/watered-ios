@@ -7,20 +7,21 @@ import Testing
 struct WatchQuickLogTests {
     private enum Failure: Error { case interrupted }
 
-    @Test(arguments: LiquidUnit.allCases)
-    func savesCapturedWaterAndUpdatesToday(unit: LiquidUnit) throws {
+    @Test(arguments: LiquidUnit.allCases, ["still-water", "energy-drink", "sports-drink", "electrolyte-drink"])
+    func savesSelectedDrinkAndUpdatesToday(unit: LiquidUnit, drinkID: String) throws {
         let store = try WatchLocalStore(inMemory: true)
         let context = ModelContext(store.container)
         context.insert(PersistentAppSettings(displayUnitID: unit.persistenceIdentifier,
             dailyGoalValue: 2000, dailyGoalUnitID: "milliliters"))
         try context.save()
-        let draft = WatchQuickLog(unit: unit)
+        let draft = WatchQuickLog(unit: unit, enabledDrinkIDs: AppSettings.defaultWatchDrinkIDs)
+        draft.selectedDrinkID = drinkID
         let catalogue = try DrinkCatalogueLoader().load()
         let date = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(try draft.save(catalogue: { catalogue }, persist: { try store.save($0) }, now: { date }))
         let saved = try #require(draft.savedEntry)
         let expected = try DrinkCatalogueSnapshotResolver(catalogue: catalogue)
-            .resolve(drinkID: "still-water", amount: saved.amount)
+            .resolve(drinkID: drinkID, amount: saved.amount)
         #expect(saved.catalogueSnapshot == expected)
         #expect(saved.amount.unit == unit)
         #expect(saved.loggedAt == date && saved.createdAt == date && saved.updatedAt == date)
@@ -99,10 +100,57 @@ struct WatchQuickLogTests {
         #expect(restored.updatedAt == saved.updatedAt && restored.source == saved.source)
     }
 
+    @Test func enabledDrinksUseCatalogueOrderAndIgnoreUnknownIDs() throws {
+        let catalogue = try DrinkCatalogueLoader().load()
+        let draft = WatchQuickLog(unit: .milliliters,
+            enabledDrinkIDs: ["sports-drink", "energy-drink", "unknown"])
+        #expect(draft.availableDrinks(in: catalogue).map(\.id) ==
+                ["still-water", "energy-drink", "sports-drink"])
+        draft.selectedDrinkID = "cola"
+        #expect(throws: DrinkCatalogueSnapshotResolver.ResolutionError.self) {
+            try draft.save(catalogue: { catalogue }, persist: { _ in
+                Issue.record("Disabled drink must not be persisted")
+            })
+        }
+    }
+
+    @Test func selectedDrinkRetriesCapturedFactsAndChangingDrinkCreatesFreshEntry() throws {
+        let catalogue = try DrinkCatalogueLoader().load()
+        let draft = WatchQuickLog(unit: .milliliters, enabledDrinkIDs: AppSettings.defaultWatchDrinkIDs)
+        draft.selectedDrinkID = "energy-drink"
+        draft.selectedAmount = 500
+        var attempted: DrinkEntry?
+        #expect(throws: Failure.self) {
+            try draft.save(catalogue: { catalogue }, persist: {
+                attempted = $0
+                throw Failure.interrupted
+            })
+        }
+        #expect(draft.selectedDrinkID == "energy-drink")
+        #expect(draft.selectedAmount == 500)
+        #expect(throws: Failure.self) {
+            try draft.save(catalogue: { throw Failure.interrupted }, persist: {
+                #expect($0.id == attempted?.id)
+                #expect($0.catalogueSnapshot == attempted?.catalogueSnapshot)
+                throw Failure.interrupted
+            })
+        }
+        draft.selectedDrinkID = "sports-drink"
+        let store = try WatchLocalStore(inMemory: true)
+        try draft.save(catalogue: { catalogue }, persist: { try store.save($0) })
+        let saved = try #require(draft.savedEntry)
+        #expect(saved.id != attempted?.id)
+        #expect(saved.amount.value == 500)
+        #expect(saved.catalogueSnapshot == (try DrinkCatalogueSnapshotResolver(catalogue: catalogue)
+            .resolve(drinkID: "sports-drink", amount: saved.amount)))
+        #expect(try !draft.save(catalogue: { catalogue }, persist: { try store.save($0) }))
+    }
+
     private func saveAndRelease(at url: URL) throws -> DrinkEntry {
         let container = try WatchLocalStore(url: url).container
         let writer = WatchLocalStore(container: container)
-        let draft = WatchQuickLog(unit: .milliliters)
+        let draft = WatchQuickLog(unit: .milliliters, enabledDrinkIDs: AppSettings.defaultWatchDrinkIDs)
+        draft.selectedDrinkID = "electrolyte-drink"
         try draft.save(catalogue: { try DrinkCatalogueLoader().load() }, persist: { try writer.save($0) })
         return try #require(draft.savedEntry)
     }

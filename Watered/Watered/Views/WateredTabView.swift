@@ -306,6 +306,7 @@ struct WateredTabView: View {
                 ProfileView(
                     displayUnit: profileDisplayUnit,
                     dailyHydrationGoal: $profileDraftGoal,
+                    catalogueResult: catalogueResult,
                     analytics: analytics,
                     onDeleteAllDrinks: {
                         try deleteDrinkEntries(currentDrinkRows())
@@ -318,6 +319,7 @@ struct WateredTabView: View {
                 ProfileView(
                     displayUnit: profileDisplayUnit,
                     dailyHydrationGoal: $profileDraftGoal,
+                    catalogueResult: catalogueResult,
                     analytics: analytics
                 )
                 #endif

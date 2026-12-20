@@ -8,11 +8,18 @@
 import Foundation
 
 // MARK: - App Settings
-/// Carries the preferred display unit and hydration goal independently of SwiftData.
+/// Carries display units, the hydration goal and Watch availability independently of SwiftData.
 nonisolated struct AppSettings {
     let displayUnit: LiquidUnit
     let dailyHydrationGoal: HydrationGoal
     
+    /// Stable catalogue IDs; availability changes never alter captured drink facts.
+    var watchDrinkIDs: Set<String> = Self.defaultWatchDrinkIDs
+
+    static let defaultWatchDrinkIDs: Set<String> = [
+        "still-water", "energy-drink", "sports-drink", "electrolyte-drink"
+    ]
+
     // MARK: - Defaults
     /// Creates a 2700 ml goal with US fluid ounces for US measurement systems,
     /// otherwise milliliters. The supplied locale controls only the display unit.
