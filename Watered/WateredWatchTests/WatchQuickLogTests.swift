@@ -62,6 +62,25 @@ struct WatchQuickLogTests {
         #expect(try context.fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 1)
     }
 
+    @Test func selectedPillAndCrownAmountPersistOnce() throws {
+        let store = try WatchLocalStore(inMemory: true)
+        let catalogue = try DrinkCatalogueLoader().load()
+        let draft = WatchQuickLog(unit: .milliliters, enabledDrinkIDs: ["energy-drink"])
+        draft.selectedDrinkID = "energy-drink"
+        draft.amountIndex = try #require(draft.amounts.firstIndex(of: 330))
+        for expected in [true, false] {
+            let saved = try draft.save(catalogue: { catalogue }, persist: { try store.save($0) })
+            #expect(saved == expected)
+        }
+        let context = ModelContext(store.container)
+        let rows = try context.fetch(FetchDescriptor<PersistentDrinkEntry>())
+        #expect(rows.count == 1)
+        let entry = try #require(rows.first?.drinkEntry())
+        #expect(entry.drinkID == "energy-drink")
+        #expect(entry.amount.value == 330)
+        #expect(entry.amount.unit == .milliliters)
+    }
+
     @Test func failedCommitRetainsSelectionAndIdentityThenRetriesOnce() throws {
         let store = try WatchLocalStore(inMemory: true)
         let draft = WatchQuickLog(unit: .milliliters)

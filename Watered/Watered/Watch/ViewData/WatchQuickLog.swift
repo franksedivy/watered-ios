@@ -59,7 +59,7 @@ final class WatchQuickLog {
     }
 
     /// Resolves shared catalogue facts once per selection and publishes success only after commit.
-    /// A completed draft cannot create another entry, including while its sheet dismisses.
+    /// A completed draft cannot create another entry, including during the return to Today.
     @discardableResult
     func save(catalogue: () throws -> DrinkCatalogue,
               persist: (DrinkEntry) throws -> Void,

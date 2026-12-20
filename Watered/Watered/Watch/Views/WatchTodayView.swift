@@ -1,6 +1,7 @@
 import CoreData
 import SwiftData
 import SwiftUI
+import WatchKit
 
 /// Refreshes committed Watch history after local saves, cloud imports and activation.
 struct WatchSyncedTodayView: View {
@@ -76,6 +77,8 @@ struct WatchTodayView: View {
     @State private var displayUnit: LiquidUnit
     /// Currently presented temporary sheet, or nil on Today.
     @State private var route: Route?
+    private static let catalogueResult = Result { try DrinkCatalogueLoader().load() }
+    @State private var failedToSave = false
     @State private var isAdding = false
     @State private var draft: WatchQuickLog
     @State private var page: Page = .overview
@@ -290,12 +293,13 @@ struct WatchTodayView: View {
                     ruler.watchLiquidText(liquidEffect).foregroundStyle(.black).accessibilityHidden(true)
                 }
                 ZStack(alignment: .top) {
-                    if let historyContainer {
-                        WatchQuickLogView(container: historyContainer, onSave: {
-                            self.isAdding = false
-                            onSave()
-                        }, draft: draft, liquidEffect: liquidEffect, numberSize: numberSize)
+                    if historyContainer != nil {
+                        WatchQuickLogView(catalogue: try? Self.catalogueResult.get(), draft: draft,
+                                          liquidEffect: liquidEffect, numberSize: numberSize)
                         .onTapGesture { amountFocused = true }
+                        .onChange(of: draft.selectedDrinkID) { _, _ in
+                            if isAdding && !dimmed { amountFocused = true }
+                        }
                         .offset(y: isAdding ? 0 : readoutTravel)
                         .opacity(isAdding ? 1 : 0)
                         .allowsHitTesting(isAdding)
@@ -318,12 +322,18 @@ struct WatchTodayView: View {
                         .foregroundStyle(dimmed ? .white : .black)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .offset(y: isAdding ? -readoutTravel : 0)
                     .opacity(isAdding ? 0 : 1)
+                    // Let the percentage enter the visible area before it reaches full opacity.
+                    .animation(isAdding || reduceMotion ? readoutAnimation : .easeInOut(duration: 0.26).delay(0.1),
+                               value: isAdding)
+                    .offset(y: isAdding ? -readoutTravel : 0)
                     .allowsHitTesting(!isAdding)
                     .accessibilityHidden(isAdding)
                 }
-                .clipped()
+                // Clip the vertical readout transition, but let neighbouring pills reach the bezel.
+                .mask {
+                    Rectangle().padding(.horizontal, -geometry.size.width)
+                }
                 .animation(readoutAnimation, value: isAdding)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -331,18 +341,26 @@ struct WatchTodayView: View {
                 ZStack {
                     circleButton("plus", label: isAdding ? "Cancel" : "Add drink", route: .add, size: diameter)
                         .foregroundStyle(dimmed ? .white : .black)
-                    confirmationMark(diameter: diameter)
+                    circleButton("checkmark", label: "Add drink", size: diameter, tint: .green, action: saveDrink)
+                        .foregroundStyle(dimmed ? .white : .black)
+                        .accessibilityIdentifier("watchSaveDrink")
+                        .disabled(!isAdding || draft.savedEntry != nil)
                         .scaleEffect(isAdding ? 1 : 0.55)
                         .opacity(isAdding ? 1 : 0)
                         .offset(x: (geometry.size.width + diameter) / 4)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                        .allowsHitTesting(isAdding)
+                        .accessibilityHidden(!isAdding)
                 }
                 .animation(readoutAnimation, value: isAdding)
                 .padding(.top, 8)
                 .padding(.bottom, 12)
             }
             .ignoresSafeArea(.container, edges: .bottom)
+        }
+        .alert("Couldn’t save drink", isPresented: $failedToSave) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Your drink and amount are still selected. Tap the tick to try again.")
         }
         .onAppear { isCrownFocused = isSample }
         .onChange(of: route) { _, route in
@@ -463,29 +481,30 @@ struct WatchTodayView: View {
         isAdding.toggle()
     }
 
-    @ViewBuilder
-    private func confirmationMark(diameter: CGFloat) -> some View {
-        let mark = Image(systemName: "checkmark")
-            .font(.system(size: 20, weight: .semibold))
-            .foregroundStyle(.black)
-            .frame(width: diameter, height: diameter)
-        if opaqueControls {
-            mark.background(.green, in: Circle())
-        } else {
-            mark.glassEffect(.regular.tint(.green), in: Circle())
+    private func saveDrink() {
+        guard isAdding, let historyContainer else { return }
+        do {
+            let store = WatchLocalStore(container: historyContainer)
+            guard try draft.save(catalogue: { try Self.catalogueResult.get() },
+                                 persist: { try store.save($0) }) else { return }
+            isAdding = false
+            onSave()
+            WKInterfaceDevice.current().play(.success)
+        } catch {
+            failedToSave = true
+            wateredLog("Watch drink could not be saved; draft retained.")
         }
     }
 
-    /// Builds a circular route control with native glass or a solid accessibility fallback.
-    ///
-    /// - Parameters:
-    ///   - symbol: SF Symbol name for the visible icon.
-    ///   - label: VoiceOver label describing the action.
-    ///   - route: Action triggered on activation.
-    ///   - size: Visual diameter in points; the outer target is at least 44 points.
-    /// - Returns: A labelled button respecting contrast, transparency and inactive display settings.
     private func circleButton(_ symbol: String, label: String, route: Route, size: CGFloat) -> some View {
         let rotated = route == .add && isAdding
+        return circleButton(symbol, label: label, size: size, tint: rotated ? .red : nil,
+                            rotated: rotated) { activate(route) }
+    }
+
+    /// Shared glass, submerged icon mask and opaque accessibility fallback.
+    private func circleButton(_ symbol: String, label: String, size: CGFloat, tint: Color?,
+                              rotated: Bool = false, action: @escaping () -> Void) -> some View {
         let icon = Image(systemName: symbol)
             .font(.system(size: size * 0.46, weight: .medium))
             .rotationEffect(.degrees(rotated ? 45 : 0))
@@ -493,10 +512,10 @@ struct WatchTodayView: View {
 
         return Group {
             if opaqueControls {
-                Button { activate(route) } label: {
+                Button(action: action) {
                     icon
                         .frame(width: size, height: size)
-                        .background(dimmed ? Color.black : (rotated ? .red : .white), in: Circle())
+                        .background(dimmed ? Color.black : (tint ?? .white), in: Circle())
                         .overlay(Circle().stroke(
                             increasedContrast ? (dimmed ? Color.white : Color.black) : Color.white.opacity(0.9),
                             lineWidth: increasedContrast ? 2 : 1
@@ -504,10 +523,10 @@ struct WatchTodayView: View {
                 }
                 .buttonStyle(.plain)
             } else {
-                Button { activate(route) } label: {
+                Button(action: action) {
                     icon.watchLiquidText(liquidEffect)
                 }
-                .buttonStyle(.glass(rotated ? .regular.tint(.red) : .regular))
+                .buttonStyle(.glass(.regular.tint(tint)))
                 .buttonBorderShape(.circle)
                 .frame(width: size, height: size)
             }
@@ -526,12 +545,12 @@ struct WatchTodayView: View {
     private var ruler: some View {
         ZStack {
             rulerMarks(presentation.scaleTicks).opacity(isAdding ? 0 : 1)
-            rulerMarks(draft.scaleTicks).opacity(isAdding ? 1 : 0)
+            rulerMarks(draft.scaleTicks, showLabels: false).opacity(isAdding ? 1 : 0)
         }
         .animation(readoutAnimation, value: isAdding)
     }
 
-    private func rulerMarks(_ ticks: [WatchTodayPresentation.Tick]) -> some View {
+    private func rulerMarks(_ ticks: [WatchTodayPresentation.Tick], showLabels: Bool = true) -> some View {
         // Keep each rim intersection level with the corresponding liquid volume.
         GeometryReader { proxy in
             ForEach(ticks) { tick in
@@ -545,9 +564,9 @@ struct WatchTodayView: View {
                     path.move(to: mark.start)
                     path.addLine(to: mark.end)
                 }
-                .stroke(lineWidth: increasedContrast ? 1 : 0.5)
+                .stroke(style: StrokeStyle(lineWidth: 1, lineCap: .round))
 
-                if let label = tick.label, tick.fraction < 0.9 {
+                if showLabels, let label = tick.label, tick.fraction < 0.9 {
                     Text(label)
                         .font(.system(size: 10))
                         .frame(width: 48, alignment: .leading)
