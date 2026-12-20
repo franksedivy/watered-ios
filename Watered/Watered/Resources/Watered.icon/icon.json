@@ -69,7 +69,14 @@
       "layers" : [
         {
           "image-name" : "Image 4.png",
-          "name" : "Image 4"
+          "name" : "Image 4",
+          "position" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              7,
+              23
+            ]
+          }
         }
       ],
       "name" : "Water",
