@@ -11,7 +11,7 @@ cat > "$temporary/bin/xcodebuild" <<'STUB'
 #!/bin/bash
 set -euo pipefail
 if [[ "${1:-}" == "-version" ]]; then
-  printf 'Xcode %s\nBuild version fixture\n' "${STUB_XCODE_VERSION:-27.1}"
+  printf 'Xcode %s\nBuild version fixture\n' "${STUB_XCODE_VERSION:-27.3}"
   exit 0
 fi
 printf '%s\n' "$@" > "$STUB_XCODE_ARGS"
@@ -32,7 +32,7 @@ cat > "$temporary/bin/xcrun" <<'STUB'
 set -euo pipefail
 case "$*" in
   '--sdk iphonesimulator --show-sdk-version')
-    printf '%s\n' "${STUB_SDK_VERSION:-27.1}"
+    printf '%s\n' "${STUB_SDK_VERSION:-27.3}"
     ;;
   'simctl list devices available --json')
     jq -n --arg name "${STUB_DEVICE_NAME:-iPhone Air}" \
@@ -55,10 +55,10 @@ run_case() {
   set +e
   env PATH="$temporary/bin:$PATH" GITHUB_ACTIONS=true \
     CI_RUNNER_ENVIRONMENT=github-hosted RUNNER_TEMP="$CASE_ROOT" \
-    DEVELOPER_DIR="$temporary/Xcode.app/Contents/Developer" XCODE_VERSION=27.1 \
+    DEVELOPER_DIR="$temporary/Xcode.app/Contents/Developer" XCODE_VERSION=27.3 \
     IOS_SIMULATOR_RUNTIME=com.apple.CoreSimulator.SimRuntime.iOS-27-0 \
     SIMULATOR_NAME='iPhone Air' STUB_XCODE_ARGS="$CASE_ROOT/arguments.txt" \
-    STUB_EXIT=0 STUB_XCODE_VERSION=27.1 STUB_SDK_VERSION=27.1 \
+    STUB_EXIT=0 STUB_XCODE_VERSION=27.3 STUB_SDK_VERSION=27.3 \
     STUB_DEVICE_NAME='iPhone Air' STUB_AVAILABLE=true \
     "$@" bash "$repo_root/Scripts/CI/run-ios-tests.sh" > "$CASE_ROOT/output.log" 2>&1
   CASE_STATUS=$?
@@ -122,7 +122,7 @@ abort 'Missing cancellation' unless workflow['concurrency']['cancel-in-progress'
 job = workflow.fetch('jobs').fetch('ios-tests')
 abort 'Unexpected runner' unless job['runs-on'] == 'xcode-27'
 abort 'Unbounded timeout' unless job['timeout-minutes'] == 45
-abort 'Unexpected Xcode' unless job['env']['XCODE_VERSION'] == '27.1'
+abort 'Unexpected Xcode' unless job['env']['XCODE_VERSION'] == '27.3'
 abort 'Runner context is unavailable in job env' if job['env'].key?('CI_RUNNER_ENVIRONMENT')
 test_step = job['steps'].find { |step| step['name'] == 'Run unit tests' }
 abort 'Missing hosted-runner guard' unless test_step['env']['CI_RUNNER_ENVIRONMENT'] == '${{ runner.environment }}'
