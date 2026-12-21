@@ -3,6 +3,8 @@ import SwiftData
 import SwiftUI
 import WatchKit
 
+// MARK: - History Refresh
+
 /// Refreshes committed Watch history after local saves, cloud imports and activation.
 struct WatchSyncedTodayView: View {
     let container: ModelContainer
@@ -58,8 +60,13 @@ struct WatchSyncedTodayView: View {
     }
 }
 
+// MARK: - Today Overview
+
 /// Shows committed history and keeps the Add draft separate until saving succeeds.
 struct WatchTodayView: View {
+
+    // MARK: - Environment
+
     /// System indication that the display is in a reduced-luminance state.
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
     /// Scene lifecycle used to pause decorative presentation.
@@ -74,6 +81,9 @@ struct WatchTodayView: View {
     /// Goal font size scaled from 13 points relative to the body text style.
     @ScaledMetric(relativeTo: .body) private var goalFontSize = 13.0
     private static let catalogueResult = Result { try DrinkCatalogueLoader().load() }
+
+    // MARK: - State
+
     @State private var failedToSave = false
     @State private var isAdding = false
     @State private var draft: WatchQuickLog
@@ -81,6 +91,8 @@ struct WatchTodayView: View {
     /// Per-screen visual state shared by the water and text masks.
     @State private var liquidEffect = WatchLiquidEffect()
     @FocusState private var amountFocused: Bool
+
+    // MARK: - Inputs
 
     private let snapshot: HydrationSnapshot
     private let showingSavedHistory: Bool
@@ -90,7 +102,18 @@ struct WatchTodayView: View {
     private let historyContainer: ModelContainer
     private let onSave: () -> Void
 
+    // MARK: - Initialisation
+
     /// Presents the live overview and its read-only drinks page.
+    ///
+    /// - Parameters:
+    ///   - snapshot: Committed totals for the day shown in the overview.
+    ///   - displayUnit: Saved iPhone unit for drink labels and new drafts.
+    ///   - enabledDrinkIDs: Catalogue choices captured when the next draft opens.
+    ///   - showingSavedHistory: Whether a failed refresh left the last successful read on screen.
+    ///   - drinks: Visible entries for the same day as the snapshot, newest first.
+    ///   - historyContainer: Local replica that receives offline saves.
+    ///   - onSave: Reloads committed history after a save or a complication link back to Today.
     init(snapshot: HydrationSnapshot, displayUnit: LiquidUnit,
          enabledDrinkIDs: Set<String> = ["still-water"], showingSavedHistory: Bool,
          drinks: [DrinkEntry], historyContainer: ModelContainer, onSave: @escaping () -> Void) {
@@ -103,6 +126,8 @@ struct WatchTodayView: View {
         self.historyContainer = historyContainer
         self.onSave = onSave
     }
+
+    // MARK: - Presentation
 
     private enum Page: Hashable {
         case overview, drinks
@@ -119,6 +144,8 @@ struct WatchTodayView: View {
 
     /// Whether inactive or luminance-reduced presentation should suppress decorative water.
     private var dimmed: Bool { isLuminanceReduced || scenePhase != .active }
+
+    // MARK: - Body
 
     /// Native navigation shell with page-specific actions beside the system clock.
     var body: some View {
@@ -159,6 +186,8 @@ struct WatchTodayView: View {
         }
     }
 
+    // MARK: - Digital Crown
+
     /// Keep Crown focus outside the vertical pager and the moving readouts.
     private var amountCrownInput: some View {
         Color.clear
@@ -176,6 +205,8 @@ struct WatchTodayView: View {
                 amountFocused = true
             }
     }
+
+    // MARK: - Pages and Layout
 
     private var pages: some View {
         TabView(selection: $page) {
@@ -269,6 +300,8 @@ struct WatchTodayView: View {
         }
     }
 
+    // MARK: - Summary Readout
+
     private var readoutAnimation: Animation? {
         reduceMotion ? nil : .easeInOut(duration: 0.3)
     }
@@ -303,6 +336,8 @@ struct WatchTodayView: View {
         }
     }
 
+    // MARK: - Add Drink Actions
+
     /// Keep Today mounted so the same liquid surface follows the draft in both directions.
     private func toggleAdd() {
         page = .overview
@@ -328,12 +363,22 @@ struct WatchTodayView: View {
         }
     }
 
+    // MARK: - Controls
+
     private func addButton(size: CGFloat) -> some View {
         circleButton("plus", label: isAdding ? "Cancel" : "Add drink", size: size,
                      tint: isAdding ? .red : nil, rotated: isAdding, action: toggleAdd)
     }
 
     /// Shared glass, submerged icon mask and opaque accessibility fallback.
+    ///
+    /// - Parameters:
+    ///   - symbol: SF Symbol shown inside the button.
+    ///   - label: VoiceOver action name for the current state.
+    ///   - size: Visible diameter in points. The hit area is at least 44 points.
+    ///   - tint: Optional control colour, such as red for cancellation.
+    ///   - rotated: Turns the plus into a close symbol while Add is open.
+    ///   - action: Runs when the control is activated.
     private func circleButton(_ symbol: String, label: String, size: CGFloat, tint: Color?,
                               rotated: Bool = false, action: @escaping () -> Void) -> some View {
         let icon = Image(systemName: symbol)
@@ -366,6 +411,8 @@ struct WatchTodayView: View {
         .accessibilityLabel(label)
     }
 
+    // MARK: - Liquid Surface and Ruler
+
     /// Full-screen water decoration; unknown hydration omits water and inactive display uses black.
     private var background: some View {
         WatchLiquidBackground(fraction: isAdding ? draft.fillFraction : presentation.liquidFraction, dimmed: dimmed,
@@ -381,6 +428,11 @@ struct WatchTodayView: View {
         .animation(readoutAnimation, value: isAdding)
     }
 
+    /// Draws the scale for the overview or the current draft.
+    ///
+    /// - Parameters:
+    ///   - ticks: Positions and optional labels relative to the full height.
+    ///   - showLabels: Whether to show text beside the marks. Add uses marks alone.
     private func rulerMarks(_ ticks: [WatchTodayPresentation.Tick], showLabels: Bool = true) -> some View {
         // Keep each rim intersection level with the corresponding liquid volume.
         GeometryReader { proxy in
@@ -409,6 +461,8 @@ struct WatchTodayView: View {
     }
 
 }
+
+// MARK: - Today’s Drinks
 
 /// The second Today page scrolls long histories with the same Digital Crown gesture.
 private struct WatchTodayDrinksView: View {
@@ -471,6 +525,8 @@ private struct WatchTodayDrinksView: View {
         return "Version \(version) (build \(build))"
     }
 }
+
+// MARK: - Ruler Geometry
 
 /// Uses the container's resolved corners; absent corner information leaves a straight scale.
 private struct WatchScaleTickGeometry {

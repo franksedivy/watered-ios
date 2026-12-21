@@ -14,6 +14,9 @@ nonisolated struct WatchComplicationPresentation {
         return ringFraction >= 1 ? 1 : min((ringFraction * 4).rounded() / 4, 0.75)
     }
 
+    /// Distinguishes an unavailable cache from a valid summary with unknown hydration.
+    ///
+    /// - Parameter result: The summary after applying the timeline’s local-day policy.
     init(_ result: WidgetSummaryReadResult) {
         guard case .available(let summary) = result else {
             percentage = "—"

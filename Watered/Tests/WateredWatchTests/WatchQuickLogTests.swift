@@ -5,6 +5,9 @@ import Testing
 
 @MainActor
 struct WatchQuickLogTests {
+
+    // MARK: - Crown and Ruler
+
     @Test(arguments: LiquidUnit.allCases)
     func crownUsesPhonePresetsAndStopsAtBothEnds(unit: LiquidUnit) {
         let draft = WatchQuickLog(unit: unit)
@@ -34,8 +37,15 @@ struct WatchQuickLogTests {
         #expect(draft.fillFraction == 1)
     }
 
+    // MARK: - Drink Submission
+
     private enum Failure: Error { case interrupted }
 
+    /// Checks each default drink against the catalogue and the reloaded Today totals.
+    ///
+    /// - Parameters:
+    ///   - unit: Synced unit used to select the initial serving.
+    ///   - drinkID: Enabled catalogue identifier selected before committing.
     @Test(arguments: LiquidUnit.allCases, ["still-water", "energy-drink", "sports-drink", "electrolyte-drink"])
     func savesSelectedDrinkAndUpdatesToday(unit: LiquidUnit, drinkID: String) throws {
         let store = try WatchLocalStore(inMemory: true)
@@ -80,6 +90,8 @@ struct WatchQuickLogTests {
         #expect(entry.amount.value == 330)
         #expect(entry.amount.unit == .milliliters)
     }
+
+    // MARK: - Save Failures and Retry
 
     @Test func failedCommitRetainsSelectionAndIdentityThenRetriesOnce() throws {
         let store = try WatchLocalStore(inMemory: true)
@@ -131,6 +143,8 @@ struct WatchQuickLogTests {
         #expect(draft.selectedAmount == 250)
     }
 
+    // MARK: - Offline Storage
+
     @Test func actualQuickLogSurvivesDiskReopen() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -147,6 +161,8 @@ struct WatchQuickLogTests {
         #expect(restored.loggedAt == saved.loggedAt && restored.createdAt == saved.createdAt)
         #expect(restored.updatedAt == saved.updatedAt && restored.source == saved.source)
     }
+
+    // MARK: - Drink Availability and Selection
 
     @Test func enabledDrinksUseCatalogueOrderAndIgnoreUnknownIDs() throws {
         let catalogue = try DrinkCatalogueLoader().load()
@@ -194,6 +210,13 @@ struct WatchQuickLogTests {
         #expect(try !draft.save(catalogue: { catalogue }, persist: { try store.save($0) }))
     }
 
+    // MARK: - Store Helpers
+
+    /// Commits a draft and releases the writer before the caller reopens the store.
+    ///
+    /// - Parameter url: Temporary Watch history store.
+    /// - Returns: The original saved entry for comparison after relaunch.
+    /// - Throws: A storage, catalogue or fixture assertion failure.
     private func saveAndRelease(at url: URL) throws -> DrinkEntry {
         let container = try WatchLocalStore(url: url).container
         let writer = WatchLocalStore(container: container)

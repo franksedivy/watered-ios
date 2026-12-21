@@ -12,6 +12,11 @@ nonisolated struct WidgetPresentation: Equatable {
     var isUnknown: Bool { isAvailable && ringFraction == nil }
     static let updateMessage = "Open Watered to update"
 
+    /// Builds display values for the widget, including unavailable and unknown states.
+    ///
+    /// - Parameters:
+    ///   - result: Validated cache result for the rendering day.
+    ///   - locale: Controls number formatting independently of the saved display unit.
     init(_ result: WidgetSummaryReadResult, locale: Locale = .current) {
         guard case .available(let summary) = result,
               let unit = LiquidUnit(persistenceIdentifier: summary.displayUnit) else {

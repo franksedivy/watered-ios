@@ -3,6 +3,8 @@ import SwiftData
 import Testing
 @testable import Watered
 
+// MARK: - Legacy Schema
+
 /// Retains the previous entity name and required fields with no declaration defaults.
 private enum SettingsBeforeDefaults {
     @Model
@@ -26,6 +28,8 @@ private enum SettingsBeforeDefaults {
     }
 }
 
+// MARK: - Settings Upgrade Tests
+
 /// Checks schema fallbacks and a real disk upgrade without a custom migration or reset.
 @MainActor
 struct AppSettingsStoreUpgradeTests {
@@ -42,6 +46,8 @@ struct AppSettingsStoreUpgradeTests {
     }
 
     /// Schema fallbacks must not override the application's locale-aware first-run preferences.
+    ///
+    /// - Parameter localeID: Locale used to exercise the first-run measurement system.
     @Test(arguments: ["en_US", "en_GB"])
     func explicitFirstRunPreferencesOverrideSchemaFallbacks(localeID: String) {
         let defaults = AppSettings.defaults(for: Locale(identifier: localeID))
@@ -74,6 +80,8 @@ struct AppSettingsStoreUpgradeTests {
         #expect(row.updatedAt == Date(timeIntervalSince1970: 3000))
         #expect(try context.fetchCount(FetchDescriptor<PersistentHydrationGoalChange>()) == 1)
     }
+
+    // MARK: - Store Helpers
 
     /// Writes the previous schema to an isolated file and releases its container before upgrading.
     /// - Parameters:

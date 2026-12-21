@@ -46,6 +46,8 @@ struct WateredApp: App {
     @State private var saveFailureController: DebugSaveFailureController
     #endif
 
+    // MARK: - Initialisation
+
     /// Reads launch configuration and creates Debug-only failure state.
     @MainActor
     init() {
@@ -120,7 +122,15 @@ struct WateredApp: App {
         #endif
     }
     
+    // MARK: - Store Setup
+
     /// Opens the local migration source or a separate in-memory store for tests and previews.
+    ///
+    /// - Parameters:
+    ///   - isolated: Use in-memory containers without opening personal stores.
+    ///   - healthClient: Provides synthetic Health data only for an isolated Debug fixture.
+    /// - Returns: The separate history and Health stores before any cloud selection.
+    /// - Throws: A store opening, fixture preparation or migration error.
     @MainActor
     private static func openDefaultStores(isolated: Bool, healthClient: any HealthExportClient) throws -> AppStores {
         if isolated {
@@ -166,6 +176,8 @@ struct WateredApp: App {
         }
         .modelContainer(stores.history)
     }
+
+    // MARK: - Sync Announcement
 
     private var announcement: AppAnnouncement? {
         if sharedHistoryWrites?.isImporting == true {

@@ -344,7 +344,7 @@ struct WateredTabView: View {
         }
     }
 
-    // MARK: - Actions
+    // MARK: - History and Settings
 
     /// Replaces in-memory history with mapped, non-deleted rows from the query.
     /// Unmappable rows are skipped and counted in diagnostics, but remain in storage.
@@ -440,6 +440,8 @@ struct WateredTabView: View {
         }
     }
     
+    // MARK: - Drink Deletion
+
     /// Reads imported rows freshly for deletion; a stale SwiftUI query must not turn deletion into a no-op.
     private func currentDrinkRows() throws -> [PersistentDrinkEntry] {
         guard sharedHistoryWrites != nil else { return persistentDrinkEntries }
@@ -447,6 +449,11 @@ struct WateredTabView: View {
             predicate: #Predicate { $0.deletedAt == nil }))
     }
 
+    /// Checks whether the deletion confirmation should mention Health cleanup.
+    ///
+    /// - Parameter ids: Logical drink identifiers selected for deletion.
+    /// - Returns: True if local Health work for these drinks warrants a notice.
+    /// - Throws: A failure reading local export records.
     private func needsHealthCleanupNotice(for ids: Set<UUID>) throws -> Bool {
         guard healthExport != nil else { return false }
         return try HealthExportPersistence.needsCleanupNotice(for: ids, in: ModelContext(appStores?.health ?? modelContext.container))
@@ -457,7 +464,8 @@ struct WateredTabView: View {
     /// Finds the matching persisted rows and delegates saving and store updates to the shared deletion function.
     /// An already-absent entry requires no deletion.
     ///
-    /// - Throws: A persistence error if saving fails.
+    /// - Parameter id: Logical identifier shared by all stored copies of the drink.
+    /// - Throws: A failure reading matching rows or committing deletion.
     private func deleteDrinkEntry(id: UUID) throws {
         let matchingEntries = try currentDrinkRows().filter { entry in
             entry.id == id
@@ -506,8 +514,12 @@ struct WateredTabView: View {
         healthExport?.wake()
     }
     
+    // MARK: - Drink Logging
+
     /// Repeats a supported shortcut with a fresh identity, time and current catalogue rules.
     /// Uses the same save boundary and recent-submission analytics as the former sheet shortcuts.
+    ///
+    /// - Parameter option: Shortcut containing the amount and preparation to resolve against the current catalogue.
     private func addRecentDrink(_ option: RecentDrinkOption) {
         guard case .success(let catalogue) = catalogueResult else {
             isShowingRecentDrinkError = true
@@ -526,8 +538,8 @@ struct WateredTabView: View {
     /// Submits a drink and closes the sheet only after success.
     ///
     /// - Parameters:
-    ///  - entry: The submitted drink
-    ///  - method: Whether submission came from the form or a recent-drink shortcut.
+    ///   - entry: New drink with its captured catalogue facts.
+    ///   - method: Whether submission came from the form or a recent-drink shortcut.
     /// - Important: Failures preserve the sheet draft or report directly from the recent menu.
     private func addDrinkEntry(_ entry: DrinkEntry, method: AddDrinkSubmissionMethod) {
         let handler = DrinkSubmissionHandler(store: store, analytics: analytics)
@@ -584,6 +596,8 @@ struct WateredTabView: View {
         }
     }
 
+    // MARK: - Profile Actions
+
     /// Starts a goal-editing session and presents the shared Profile sheet.
     private func openProfile() {
         profileDraftGoal = dailyHydrationGoal
@@ -625,7 +639,13 @@ struct WateredTabView: View {
         }
     }
     
+    // MARK: - Widget Publication and Day Changes
+
     /// Preview shells omit the app-owned coordinator; live actions share one publication boundary.
+    ///
+    /// - Parameter action: Persists the change before returning. A thrown error skips widget publication.
+    /// - Returns: The result of the primary change.
+    /// - Throws: Any error thrown by the action.
     private func publishingCommittedChange<Value>(_ action: () throws -> Value) rethrows -> Value {
         if let widgetPublication {
             return try widgetPublication.committing(in: modelContext.container, action)

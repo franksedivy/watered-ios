@@ -14,10 +14,17 @@ final class AppStores {
     static let productionHistoryDirectoryName = "WateredProductionHistory-v1"
     static let developmentHistoryDirectoryName = "WateredDevelopmentHistory-v1"
 
+    /// Pairs history with the local store that owns consent and export work.
+    ///
+    /// - Parameters:
+    ///   - history: Local history or the selected cloud replica.
+    ///   - health: Device-local container retained when history moves to a replica.
     private init(history: ModelContainer, health: ModelContainer) {
         self.history = history
         self.health = health
     }
+
+    // MARK: - Cloud History
 
     /// Publishes a copy of committed local history before opening it for sync.
     /// - Parameters:
@@ -55,6 +62,8 @@ final class AppStores {
         }
         return try AppStores(history: openHistory(in: directory, cloud: cloud), health: local.health)
     }
+
+    // MARK: - Local Stores
 
     /// Opens published stores or makes a one-time copy while retaining the original database.
     /// - Parameters:
@@ -107,6 +116,8 @@ final class AppStores {
         }
     }
 
+    // MARK: - In-Memory Stores
+
     /// Creates isolated stores for previews/tests, optionally copying a synthetic combined fixture.
     /// - Parameter legacy: Optional in-memory fixture, never the production database.
     /// - Returns: Independent in-memory history and Health containers.
@@ -116,6 +127,8 @@ final class AppStores {
         if let legacy { try copy(from: legacy, to: stores, checkpoint: { _ in }) }
         return stores
     }
+
+    // MARK: - Store Configuration
 
     /// Creates configurations with explicit schemas, URLs and cloud/App Group opt-out.
     /// - Parameter directory: Store directory, or nil for isolated in-memory storage.
@@ -135,6 +148,8 @@ final class AppStores {
         return try AppStores(history: ModelContainer(for: historySchema, configurations: historyConfiguration),
             health: ModelContainer(for: healthSchema, configurations: healthConfiguration))
     }
+
+    // MARK: - Migration
 
     /// Scopes all source/staging contexts to finish before their directory is published.
     /// - Parameters:

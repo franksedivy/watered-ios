@@ -33,6 +33,17 @@ final class HealthExportCoordinator {
     @ObservationIgnored private let beforeSchedulingRead: () throws -> Void
     @ObservationIgnored private let sleep: (TimeInterval) async throws -> Void
 
+    // MARK: - Initialisation
+
+    /// Configures the worker without attaching a store or starting Health operations.
+    ///
+    /// - Parameters:
+    ///   - client: Health adapter for permission checks, writes and cleanup.
+    ///   - now: Clock for preference changes and retry deadlines.
+    ///   - jitter: Supplies a fraction from zero to one for retry backoff.
+    ///   - beforeSave: Test hook that can interrupt a worker commit.
+    ///   - beforeSchedulingRead: Test hook that can fail the query for the next retry.
+    ///   - sleep: Suspends the retry timer for the supplied number of seconds.
     init(client: any HealthExportClient, now: @escaping () -> Date = Date.init,
          jitter: @escaping () -> Double = { Double.random(in: 0...1) },
          beforeSave: @escaping () throws -> Void = {},
@@ -45,6 +56,8 @@ final class HealthExportCoordinator {
         self.beforeSchedulingRead = beforeSchedulingRead
         self.sleep = sleep
     }
+
+    // MARK: - Debug Recovery
 
     #if DEBUG
     /// Holds normal upload/cleanup work while an explicit developer recovery owns Health I/O.
@@ -66,6 +79,11 @@ final class HealthExportCoordinator {
     }
     #endif
 
+    // MARK: - Store Attachment
+
+    /// Attaches a combined store only if the worker has no context yet.
+    ///
+    /// - Parameter container: Legacy or test container with both history and Health models.
     func attach(to container: ModelContainer) {
         guard context == nil else { return }
         let context = ModelContext(container)
@@ -95,6 +113,8 @@ final class HealthExportCoordinator {
         context = local
         wateredLog("Separate-store Health worker attached.")
     }
+
+    // MARK: - Deletion and Recovery
 
     /// Hides drinks immediately and lets the serialized worker settle any outstanding upload first.
     /// - Parameter entryIDs: Logical identities requested for deletion.
@@ -135,10 +155,14 @@ final class HealthExportCoordinator {
             beforeCommit: { _ in try self.beforeSave() })
     }
 
+    // MARK: - Worker Controls
+
     /// Controls foreground wake-ups and scheduled retries; activation requests a processing pass.
     /// Deactivation cancels the timer, not an ongoing Health operation or its acknowledgement.
     /// A pass started while active stops starting further record attempts after deactivation.
     /// Direct `process()` calls can still run while inactive for deterministic tests.
+    ///
+    /// - Parameter active: Whether the foreground scene permits scheduled processing.
     func setActive(_ active: Bool) {
         self.active = active
         if active { wake() } else { timer?.cancel(); timer = nil }
@@ -147,6 +171,11 @@ final class HealthExportCoordinator {
     /// Commits the preference before reporting a user-initiated off-to-on transition.
     /// Profile supplies its analytics client; harness/operational callers default to no-op.
     /// Permission grants and export outcomes never enter this property-free interaction event.
+    ///
+    /// - Parameters:
+    ///   - enabled: Whether new uploads may start. Disabling uploads still permits cleanup.
+    ///   - analytics: Optional recipient of a committed off-to-on transition.
+    /// - Throws: An unattached worker or a failure reading or saving the preference.
     func setEnabled(_ enabled: Bool, analytics: (any AnalyticsClient)? = nil) throws {
         guard let context else { throw PersistenceError.notAttached }
         let preferenceContext = ModelContext(context.container)
@@ -172,6 +201,8 @@ final class HealthExportCoordinator {
         guard active else { return }
         Task { await process() }
     }
+
+    // MARK: - Processing
 
     /// Processes durable upload and cleanup work, including uncertain in-flight attempts.
     /// Requires attachment but can be called directly while inactive for deterministic tests.
@@ -233,6 +264,15 @@ final class HealthExportCoordinator {
         }
     }
 
+    // MARK: - Upload
+
+    /// Looks up the drink associated with local Health work.
+    ///
+    /// - Parameters:
+    ///   - id: Logical drink identity shared by replica copies.
+    ///   - context: Health context used directly only for a combined store.
+    /// - Returns: A matching row, preferring a deletion marker on a replica. Nil alone does not establish deletion on a replica.
+    /// - Throws: A history fetch error.
     private func historyEntry(id: UUID, for context: ModelContext) throws -> PersistentDrinkEntry? {
         let rows = try historyContext(for: context).fetch(
             FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == id }))
@@ -243,6 +283,12 @@ final class HealthExportCoordinator {
         return rows.first
     }
 
+    /// Attempts a frozen upload and rechecks deletion state after Health responds.
+    ///
+    /// - Parameters:
+    ///   - record: Local job with the original payload and stable per-type identity.
+    ///   - context: Context owning the job before the asynchronous request.
+    /// - Throws: A storage error reading history or persisting work. Health failures are recorded on the job.
     private func upload(_ record: PersistentHealthExport, in context: ModelContext) async throws {
         let entryID = record.entryID
         let entry = try historyEntry(id: entryID, for: context)
@@ -323,6 +369,14 @@ final class HealthExportCoordinator {
         try commit(acknowledgement)
     }
 
+    // MARK: - Cleanup
+
+    /// Attempts cleanup by stable identity, even when new uploads are disabled.
+    ///
+    /// - Parameters:
+    ///   - record: Local deletion job for a type that may have been written.
+    ///   - context: Context used to persist the attempt before calling Health.
+    /// - Throws: A storage error reading or committing cleanup state.
     private func cleanup(_ record: PersistentHealthExport, in context: ModelContext) async throws {
         let entryID = record.entryID
         let entry = try historyEntry(id: entryID, for: context)
@@ -376,6 +430,13 @@ final class HealthExportCoordinator {
         }
     }
 
+    // MARK: - Outcomes and Persistence
+
+    /// Updates a job after an attempt without committing its context.
+    ///
+    /// - Parameters:
+    ///   - failure: Nil acknowledges success. Only temporary failures schedule a timed retry.
+    ///   - current: The job in the context that will commit the outcome.
     private func apply(_ failure: HealthExportFailure?, to current: PersistentHealthExport) {
         switch failure {
         case nil:
@@ -397,12 +458,23 @@ final class HealthExportCoordinator {
         }
     }
 
+    /// Saves a worker transaction and rolls it back on failure.
+    ///
+    /// - Parameter context: Worker-owned context containing the pending state changes.
+    /// - Throws: The injected failure or the underlying save error.
     private func commit(_ context: ModelContext) throws {
         do { try beforeSave(); try context.save() }
         catch { context.rollback(); throw error }
     }
 
+    // MARK: - Retry Scheduling
+
     /// Equal jitter: first delay 15–30 seconds, doubling to a hard 6-hour cap.
+    ///
+    /// - Parameters:
+    ///   - attempt: One-based attempt count. Values below one use the initial delay.
+    ///   - jitter: Fraction clamped to zero through one. Nonfinite values use the midpoint.
+    /// - Returns: Delay in seconds before the next automatic attempt.
     static func retryDelay(attempt: Int, jitter: Double) -> TimeInterval {
         let ceiling = min(21_600.0, 30 * pow(2, Double(min(20, max(0, attempt - 1)))))
         let fraction = jitter.isFinite ? min(1, max(0, jitter)) : 0.5

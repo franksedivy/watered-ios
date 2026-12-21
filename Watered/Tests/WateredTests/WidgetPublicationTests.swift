@@ -17,6 +17,8 @@ struct WidgetPublicationTests {
     }
     private enum Failure: Error { case injected }
 
+    // MARK: - Store and Cache Fixtures
+
     private func container() throws -> ModelContainer {
         try ModelContainer(for: PrimaryStoreConfiguration.schema,
                            configurations: [PrimaryStoreConfiguration.configuration(inMemory: true)])
@@ -35,6 +37,11 @@ struct WidgetPublicationTests {
         var fails = false
         var scheduled: [@MainActor () -> Void] = []
 
+        /// Builds a publisher whose reload requests stay queued until the test flushes them.
+        ///
+        /// - Parameters:
+        ///   - now: Fixed clock for derivation and cache validation.
+        ///   - calendar: Calendar defining the fixture’s local day.
         func coordinator(now: Date, calendar: Calendar) -> WidgetPublicationCoordinator {
             WidgetPublicationCoordinator(read: { date, calendar in
                 guard case .available(let summary) = self.summary,
@@ -61,6 +68,8 @@ struct WidgetPublicationTests {
             actions.forEach { $0() }
         }
     }
+
+    // MARK: - Shared History and Settings
 
     /// Widget publication reads the app's history store without needing local Health model membership.
     /// - Throws: Container, settings or drink save errors.
@@ -120,6 +129,11 @@ struct WidgetPublicationTests {
         #expect(try context.fetchCount(FetchDescriptor<PersistentHydrationGoalChange>()) == 1)
     }
 
+    // MARK: - Save and Publication Failures
+
+    /// Checks that only the primary save determines submission success.
+    ///
+    /// - Parameter method: Form or recent shortcut used to submit the same fixture.
     @Test(arguments: [AddDrinkSubmissionMethod.form, .recent])
     func saveFailureAndPublicationFailureHaveIndependentOutcomes(method: AddDrinkSubmissionMethod) throws {
         let container = try container()
@@ -210,6 +224,8 @@ struct WidgetPublicationTests {
         #expect(reloads == 1)
     }
 
+    // MARK: - Committed Changes
+
     @Test func reconciliationIgnoresUnsavedDrinksAndGoalChanges() throws {
         let container = try container()
         let context = ModelContext(container)
@@ -286,6 +302,8 @@ struct WidgetPublicationTests {
         #expect(cache.reloads == 1)
     }
 
+    // MARK: - Reconciliation and Retry
+
     @Test func launchCrashGapMissingCacheAndLateReconciliationUseLatestCommit() throws {
         let container = try container()
         let context = ModelContext(container)
@@ -361,6 +379,8 @@ struct WidgetPublicationTests {
         #expect(try ModelContext(container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 3)
     }
 
+    // MARK: - Calendar Changes
+
     @Test func rolloverAndTimeZoneReconciliationRecalculateWithoutChangingTimestamps() throws {
         let container = try container()
         let context = ModelContext(container)
@@ -384,6 +404,8 @@ struct WidgetPublicationTests {
         #expect(try context.fetch(FetchDescriptor<PersistentDrinkEntry>()).first?.loggedAt == drink.loggedAt)
     }
 }
+
+// MARK: - Analytics Spy
 
 @MainActor
 private final class Events: AnalyticsClient {

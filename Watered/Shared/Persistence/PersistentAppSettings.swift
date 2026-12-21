@@ -35,6 +35,8 @@ final class PersistentAppSettings {
     /// Only newly created first-run defaults set this to false; a committed edit sets it true.
     var hasUserEdits: Bool = true
     
+    // MARK: - Initialisation
+
     /// Copies every stored field for the one-time store split, without remapping or saving.
     /// - Parameter record: The original persisted row, including incomplete or hidden facts.
     init(copying record: PersistentAppSettings) {
@@ -84,6 +86,8 @@ final class PersistentAppSettings {
         watchDrinkSelection = appSettings.watchDrinkIDs.union(["still-water"]).sorted().joined(separator: "\n")
     }
     
+    // MARK: - Settings Restoration
+
     /// Restores preferences without rewriting their recorded amounts or timestamps.
     /// - Returns: The recorded preferences, or nil if either unit identifier is unrecognised.
     func appSettings() -> AppSettings? {

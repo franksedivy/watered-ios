@@ -38,6 +38,8 @@ struct ProfileView: View {
         return "Version \(version) (build \(build))"
     }
 
+    // MARK: - Health and Persistence
+
     /// Optional so standalone previews do not require a live HealthKit dependency.
     @Environment(HealthAuthorizationController.self)
     private var healthAuthorization: HealthAuthorizationController?
@@ -63,6 +65,8 @@ struct ProfileView: View {
     
     #endif
     
+    // MARK: - Goal Editing
+
     /// Formats the goal in the selected display unit without mutating the goal draft.
     private var formattedDailyHydrationGoal: String {
         VolumeFormatter().wholeNumberString(
@@ -88,6 +92,8 @@ struct ProfileView: View {
         )
     }
     
+    // MARK: - Body
+
     var body: some View {
         NavigationStack {
             Form {
@@ -224,6 +230,8 @@ struct ProfileView: View {
         }
     }
 }
+
+// MARK: - Preview
 
 #Preview {
     ProfileView(

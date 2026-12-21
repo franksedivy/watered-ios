@@ -12,6 +12,10 @@ struct WidgetSummaryStorageTests {
         return value
     }
 
+    /// Creates an empty-day summary for storage tests.
+    ///
+    /// - Parameter goal: Daily goal in millilitres.
+    /// - Throws: A validation error if the fixture cannot produce a summary.
     private func summary(goal: Double = 2000) throws -> WidgetSummary {
         let settings = AppSettings(displayUnit: .milliliters,
                                    dailyHydrationGoal: HydrationGoal(amount: DrinkAmount(value: goal, unit: .milliliters)))
@@ -21,11 +25,17 @@ struct WidgetSummaryStorageTests {
         return summary
     }
 
+    /// Isolates filesystem tests and removes their files after the operation.
+    ///
+    /// - Parameter operation: Receives a unique path that may not yet exist.
+    /// - Throws: An error propagated from the test operation.
     private func withDirectory(_ operation: (URL) throws -> Void) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         try operation(directory)
     }
+
+    // MARK: - Atomic Replacement
 
     @Test func replacementKeepsOpenReadersOnOldBytesAndChecksEachPath() throws {
         try withDirectory { directory in
@@ -75,6 +85,8 @@ struct WidgetSummaryStorageTests {
         }
     }
 
+    // MARK: - Unavailable and Invalid Caches
+
     @Test func missingCorruptOversizedUnsupportedAndInterruptedCachesRecover() throws {
         try withDirectory { directory in
             let reader = WidgetSummaryReader(directory: { directory })
@@ -116,6 +128,8 @@ struct WidgetSummaryStorageTests {
         }
     }
 
+    // MARK: - File Protection
+
     @Test func protectionValidationRejectsMissingOrDifferentAttributes() throws {
         try WidgetSummaryWriter.validateProtection(.completeUntilFirstUserAuthentication)
         for value in [nil, FileProtectionType.none, .complete, .completeUnlessOpen] {
@@ -142,6 +156,8 @@ struct WidgetSummaryStorageTests {
             }
         }
     }
+
+    // MARK: - Store and Container Access
 
     @Test func primaryStoreConfigurationSelectsTheExistingSandboxPath() throws {
         // Configuration inspection does not open or modify the production store.

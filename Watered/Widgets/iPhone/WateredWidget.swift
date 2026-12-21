@@ -17,6 +17,11 @@ private struct SummaryProvider: TimelineProvider {
                    : entries(at: now)[0])
     }
 
+    /// Supplies a fixed gallery preview or a live timeline with local-day rollover.
+    ///
+    /// - Parameters:
+    ///   - context: WidgetKit request indicating whether reading the live cache is appropriate.
+    ///   - completion: Receives a preview with no refresh or a live timeline that refreshes at its end.
     func getTimeline(in context: Context, completion: @escaping (Timeline<WidgetTimelinePolicy.Entry>) -> Void) {
         let now = Date.now
         wateredLog("Widget provider: timeline requested.")

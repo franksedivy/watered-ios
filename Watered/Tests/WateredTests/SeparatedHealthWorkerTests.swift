@@ -10,6 +10,11 @@ struct SeparatedHealthWorkerTests {
     private enum Failure: Error { case injected }
     private let date = Date(timeIntervalSince1970: 1000)
 
+    // MARK: - History Migration and Late Arrivals
+
+    /// Checks both arrival orders for copies of a deleted drink.
+    ///
+    /// - Parameter markerArrivesLate: Whether the deletion marker follows the unmarked copy.
     @Test(arguments: [false, true])
     func lateMatchingUUIDKeepsDeletionAndSettlesOnlyExistingWork(markerArrivesLate: Bool) async throws {
         let local = try AppStores.inMemory()
@@ -110,6 +115,8 @@ struct SeparatedHealthWorkerTests {
         #expect(try rows(health).isEmpty)
         #expect(client.writes.isEmpty && client.deletions.isEmpty)
     }
+
+    // MARK: - Shared History Writes
 
     #if DEBUG
     @Test func importHintRefreshesFreshHistoryWithoutCreatingHealthWork() async throws {
@@ -216,6 +223,8 @@ struct SeparatedHealthWorkerTests {
         #expect(try ModelContext(history).fetch(FetchDescriptor<PersistentDrinkEntry>()).first?.deletedAt == date)
     }
 
+    // MARK: - Incomplete History
+
     /// Missing history preserves captured eligibility across restart and later arrival.
     @Test func incompleteHistoryWaitsAcrossRestart() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -280,6 +289,8 @@ struct SeparatedHealthWorkerTests {
     }
 
     /// An absent row after upload is unknown; a durable marker is explicit deletion evidence.
+    ///
+    /// - Parameter explicitDeletion: Whether to mark the drink deleted or remove the history row without a marker.
     @Test(arguments: [false, true])
     func incompleteHistoryDuringUpload(explicitDeletion: Bool) async throws {
         let (history, health) = try stores()
@@ -314,7 +325,11 @@ struct SeparatedHealthWorkerTests {
         }
     }
 
+    // MARK: - Imported Drinks and Deletions
+
     /// Models imported rows through direct persistence only; never invokes local creation capture.
+    ///
+    /// - Parameter initiallyEnabled: Whether local Health export was enabled when the history arrived.
     @Test(arguments: [false, true])
     func importedHistoryNeverCapturesHealthEligibility(initiallyEnabled: Bool) async throws {
         let (history, health) = try stores()
@@ -340,6 +355,8 @@ struct SeparatedHealthWorkerTests {
     }
 
     /// A remote-like physical removal during live upload must wait for its callback before cleanup.
+    ///
+    /// - Parameter failUpload: Whether the suspended upload reports failure after deletion.
     @Test(arguments: [false, true])
     func importedDeletionDuringUploadRetainsCleanup(failUpload: Bool) async throws {
         let (history, health) = try stores()
@@ -370,6 +387,8 @@ struct SeparatedHealthWorkerTests {
     }
 
     /// Cleanup remains device-local after history removal, disk reopen and a permission failure.
+    ///
+    /// - Parameter policy: Determines whether missing history alone can authorise cleanup.
     @Test(arguments: [HealthHistoryPolicy.authoritativeLocal, .incompleteReplica])
     func importedDeletionPreservesBlockedCleanupAcrossReopen(policy: HealthHistoryPolicy) async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -418,6 +437,8 @@ struct SeparatedHealthWorkerTests {
         #expect(try rows(health).isEmpty)
     }
 
+    // MARK: - Authoritative History
+
     /// Characterizes the existing local-only precondition, NOT a safe cloud integration contract.
     @Test func authoritativeRecoveryCannotDistinguishPartialImportFromDeletion() throws {
         let (history, health) = try stores()
@@ -441,11 +462,16 @@ struct SeparatedHealthWorkerTests {
     }
 
     /// Simulates history-only delivery of a physical removal, without local deletion hooks.
+    ///
+    /// - Parameter history: Store to remove drinks from while leaving local Health work untouched.
+    /// - Throws: A failure fetching or saving the synthetic history.
     private func removeHistoryOnly(_ history: ModelContainer) throws {
         let context = ModelContext(history)
         for row in try context.fetch(FetchDescriptor<PersistentDrinkEntry>()) { context.delete(row) }
         try context.save()
     }
+
+    // MARK: - Worker Startup and Recovery
 
     /// Startup activates only captured work and stores acknowledgements in the Health container.
     @Test func startupRecoversFrozenEligibility() async throws {
@@ -489,6 +515,8 @@ struct SeparatedHealthWorkerTests {
         await worker.process()
         #expect(!worker.persistenceFailed && client.writes.count == 1)
     }
+
+    // MARK: - Upload and Cleanup Acknowledgements
 
     /// Late success or failure after deletion cannot revive history or overlap cleanup with upload.
     /// - Parameter failUpload: Whether the outstanding upload reports an uncertain failure.
@@ -568,6 +596,8 @@ struct SeparatedHealthWorkerTests {
         #expect(try rows(health).isEmpty)
     }
 
+    // MARK: - Combined Store Compatibility
+
     /// Existing production attachment still uploads and cleans up atomically in its combined store.
     @Test func combinedStoreAttachmentRemainsSupported() async throws {
         let schema = Schema([PersistentDrinkEntry.self, PersistentHealthExport.self, PersistentHealthSyncPreference.self])
@@ -588,6 +618,8 @@ struct SeparatedHealthWorkerTests {
         #expect(try rows(container).isEmpty)
         #expect(try ModelContext(container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 0)
     }
+
+    // MARK: - Store Fixtures
 
     /// Releases the first worker/containers before the caller reopens the same fixture files.
     /// - Parameters:
@@ -635,9 +667,13 @@ struct SeparatedHealthWorkerTests {
     }
 
     /// Reads committed local jobs through a fresh context; propagates fetch errors.
+    ///
+    /// - Parameter container: Device-local store containing the worker’s persisted jobs.
     private func rows(_ container: ModelContainer) throws -> [PersistentHealthExport] {
         try ModelContext(container).fetch(FetchDescriptor<PersistentHealthExport>())
     }
+
+    // MARK: - Health Client
 
     /// Records fake I/O and optionally suspends one upload; never touches HealthKit storage.
     @MainActor private final class Client: HealthExportClient {

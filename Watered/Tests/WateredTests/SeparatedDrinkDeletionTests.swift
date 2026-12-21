@@ -8,6 +8,8 @@ import Testing
 struct SeparatedDrinkDeletionTests {
     private enum Failure: Error { case interrupted }
 
+    // MARK: - Interrupted Deletion
+
     /// Every interrupted durable boundary reopens safely; a failed first commit leaves history visible.
     /// - Parameter checkpoint: The commit to interrupt.
     /// - Throws: Fixture or persistence errors outside the injected failure.
@@ -50,6 +52,8 @@ struct SeparatedDrinkDeletionTests {
             }
         }
     }
+
+    // MARK: - Health Cleanup
 
     /// Never-started exports disappear, including blocked save intents; no cleanup is manufactured.
     @Test func cancelsNeverStartedExports() throws {
@@ -115,6 +119,8 @@ struct SeparatedDrinkDeletionTests {
         } reopened: { _, _ in }
     }
 
+    // MARK: - Purge Recovery
+
     /// Mixed jobs retain only possible writes; a history purge failure cannot lose local cleanup.
     @Test func cleanupCommitSurvivesRepeatedPurgeFailure() throws {
         try withDiskStores { (history, health) throws in
@@ -140,6 +146,8 @@ struct SeparatedDrinkDeletionTests {
             #expect(try jobs(health).count == 1)
         }
     }
+
+    // MARK: - Store Helpers
 
     /// Seeds one synthetic drink and frozen export row in separate stores.
     /// - Parameters:
@@ -168,11 +176,15 @@ struct SeparatedDrinkDeletionTests {
     }
 
     /// Returns committed history rows; propagates fetch errors.
+    ///
+    /// - Parameter container: History store, including any rows retained for cleanup.
     private func drinks(_ container: ModelContainer) throws -> [PersistentDrinkEntry] {
         try ModelContext(container).fetch(FetchDescriptor<PersistentDrinkEntry>())
     }
 
     /// Returns committed local jobs; propagates fetch errors.
+    ///
+    /// - Parameter container: Device-local Health store reopened after the deletion attempt.
     private func jobs(_ container: ModelContainer) throws -> [PersistentHealthExport] {
         try ModelContext(container).fetch(FetchDescriptor<PersistentHealthExport>())
     }

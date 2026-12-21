@@ -11,6 +11,9 @@ import SwiftData
 /// Coordinates persistence operations for app settings and hydration goal history.
 @MainActor
 enum AppSettingsPersistence {
+
+    // MARK: - Loading and Defaults
+
     /// Loads existing settings or commits first-run settings and their initial goal record together.
     ///
     /// The preferred valid settings return without saving pending edits or adding missing goal history.
@@ -66,6 +69,8 @@ enum AppSettingsPersistence {
         return settings
     }
     
+    // MARK: - Goal History
+
     /// Saves a changed goal and appends its history record in one save.
     ///
     /// An unchanged numeric value and goal unit return without saving pending edits or adding history.
@@ -123,6 +128,8 @@ enum AppSettingsPersistence {
         return true
     }
     
+    // MARK: - Display Units
+
     /// Saves a changed display unit without modifying the goal or its history.
     ///
     /// An unchanged unit returns without saving pending edits or invoking the callback.
@@ -172,8 +179,18 @@ enum AppSettingsPersistence {
         return true
     }
 
+    // MARK: - Watch Drink Selection
+
     /// Commits Watch availability without touching drink facts or goal history.
     /// Failed saves restore the previous selection; unrelated pending edits commit first.
+    ///
+    /// - Parameters:
+    ///   - ids: Requested catalogue identifiers. Still water is added even if omitted.
+    ///   - settings: The preference record being edited in this context.
+    ///   - context: Owning context. Pending edits are saved before changing the selection.
+    ///   - date: Edit timestamp used to resolve competing preference records.
+    ///   - beforeSave: Failure hook after mutation and before committing the new selection.
+    /// - Throws: An error saving pending edits, running the hook or committing the selection.
     static func saveWatchDrinkIDs(
         _ ids: Set<String>,
         settings: PersistentAppSettings,

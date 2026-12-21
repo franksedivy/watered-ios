@@ -26,6 +26,10 @@ struct DrinkCategoryIcon: View {
         }
     }
 
+    /// Chooses the shared category colour for drink icons.
+    ///
+    /// - Parameter categoryID: Catalogue category, or nil when a saved drink has no current match.
+    /// - Returns: The category tint, falling back to blue for missing or unrecognised categories.
     static func tint(for categoryID: String?) -> Color {
         switch categoryID {
         case "other": .gray

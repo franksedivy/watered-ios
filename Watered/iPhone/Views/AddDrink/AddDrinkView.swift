@@ -7,6 +7,8 @@
 
 import SwiftUI
 
+// MARK: - Sheet Draft
+
 /// An unsaved form retained by the app shell only for the current session.
 struct AddDrinkSheetDraft: Equatable {
     var categoryID: String?
@@ -19,6 +21,8 @@ struct AddDrinkSheetDraft: Equatable {
     var alcoholABV: Double? = nil
 }
 
+// MARK: - Add Drink View
+
 /// Presents category, drink type, preparation and volume before submitting a new entry.
 ///
 /// The parent owns persistence, success analytics, error recovery and sheet dismissal.
@@ -27,6 +31,8 @@ struct AddDrinkView: View {
     private let catalogue: DrinkCatalogue
     private let defaultUnit: LiquidUnit
     private let onAddDrink: (DrinkEntry, AddDrinkSubmissionMethod) -> Void
+
+    // MARK: - Selection State
 
     /// The category whose drinks expand inline; nil until the user chooses one.
     @State private var selectedCategoryID: String?
@@ -41,6 +47,8 @@ struct AddDrinkView: View {
     @State private var drinkFeedback = (sequence: 0, effect: SensoryFeedback.selection)
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    // MARK: - Initialisation
 
     /// Creates the form from a validated catalogue. Recent shortcuts are hidden for this prototype.
     ///
@@ -82,6 +90,8 @@ struct AddDrinkView: View {
         )))
     }
 
+    // MARK: - Draft and Presentation
+
     private var currentDraft: AddDrinkSheetDraft {
         AddDrinkSheetDraft(
             categoryID: selectedCategoryID, drinkID: selectedDrinkID,
@@ -102,6 +112,8 @@ struct AddDrinkView: View {
     private var selectionAnimation: Animation? {
         reduceMotion ? nil : .easeInOut(duration: 0.25)
     }
+
+    // MARK: - Catalogue Selection
 
     /// Categories containing active drinks, preserving the catalogue's display order.
     ///
@@ -127,8 +139,12 @@ struct AddDrinkView: View {
         }
     }
 
+    // MARK: - Selection Actions
+
     /// Chooses a prototype default, applying its serving only when volume is untouched.
     /// Re-tapping the active category keeps any explicit drink/preparation selection.
+    ///
+    /// - Parameter category: Catalogue category whose active drinks supply the default selection.
     private func selectCategory(_ category: DrinkCategory) {
         let drinks = catalogue.activeDrinks(inCategoryID: category.id)
         guard let defaultDrink = AddDrinkCategoryDefaults.drink(in: category.id, from: drinks) else {
@@ -176,6 +192,8 @@ struct AddDrinkView: View {
         wateredLog("Add Drink selection changed")
     }
 
+    // MARK: - Submission
+
     /// Resolves the selected drink once before handing the entry to the submission boundary.
     private func submitDrink() {
         guard let definition = selectedDefinition else {
@@ -202,6 +220,8 @@ struct AddDrinkView: View {
             isShowingPreparationError = true
         }
     }
+
+    // MARK: - Volume Control
 
     /// A bounded wheel anchored below the independently scrolling drink controls.
     private var volumeSection: some View {
@@ -240,6 +260,8 @@ struct AddDrinkView: View {
         .padding(.top, 12)
         .padding(.bottom, 8)
     }
+
+    // MARK: - Category and Drink Rows
 
     /// The category row stays in place while the optional details appear below it.
     private var categoryRow: some View {
@@ -322,6 +344,8 @@ struct AddDrinkView: View {
         // Reset the horizontal position when switching to another category.
         .id(selectedCategoryID)
     }
+
+    // MARK: - Preparation Controls and Feedback
 
     /// Renders the shared preparation policy without turning placeholders into editable catalogue options.
     @ViewBuilder
@@ -412,7 +436,11 @@ struct AddDrinkView: View {
         drinkFeedback = (drinkFeedback.sequence + 1, effect)
     }
 
+    // MARK: - Alcohol Preparation
+
     /// Index-based stepping supports the distinct ABV presets without inventing intermediate strengths.
+    ///
+    /// - Parameter rows: Preparation options and strength choices for the selected drink.
     @ViewBuilder
     private func alcoholPreparation(_ rows: AddDrinkPreparationPresentation.AlcoholRows) -> some View {
         let configuration = rows.configuration
@@ -470,6 +498,8 @@ struct AddDrinkView: View {
             .accessibilityHidden(true)
         }
     }
+
+    // MARK: - Body
 
     var body: some View {
         NavigationStack {
@@ -543,6 +573,8 @@ struct AddDrinkView: View {
         }
     }
 }
+
+// MARK: - Previews
 
 #if DEBUG
 #Preview("Recents hidden") {

@@ -13,6 +13,8 @@ enum SeparatedDrinkDeletion {
     /// Fault-injection boundaries immediately before the corresponding durable write.
     enum Checkpoint { case hideHistory, prepareCleanup, purgeHistory }
 
+    // MARK: - Deletion and History Markers
+
     /// Hides drinks first, commits local cleanup second, then purges hidden rows only for authoritative local history.
     /// - Parameters:
     ///   - entryIDs: Logical drink identities to delete; absent entries are harmless.
@@ -68,6 +70,8 @@ enum SeparatedDrinkDeletion {
             throw error
         }
     }
+
+    // MARK: - Cleanup Recovery
 
     /// Reconciles hidden/missing drinks with local work, preserving established cleanup retries.
     ///

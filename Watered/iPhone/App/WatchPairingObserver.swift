@@ -22,6 +22,10 @@ final class WatchPairingObserver: NSObject, WCSessionDelegate {
     }
 
     /// Only an activated session can confirm pairing; disconnected is not unpaired.
+    ///
+    /// - Parameters:
+    ///   - isActivated: Whether the session can currently report a reliable pairing state.
+    ///   - isPaired: Pairing reported by the phone, independent of Watch reachability.
     func updatePairing(isActivated: Bool, isPaired: Bool) {
         guard isActivated else { return }
         self.isPaired = isPaired

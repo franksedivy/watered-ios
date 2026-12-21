@@ -14,7 +14,10 @@ final class WatchQuickLog {
         }
     }
 
-    /// Uses catalogue ordering and excludes unknown or retired definitions from new logs.
+    /// Excludes unknown or retired identifiers without changing stored preferences.
+    ///
+    /// - Parameter catalogue: Current definitions used for display order and availability.
+    /// - Returns: Enabled, active drinks in catalogue order.
     func availableDrinks(in catalogue: DrinkCatalogue) -> [DrinkDefinition] {
         catalogue.orderedCategories.flatMap { catalogue.activeDrinks(inCategoryID: $0.id) }
             .filter { enabledDrinkIDs.contains($0.id) }
@@ -29,6 +32,11 @@ final class WatchQuickLog {
     /// Retry the same UUID, timestamp and facts until a drink or amount change invalidates them.
     private var pendingEntry: DrinkEntry?
 
+    /// Starts a draft using the preferences available when Add opens.
+    ///
+    /// - Parameters:
+    ///   - unit: Unit for the initial amount and Crown presets.
+    ///   - enabledDrinkIDs: Allowed catalogue identifiers. Still water is always included.
     init(unit: LiquidUnit, enabledDrinkIDs: Set<String> = ["still-water"]) {
         self.enabledDrinkIDs = enabledDrinkIDs.union(["still-water"])
         self.unit = unit
@@ -62,6 +70,13 @@ final class WatchQuickLog {
 
     /// Resolves shared catalogue facts once per selection and publishes success only after commit.
     /// A completed draft cannot create another entry, including during the return to Today.
+    ///
+    /// - Parameters:
+    ///   - catalogue: Loads definitions only when the selection needs a new snapshot.
+    ///   - persist: Must return only after local commit. Throw on failure to keep the draft available for retry.
+    ///   - now: Supplies the creation and logging time, reused on retry until the selection changes.
+    /// - Returns: True for a new commit, false if the draft already completed.
+    /// - Throws: An unavailable selection, catalogue resolution error or persistence failure.
     @discardableResult
     func save(catalogue: () throws -> DrinkCatalogue,
               persist: (DrinkEntry) throws -> Void,

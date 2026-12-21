@@ -1,6 +1,8 @@
 import SwiftUI
 import Observation
 
+// MARK: - Background
+
 /// Shared sky and water layers for Today and Add.
 struct WatchLiquidBackground: View {
     let fraction: Double?
@@ -25,6 +27,8 @@ struct WatchLiquidBackground: View {
         .accessibilityHidden(true)
     }
 }
+
+// MARK: - Animated Surface
 
 /// Removable visual experiment inspired by the supplied Depth demo.
 /// Receives only display progress; it owns no hydration, Crown or persistence state.
@@ -120,6 +124,8 @@ struct WatchLiquidSurface: View {
     }
 }
 
+// MARK: - Shared Liquid Effect
+
 /// Shared only by the removable surface and text mask: one motion state per frame.
 @Observable
 final class WatchLiquidEffect {
@@ -130,6 +136,8 @@ final class WatchLiquidEffect {
     /// Whether the water view is mounted; prevents masks when water is absent.
     var isVisible = false
 }
+
+// MARK: - Submerged Text
 
 extension View {
     /// Recolours submerged glyphs using the foreground wave in screen coordinates.
@@ -176,6 +184,8 @@ private struct WatchLiquidTextMask: ViewModifier {
     }
 }
 
+// MARK: - Wave Geometry
+
 /// Signed surge bows the surface with travel direction; ripples taper at empty/full.
 private struct LiquidWave: Shape {
     /// Finite fill fraction from the motion model, clamped to 0–1 when drawing.
@@ -213,6 +223,8 @@ private struct LiquidWave: Shape {
         return path
     }
 }
+
+// MARK: - Preview
 
 #Preview {
     WatchLiquidSurface(fraction: 0.5, effect: WatchLiquidEffect())

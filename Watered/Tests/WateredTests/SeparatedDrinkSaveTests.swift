@@ -8,6 +8,8 @@ import Testing
 struct SeparatedDrinkSaveTests {
     private enum Failure: Error { case interrupted }
 
+    // MARK: - Save Interruption
+
     /// A failure before local staging cannot leave either a drink or an export intent.
     @Test func stagingFailureLeavesNoDrinkOrWork() throws {
         try withStores { (history, health) throws in
@@ -77,6 +79,8 @@ struct SeparatedDrinkSaveTests {
         }
     }
 
+    // MARK: - Health Eligibility and Existing Work
+
     /// Disabled consent never becomes an export merely because it is enabled after a saved drink.
     @Test func disabledConsentDoesNotBackfill() throws {
         try withStores { (history, health) throws in
@@ -129,6 +133,8 @@ struct SeparatedDrinkSaveTests {
         }
     }
 
+    // MARK: - Fixtures and Store Helpers
+
     /// Creates a deterministic captured drink; only its UUID is new for each call.
     /// - Parameter water: Captured water estimate, including invalid fixture values.
     /// - Returns: A synthetic entry with no catalogue lookup.
@@ -147,6 +153,8 @@ struct SeparatedDrinkSaveTests {
     }
 
     /// Reads committed local work through a fresh context; propagates fetch errors.
+    ///
+    /// - Parameter container: Device-local store holding staged or activated Health work.
     private func rows(_ container: ModelContainer) throws -> [PersistentHealthExport] {
         try ModelContext(container).fetch(FetchDescriptor<PersistentHealthExport>())
     }

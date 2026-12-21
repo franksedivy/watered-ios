@@ -17,6 +17,17 @@ final class WidgetPublicationCoordinator {
     private var reloadPending = false
     private var publicationNeedsRetry = false
 
+    // MARK: - Initialisation
+
+    /// Coordinates cache publication after committed app changes.
+    ///
+    /// - Parameters:
+    ///   - read: Reads the existing cache for the supplied date and calendar without rolling it forward.
+    ///   - write: Persists the validated summary and checks file protection before returning.
+    ///   - reload: Requests a WidgetKit timeline refresh.
+    ///   - schedule: Defers the reload callback so nearby commits can share one request.
+    ///   - clock: Supplies the publication time.
+    ///   - calendar: Supplies the calendar and time zone used to select today’s drinks.
     init(read: @escaping (Date, Calendar) -> WidgetSummaryReadResult,
          write: @escaping (WidgetSummary, Date, Calendar) throws -> Void,
          reload: @escaping () -> Void,
@@ -43,7 +54,15 @@ final class WidgetPublicationCoordinator {
                                             reload: { WidgetCenter.shared.reloadTimelines(ofKind: WidgetTimelinePolicy.kind) })
     }
 
+    // MARK: - Publication
+
     /// The mutation must return only after its primary save. A failed action never publishes.
+    ///
+    /// - Parameters:
+    ///   - container: History store to read after the action succeeds.
+    ///   - action: Commits the primary change before returning.
+    /// - Returns: The action’s result, even if updating the cache fails.
+    /// - Throws: Only errors from the action.
     @discardableResult
     func committing<Value>(in container: ModelContainer, _ action: () throws -> Value) rethrows -> Value {
         let value = try action()
@@ -53,6 +72,8 @@ final class WidgetPublicationCoordinator {
 
     /// Repairs launch/crash gaps and retries on foreground or the next committed action.
     /// A fresh context excludes unsaved UI records and never creates settings or goal history.
+    ///
+    /// - Parameter container: Store containing the committed settings and history used by Today.
     func reconcile(in container: ModelContainer) {
         do {
             let context = ModelContext(container)
@@ -109,6 +130,8 @@ final class WidgetPublicationCoordinator {
             wateredLog("Widget publication failed: read or write unsuccessful.")
         }
     }
+
+    // MARK: - Timeline Reload
 
     /// Deliver a pending request before the app becomes inactive; a delayed callback becomes a no-op.
     func flushReload() {

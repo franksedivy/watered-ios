@@ -8,6 +8,8 @@ import Testing
 struct WatchLocalStoreTests {
     private enum Failure: Error { case interrupted }
 
+    // MARK: - Local Storage
+
     /// Both targets compile this exact shared schema, without Health or cloud configuration.
     @Test func schemaAndConfigurationAreLocal() throws {
         let store = try WatchLocalStore(inMemory: true)
@@ -66,6 +68,8 @@ struct WatchLocalStoreTests {
         }
     }
 
+    // MARK: - Synced History
+
     @Test func todayUsesSyncedPreferencesAndCountsVisibleUUIDOnce() throws {
         let store = try WatchLocalStore(inMemory: true)
         let context = ModelContext(store.container)
@@ -102,12 +106,22 @@ struct WatchLocalStoreTests {
         #expect(try context.fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 3)
     }
 
+    // MARK: - Store Helpers
+
     /// Saves and releases all contexts before opening a new container; throws on persistence failure.
+    ///
+    /// - Parameters:
+    ///   - entry: Captured drink to verify after reopening.
+    ///   - url: Temporary store shared by the save and reopen phases.
     private func saveAndRelease(_ entry: DrinkEntry, at url: URL) throws {
         try WatchLocalStore(url: url).save(entry)
     }
 
     /// Injects a failure before commit; throws if setup fails.
+    ///
+    /// - Parameters:
+    ///   - entry: Drink whose insertion must roll back.
+    ///   - url: Temporary store reopened to check that no insertion survived.
     private func failAndRelease(_ entry: DrinkEntry, at url: URL) throws {
         let store = try WatchLocalStore(url: url)
         #expect(throws: Failure.self) { try store.save(entry) { throw Failure.interrupted } }

@@ -21,8 +21,10 @@ nonisolated struct AppSettings {
     ]
 
     // MARK: - Defaults
-    /// Creates a 2700 ml goal with US fluid ounces for US measurement systems,
-    /// otherwise milliliters. The supplied locale controls only the display unit.
+    /// Defaults to US fluid ounces for US measurement systems and millilitres elsewhere.
+    ///
+    /// - Parameter locale: Measurement system used to select the initial display unit.
+    /// - Returns: First-run settings with a 2700 ml goal regardless of display unit.
     static func defaults(for locale: Locale = .current) -> AppSettings {
         let displayUnit: LiquidUnit
         

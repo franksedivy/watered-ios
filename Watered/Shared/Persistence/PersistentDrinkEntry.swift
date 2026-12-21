@@ -25,6 +25,8 @@ final class PersistentDrinkEntry {
     /// Each iPhone tracks cleanup of its own Health writes separately from this timestamp.
     var deletedAt: Date? = nil
 
+    // MARK: - Captured Catalogue Facts
+
     /// The saved catalogue identity, independent of the current catalogue.
     var catalogueDrinkID: String? = nil
 
@@ -59,6 +61,8 @@ final class PersistentDrinkEntry {
     var isNonAlcoholic: Bool? = nil
     var alcoholABV: Double? = nil
     var alcoholABVUpperBound: Double? = nil
+
+    // MARK: - Initialisation
 
     /// Copies every stored field for the one-time store split, without remapping or saving.
     /// - Parameter record: The original persisted row, including incomplete or hidden facts.
@@ -113,7 +117,12 @@ final class PersistentDrinkEntry {
         self.catalogueSchemaVersion = snapshot.catalogueSchemaVersion
     }
 
+    // MARK: - History Restoration
+
     /// Selects one visible captured entry per UUID. Any retained deletion marker hides the group.
+    ///
+    /// - Parameter rows: All candidate copies, including marked rows, before filtering by visibility.
+    /// - Returns: At most one restorable entry per unmarked identity, in unspecified order.
     @MainActor
     static func visibleEntries(in rows: [PersistentDrinkEntry]) -> [DrinkEntry] {
         Dictionary(grouping: rows, by: \.id).values.compactMap { copies in

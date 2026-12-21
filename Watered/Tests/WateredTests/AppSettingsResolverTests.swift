@@ -6,6 +6,9 @@ import Testing
 /// Exercises duplicate arrival, restoration, coherent goals and transactional user intent.
 @MainActor
 struct AppSettingsResolverTests {
+
+    // MARK: - Record Selection
+
     /// Two untouched first-run records resolve identically in either arrival order.
     @Test func firstRunDuplicatesHaveStableSelection() {
         let first = record(value: 2700, edited: false, time: 100)
@@ -46,6 +49,8 @@ struct AppSettingsResolverTests {
         #expect(AppSettingsResolver.preferred(in: [invalid, unknownUnit]) == nil)
         #expect(AppSettingsResolver.preferred(in: []) == nil)
     }
+
+    // MARK: - Edits and Rollback
 
     /// An edit committed before older restored preferences arrive keeps its explicit priority.
     /// - Throws: A synthetic store, fetch or save error.
@@ -92,6 +97,8 @@ struct AppSettingsResolverTests {
         #expect(saved.displayUnitID == "usFluidOunces")
         #expect(try context.fetchCount(FetchDescriptor<PersistentHydrationGoalChange>()) == 1)
     }
+
+    // MARK: - Fixtures
 
     /// Creates an isolated settings/history container; throws if SwiftData cannot initialize it.
     private func container() throws -> ModelContainer {

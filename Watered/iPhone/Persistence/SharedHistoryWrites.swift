@@ -17,6 +17,8 @@ final class SharedHistoryWrites {
     @ObservationIgnored private var importTokens: [NSObjectProtocol] = []
     @ObservationIgnored private var importCenter: NotificationCenter?
 
+    // MARK: - Import Observation
+
     /// Process-wide import hints cause fresh reads, never acknowledgements of record delivery.
     /// - Parameter center: Notification source; tests supply an isolated center.
     func observeImports(center: NotificationCenter = .default) {
@@ -55,6 +57,8 @@ final class SharedHistoryWrites {
         worker.wake()
     }
 
+    // MARK: - Visible History
+
     /// Returns freshly committed visible drinks without creating Health work or changing history.
     /// - Returns: Captured entries; marked rows remain hidden.
     /// - Throws: Fetch errors; callers must retain their previous display rather than show false emptiness.
@@ -65,6 +69,8 @@ final class SharedHistoryWrites {
             return $0.id.uuidString < $1.id.uuidString
         }
     }
+
+    // MARK: - Store Dependencies
 
     private let history: ModelContainer
     private let health: ModelContainer
@@ -86,6 +92,8 @@ final class SharedHistoryWrites {
         worker = HealthExportCoordinator(client: client, now: now)
         worker.attach(history: history, health: health, historyPolicy: .incompleteReplica)
     }
+
+    // MARK: - Drink Writes
 
     /// Creates a new identity with frozen facts and creation-time Health eligibility.
     /// - Parameters:
@@ -109,6 +117,8 @@ final class SharedHistoryWrites {
         let result = try worker.delete(entryIDs: entryIDs)
         return result
     }
+
+    // MARK: - Reconciliation and Lifecycle
 
     /// Runs persisted recovery serially with Health I/O; imports never create new export jobs.
     /// - Important: Call on reopen or an arrival hint. Completion is not cloud-delivery proof.

@@ -7,7 +7,9 @@ final class WatchLocalStore {
     let container: ModelContainer
     enum StoreError: Error { case incompatibleSchema, duplicateEntry }
 
-    /// Uses the app's existing history replica, including its configured cloud transport.
+    /// Preserves the existing cloud configuration when saving offline.
+    ///
+    /// - Parameter container: The replica already opened by the Watch app, also used to read Today.
     init(container: ModelContainer) {
         self.container = container
     }

@@ -59,6 +59,9 @@ enum HistoryMigration {
         }
     }
 
+    /// Copies the earliest known deletion time to unmarked rows without rewriting existing markers.
+    ///
+    /// - Parameter copies: Rows sharing one logical drink UUID in the caller’s context.
     private static func propagateMarker(in copies: [PersistentDrinkEntry]) {
         guard let marker = copies.compactMap(\.deletedAt).min() else { return }
         for copy in copies where copy.deletedAt == nil { copy.deletedAt = marker }

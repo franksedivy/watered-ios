@@ -36,6 +36,11 @@ struct WatchDrinkAvailabilityView: View {
         .navigationTitle("Apple Watch")
     }
 
+    /// Lists the active choices for one category using the stored Watch selection.
+    ///
+    /// - Parameters:
+    ///   - category: Category selected on the previous screen.
+    ///   - catalogue: Validated catalogue that supplied the category.
     private func categoryView(_ category: DrinkCategory, catalogue: DrinkCatalogue) -> some View {
         List {
             ForEach(catalogue.activeDrinks(inCategoryID: category.id)) { drink in
@@ -68,6 +73,9 @@ struct WatchDrinkAvailabilityView: View {
         }
     }
 
+    /// Updates the Watch selection only when preferences are available.
+    ///
+    /// - Parameter id: Stable catalogue identity to toggle. Still water cannot be removed.
     private func toggle(_ id: String) {
         guard id != "still-water", let settings else { return }
         var selection = settings.watchDrinkIDs

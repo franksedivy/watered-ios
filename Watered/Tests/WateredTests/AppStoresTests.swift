@@ -8,6 +8,8 @@ import Testing
 struct AppStoresTests {
     private enum Failure: Error { case interrupted }
 
+    // MARK: - Store Migration
+
     /// Raw facts, duplicate preferences, goal history and local retry/consent survive the copy.
     @Test func copiesAllRecordKindsWithoutReinterpretingHistory() throws {
         try fixture { legacy, destination, id in
@@ -104,6 +106,8 @@ struct AppStoresTests {
         #expect(!FileManager.default.fileExists(atPath: legacy.path))
     }
 
+    // MARK: - Debug Recovery
+
     #if DEBUG
     /// The explicit recovery preview joins local acknowledgements to separate history without writes.
     @Test func debugRecoveryReadsBothStores() throws {
@@ -140,7 +144,14 @@ struct AppStoresTests {
     }
     #endif
 
+    // MARK: - Store Fixtures
+
     /// Commits an edit to published storage and releases its container before the next opening.
+    ///
+    /// - Parameters:
+    ///   - legacy: Original combined database that must remain untouched.
+    ///   - destination: Published split-store directory whose settings are removed.
+    /// - Throws: A store opening, fetch or save error.
     private func removeCopiedSettings(legacy: URL, destination: URL) throws {
         let stores = try AppStores.open(legacyURL: legacy, directory: destination)
         let context = ModelContext(stores.history)
@@ -149,6 +160,8 @@ struct AppStoresTests {
     }
 
     /// Opens the synthetic combined schema at an explicit URL; throws on store failure.
+    ///
+    /// - Parameter url: Location of the temporary pre-migration store.
     private func legacyContainer(at url: URL) throws -> ModelContainer {
         try ModelContainer(for: PrimaryStoreConfiguration.schema, configurations: ModelConfiguration(
             schema: PrimaryStoreConfiguration.schema, url: url, cloudKitDatabase: .none))

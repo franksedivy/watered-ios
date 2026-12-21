@@ -39,8 +39,9 @@ nonisolated struct WatchLiquidMotion {
 
     /// Changes the destination and adds a bounded directional impulse.
     ///
-    /// - Parameter value: New fill fraction; finite values clamp to 0–1 and nonfinite values become zero.
-    /// - Parameter variation: Signed ripple variation for this change, clamped to −1…1.
+    /// - Parameters:
+    ///   - value: New fill fraction; finite values clamp to 0–1 and nonfinite values become zero.
+    ///   - variation: Signed ripple variation for this change, clamped to −1…1.
     mutating func setTarget(_ value: Double, variation: Double = 0) {
         let next = Self.bounded(value)
         guard next != target else { return }

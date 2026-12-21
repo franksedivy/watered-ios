@@ -1,6 +1,8 @@
 import SwiftUI
 import WidgetKit
 
+// MARK: - Timeline
+
 extension WidgetTimelinePolicy.Entry: TimelineEntry {}
 
 private struct WatchSummaryProvider: TimelineProvider {
@@ -8,6 +10,11 @@ private struct WatchSummaryProvider: TimelineProvider {
         WidgetTimelinePolicy.placeholder(at: .now)
     }
 
+    /// Keeps gallery previews independent of the person’s stored summary.
+    ///
+    /// - Parameters:
+    ///   - context: WidgetKit request indicating whether this is a preview.
+    ///   - completion: Receives a synthetic preview or the first live timeline entry.
     func getSnapshot(in context: Context, completion: @escaping (WidgetTimelinePolicy.Entry) -> Void) {
         completion(context.isPreview ? WidgetTimelinePolicy.preview(at: .now, calendar: .current) : entries()[0])
     }
@@ -23,6 +30,8 @@ private struct WatchSummaryProvider: TimelineProvider {
     }
 }
 
+// MARK: - Widget Configuration
+
 @main
 struct WateredWatchWidget: Widget {
     var body: some WidgetConfiguration {
@@ -35,6 +44,8 @@ struct WateredWatchWidget: Widget {
         .supportedFamilies([.accessoryCircular])
     }
 }
+
+// MARK: - Complication View
 
 /// A centred Watered drop inside the progress ring; VoiceOver retains the percentage.
 struct WatchComplicationView: View {
@@ -65,6 +76,8 @@ struct WatchComplicationView: View {
         .accessibilityHint("Opens Watch Today")
     }
 }
+
+// MARK: - Drop Geometry
 
 /// Vector artwork keeps outlines sharp without adding bitmap archive cost.
 private struct WatchComplicationDrop: View {
@@ -123,6 +136,8 @@ private struct ComplicationDropShape: Shape {
         return path
     }
 }
+
+// MARK: - Preview
 
 #Preview(as: .accessoryCircular) {
     WateredWatchWidget()

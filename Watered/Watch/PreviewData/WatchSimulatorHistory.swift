@@ -5,7 +5,9 @@ import SwiftData
 /// Populates a fresh simulator store once per launch. Repeated calls would insert more records.
 enum WatchSimulatorHistory {
     /// Seeds local-day examples into the simulator’s in-memory history.
-    /// Throws if the synthetic settings or drinks cannot be saved together.
+    ///
+    /// - Parameter container: An empty, in-memory simulator store with the shared history schema.
+    /// - Throws: A save error if the synthetic settings and drinks cannot be committed together.
     @MainActor
     static func seed(in container: ModelContainer) throws {
         let context = ModelContext(container)

@@ -16,6 +16,8 @@ struct WatchQuickLogView: View {
     @GestureState private var isDragging = false
     @State private var dragOffset: CGFloat = 0
 
+    // MARK: - Body
+
     var body: some View {
         VStack(spacing: 4) {
             amountControl
@@ -30,7 +32,11 @@ struct WatchQuickLogView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    // MARK: - Drink Selection
+
     /// Touch-only paging leaves the Digital Crown with the amount control.
+    ///
+    /// - Parameter drinks: Enabled, active definitions in paging order. The caller hides the picker for a single choice.
     private func drinkPicker(_ drinks: [DrinkDefinition]) -> some View {
         GeometryReader { geometry in
             let width = geometry.size.width * 0.66
@@ -110,6 +116,8 @@ struct WatchQuickLogView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("watchDrink-\(drink.id)")
     }
+
+    // MARK: - Amount Readout
 
     private var amountControl: some View {
         let amount = VolumeFormatter().string(

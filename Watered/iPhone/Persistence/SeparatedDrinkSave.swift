@@ -26,14 +26,16 @@ enum SeparatedDrinkSave {
     /// Fault-injection boundaries, each immediately before one durable write.
     enum Checkpoint { case stageHealth, saveDrink, activateHealth }
 
+    // MARK: - Saving and Health Staging
+
     /// Commits frozen eligibility first, the drink second, then unblocks the captured Health work.
     ///
     /// - Parameters:
     ///   - entry: A new drink with its own identity and captured catalogue facts.
     ///   - history: The locally available shared-history container; no network is consulted.
     ///   - health: The device-local Health container, including committed consent.
-    ///   - historyPolicy: Recovery semantics for other staged jobs; defaults to authoritative local history.
     ///   - client: Supplies creation-time write grants without prompting or exporting.
+    ///   - historyPolicy: Recovery semantics for other staged jobs; defaults to authoritative local history.
     ///   - beforeCommit: Optional failure injection immediately before each commit.
     /// - Returns: Durable drink success, indicating whether Health activation needs recovery.
     /// - Throws: A duplicate-entry, existing-Health-work, capture, staging or drink-save error before the drink commits.
@@ -93,6 +95,8 @@ enum SeparatedDrinkSave {
             return .savedWithPendingHealthActivation
         }
     }
+
+    // MARK: - Recovery
 
     /// Settles only staged intents; never captures new eligibility or changes existing retries/acks.
     ///
