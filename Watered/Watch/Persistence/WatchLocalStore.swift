@@ -32,7 +32,6 @@ final class WatchLocalStore {
         }
         do {
             container = try ModelContainer(for: schema, configurations: configuration)
-            wateredLog("Watch local store opened; cloud disabled.")
         } catch {
             wateredLog("Watch local store opening failed; no data reset.")
             throw error
@@ -56,7 +55,6 @@ final class WatchLocalStore {
         do {
             try beforeSave()
             try context.save()
-            wateredLog("Watch local drink saved.")
         } catch {
             context.rollback()
             wateredLog("Watch local drink save failed; insertion rolled back.")

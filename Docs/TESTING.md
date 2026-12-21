@@ -67,6 +67,11 @@ UI tests use `-uiTestingInMemory` with synthetic data. Debug failure hooks inclu
 
 ## Watch quick logging (#213, #211)
 
+Run the WateredWatch scheme on a watchOS simulator for seeded, in-memory history.
+Check that Today reflects saved drinks and the Crown changes the amount only in
+Add. Try Add from both pages, cancel once, then save. Relaunching the simulator
+app starts a fresh fixture. Use a paired device for persistence and cloud delivery.
+
 `WatchQuickLogTests` runs in the hosted iOS unit target using the actual Watch draft,
 shared catalogue resolver and storage boundary. It checks all display units, Today
 updates, captured facts after disk reopening, rollback/retry with the same identity,
@@ -715,12 +720,9 @@ cross-device convergence need their own isolated setup and evidence.
 
 ## Watch Today sample slice (#211, #212; parent #210) — 4 December 2026
 
-Run the shared **WateredWatch** scheme on a watchOS 27+ destination. The **Menu → Sample states**
-entry selects Empty, Partial (11%), Goal reached, Over goal (130%), Unknown and
-Negative. Add/list are temporary routes, with no saving or sync. At this checkpoint the iPhone app
-did not yet embed the Watch app. Physical installation/signing was subsequently reviewed on 5 December (below);
-embedding/paired distribution through the iPhone app remains unverified. Debug launch arguments
-`--watch-sample "Over goal"` can select a fixture for screenshots.
+Historical evidence only. The sample picker, launch argument and simulated
+Crown progress were retired in #240. See [Watch quick logging](#watch-quick-logging-213-211)
+for the current flow.
 
 Evidence is for the uncommitted `feature/212-watch-today` working tree based on
 `b0868ffbebafd221832c1084b54a4246a0e52bd7`, Xcode 27.2 (27B52):
@@ -1120,9 +1122,8 @@ watchOS Simulator build (SDK 27.2, DerivedData `/tmp/watered-175-watch`, log
 cache/Xcode service access; the permitted compile/test retries passed. No local
 simulator suites ran, and no personal database was inspected.
 
-Hosted iOS execution of these new tests remains pending. A physical Watch launch and
-relaunch should keep Today unchanged and log `Watch local store opened; cloud disabled.`
-in Debug. This establishes opening only: Today intentionally has no real save control.
+At this checkpoint hosted iOS execution was pending. The Debug launch check
+covered store opening only. Today had no real save control at that point.
 Physical Watch save/restart, watchOS runtime metadata evidence, actual process-kill
 failure recovery and CloudKit generated managed-object-model acceptance remain
 unverified. Neither entitlements nor production/development cloud sync were enabled.
@@ -1134,7 +1135,10 @@ installed revision/build, watchOS version and individual log output were not cap
 
 ### Isolated Watch storage diagnostic — 6 December 2026 (#175, #210)
 
-Debug builds expose **Menu → Storage check**. The diagnostic opens only
+Historical evidence only. #240 retired this diagnostic and its two dedicated tests.
+`WatchLocalStoreTests` and `WatchQuickLogTests` still cover persistence and retry.
+
+At this checkpoint Debug builds exposed **Menu → Storage check**. The diagnostic opens only
 `Application Support/WatchStorageDiagnostic-v1/synthetic.store`; it never uses the
 normal `WatchHistory` container. Both use the same cloud-disabled storage boundary.
 Two fixed synthetic identities and captured facts permit read-back after a real

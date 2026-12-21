@@ -69,7 +69,6 @@ enum SeparatedDrinkSave {
             }
             try beforeCommit(.stageHealth)
             try local.save()
-            wateredLog("Separate-store Health staging committed.")
         } catch {
             local.rollback()
             wateredLog("Separate-store Health staging failed.")
@@ -80,7 +79,6 @@ enum SeparatedDrinkSave {
             try DrinkEntryPersistence.save(entry, in: historyContext, beforeSave: {
                 try beforeCommit(.saveDrink)
             })
-            wateredLog("Separate-store drink committed.")
         } catch {
             wateredLog("Separate-store drink save failed; staging awaits recovery.")
             throw error
@@ -89,7 +87,6 @@ enum SeparatedDrinkSave {
             try recover(history: history, health: health, historyPolicy: historyPolicy, beforeSave: {
                 try beforeCommit(.activateHealth)
             })
-            wateredLog("Separate-store save completed; Health activation settled.")
             return .saved
         } catch {
             wateredLog("Separate-store drink saved; Health activation deferred.")
@@ -118,7 +115,6 @@ enum SeparatedDrinkSave {
                 $0.status == "awaitingDrink" || $0.status == "awaitingDrinkInvalid"
             }))
             guard !pending.isEmpty else { return }
-            wateredLog("Separate-store Health recovery started.")
             for row in pending {
                 let id = row.entryID
                 let visible = try shared.fetch(FetchDescriptor<PersistentDrinkEntry>(
@@ -132,7 +128,6 @@ enum SeparatedDrinkSave {
             }
             try beforeSave()
             try local.save()
-            wateredLog("Separate-store Health recovery committed.")
         } catch {
             local.rollback()
             wateredLog("Separate-store Health recovery failed; retry needed.")

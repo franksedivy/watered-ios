@@ -5,7 +5,6 @@ import Observation
 struct WatchLiquidBackground: View {
     let fraction: Double?
     let dimmed: Bool
-    var isActive = true
     var variesWaves = false
     let effect: WatchLiquidEffect
 
@@ -18,7 +17,7 @@ struct WatchLiquidBackground: View {
                                         Color(red: 0.82, green: 0.93, blue: 0.97)],
                                startPoint: .top, endPoint: .bottom)
                 if let fraction {
-                    WatchLiquidSurface(fraction: fraction, isActive: isActive, variesWaves: variesWaves, effect: effect)
+                    WatchLiquidSurface(fraction: fraction, variesWaves: variesWaves, effect: effect)
                 }
             }
         }
@@ -32,8 +31,6 @@ struct WatchLiquidBackground: View {
 struct WatchLiquidSurface: View {
     /// Requested visual fill fraction; normalized by the motion model.
     let fraction: Double
-    /// Whether the parent permits animation, independent of system accessibility/lifecycle gating.
-    var isActive = true
     var variesWaves = false
 
     /// Shared per-screen motion and geometry used by the surface and submerged-text masks.
@@ -52,9 +49,9 @@ struct WatchLiquidSurface: View {
     /// Scene lifecycle used to prevent inactive animation.
     @Environment(\.scenePhase) private var scenePhase
 
-    /// True only for an active, full-luminance scene with motion enabled and no covering route.
+    /// True only for an active, full-luminance scene with motion enabled.
     private var canAnimate: Bool {
-        isActive && !reduceMotion && !luminanceReduced && scenePhase == .active
+        !reduceMotion && !luminanceReduced && scenePhase == .active
     }
 
     /// A capped 30fps surface that pauses when settled and snaps when animation is disabled.

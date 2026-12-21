@@ -40,7 +40,6 @@ final class SharedHistoryWrites {
                 }
             }
         })
-        wateredLog("Cloud history import observer active; notifications are refresh hints.")
     }
 
     /// Ends observation when an isolated owner is disposed or replaced.
@@ -54,7 +53,6 @@ final class SharedHistoryWrites {
     private func importArrived() {
         refreshArrivals()
         worker.wake()
-        wateredLog("Cloud history import refresh requested; delivery unverified.")
     }
 
     /// Returns freshly committed visible drinks without creating Health work or changing history.
@@ -100,7 +98,6 @@ final class SharedHistoryWrites {
         let result = try SeparatedDrinkSave.save(entry, history: history, health: health,
             client: client, historyPolicy: .incompleteReplica, beforeCommit: beforeCommit)
         worker.wake()
-        wateredLog("Shared-history creation committed; cloud delivery unverified.")
         return result
     }
 
@@ -110,7 +107,6 @@ final class SharedHistoryWrites {
     /// - Throws: Marker fetch/save errors before local deletion is committed.
     func delete(entryIDs: Set<UUID>) throws -> SeparatedDrinkDeletion.Outcome {
         let result = try worker.delete(entryIDs: entryIDs)
-        wateredLog("Shared-history deletion request committed; markers retained.")
         return result
     }
 

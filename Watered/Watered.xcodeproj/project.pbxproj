@@ -153,8 +153,6 @@
 		240B00000000000000000003 /* Exceptions for "Watch" folder in "Watered" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				"Debug/WatchStorageDiagnostic.swift",
-				"Debug/WatchStorageDiagnosticView.swift",
 				"Persistence/WatchComplicationPublisher.swift",
 				"Persistence/WatchLocalStore.swift",
 				"Persistence/WatchTodayHistory.swift",

@@ -142,17 +142,17 @@ and acknowledgements. UI state, widgets and success analytics follow durable his
 Only authoritative local history permits cleanup based on absence. Cloud replicas retain markers even after Health cleanup. A launch that sees either cloud directory also uses the conservative replica policy, even when reading an older local store. Fixed Debug-only
 `wateredLog` messages contain no record identities, payloads or raw errors.
 
-### Watch diagnostics and live writes
+### Watch history and local writes
 
-`SharedHistorySchema` supplies the same three history models to both targets, without
-any Health dependency. `WatchLocalStore` opens a named `WatchHistory` store in the
-Watch sandbox with App Group discovery and CloudKit disabled. Startup screens the
-generated SwiftData attribute metadata for required defaults/optionality; this does
-not validate a CloudKit environment. Opening errors fail visibly without reset.
+`SharedHistorySchema` supplies the three history models to both apps without a
+Health dependency. On device, `WateredWatchApp` opens the private replica for
+the build environment. The simulator instead seeds an in-memory container.
+An opening error shows an unavailable state and leaves existing data intact.
+Storage tests can supply an isolated local URL to `WatchLocalStore`.
 
 The Watch save boundary uses a fresh context, rejects duplicate IDs and rolls back
 failed insertions. It preserves resolved snapshots without catalogue lookup or Health
-work. The Debug storage diagnostic uses this local path. Watch quick logging supplies
+work. Watch quick logging supplies
 the already-open Today replica to this same save boundary, so local commits become
 available to its configured cloud transport. The complication reads a separate Watch-local summary cache.
 
@@ -380,7 +380,7 @@ for verification and the current-source/iCloud limitations.
 `ViewData` and `PreviewData`. The `WateredWatch` target explicitly compiles these
 files with the existing `HydrationSnapshot`, `DrinkBreakdown`, `VolumeCalculation`,
 `ProgressFormatter`, `LiquidUnit` and `VolumeFormatter` sources. The iPhone target excludes the Watch entry point,
-view and fixtures; it includes the pure presentation for unit coverage.
+views and simulator seed. It includes presentation and storage logic for unit coverage.
 
 The Watch scheme targets watchOS 27.0+ and runs directly from Xcode.
 The Watch Today UI reads from a dedicated shared-history replica. Debug uses
@@ -423,28 +423,23 @@ dismisses the logging sheet and selects the overview without logging a drink.
 The extension supports only `accessoryCircular`. Frank confirmed physical signing
 and final appearance; refresh timing and navigation use the #217 device checklist.
 
-The Watch simulator seeds today’s example drinks in memory and uses the same
-vertical pages as the live view. Debug launches with a named Watch sample still
-open the separate visual review UI.
+`WatchSimulatorHistory` supplies example drinks only on the simulator. The same
+Today and Add views run on the simulator and on device.
 The iPhone app embeds WateredWatch under `Watch/`. Both apps and their widgets
 inherit the project marketing version. Each app shares its own generated build
 header with its widget. iPhone and Watch allocate independently.
 
 Liquid height and ruler show estimated hydration against the goal. Text retains
 above-goal percentages; the level clamps to the screen. Unknown has an explicit
-label and no liquid; negative estimates clamp only for display. Review fixtures
-use a 2100ml goal. The goal reuses the iPhone unit model and volume formatter
+label and no liquid; negative estimates clamp only for display. The goal reuses the iPhone unit model and volume formatter
 for ml, US fluid ounces and imperial fluid ounces. The side ruler keeps compact
-labels (l for metric, oz for US/imperial) and 1/2/5 intervals in the selected system; labels near the clock are omitted. Menu → Sample states
-contains a nonpersistent unit selector used only in sample mode. The live view
-uses the iPhone’s saved goal and display unit.
+labels (l for metric, oz for US/imperial) and 1/2/5 intervals in the selected system; labels near the clock are omitted. The live view uses the iPhone’s saved goal and display unit.
 
 The removable `WatchLiquidSurface` view owns the Depth-inspired two-layer wave
 experiment, driven only by display fraction and activity. Its isolated
 `WatchLiquidMotion` helper uses damped springs for level lag and signed wave surge.
 Faster changes accumulate more impulse; reversal counteracts it. Frames run at up
-to 30fps while settling, then stop on the exact target with a flat surface. Reduce Motion uses a static flat surface. Sheets pause the effect;
-inactive/luminance-reduced presentation removes the liquid/ruler and uses a black
+to 30fps while settling, then stop on the exact target with a flat surface. Reduce Motion uses a static flat surface. Inactive/luminance-reduced presentation removes the liquid/ruler and uses a black
 background. The surface and `watchLiquidText` modifiers share one `WatchLiquidEffect` instance.
 The mask uses the foreground wave in screen coordinates to recolour only submerged
 parts of the summary and scale, without duplicate accessibility elements or input
@@ -459,12 +454,8 @@ and point inward, while their rim intersection retains the hydration level's y
 coordinate. Missing/zero radii use straight marks, with no device table or
 width-based radius estimate. The Add control retains the reviewed 12pt bottom inset.
 
-The Today summary temporarily accepts Digital Crown input for sample review only,
-from 0–150%. Crown travel is scaled by 1.5 for finer adjustment; VoiceOver adjustments
-use 5 percentage points. Choosing a named sample clears the Crown override, and
-returning from a sheet restores summary focus. No hydration changes are persisted.
-
-Today uses a native `.topBarTrailing` menu item inside `NavigationStack` and a
+Today reads progress from committed history. The Digital Crown selects a serving
+size while Add is open. The drinks page uses a native `.topBarTrailing` Add button and a
 noninteractive, accessibility-hidden clear leading slot. This balances the toolbar
 so watchOS centres its system time without adding another visible control. There is no custom clock or
 private status-bar API. Add remains bottom-aligned with the reviewed 12pt inset.
@@ -472,17 +463,7 @@ private status-bar API. Add remains bottom-aligned with the reviewed 12pt inset.
 The progress and goal share a trailing edge, including wrapped goal text. Add uses
 native circular glass styling normally, retaining opaque outlined controls for
 Increase Contrast or Reduce Transparency. Fluid-ounce label simplification is
-tracked separately in #222 for 0.9; preference transport remains outstanding.
-
-### Debug Watch storage diagnostic
-
-`WatchStorageDiagnostic` exercises `WatchLocalStore` against a dedicated synthetic
-store, opened only through the Debug menu's `WatchStorageDiagnosticView`. It verifies
-fixed captured facts across reopening, injects a pre-commit failure, and permits a
-retry with the same identity. An explicitly confirmed reset touches only diagnostic
-rows. The model, view and menu entry are excluded from Release. Today and the real
-Watch store are not connected to diagnostic operations. See the
-[device sequence](TESTING.md#isolated-watch-storage-diagnostic--6-december-2026-175-210).
+tracked separately in #222 for 0.9.
 
 ### Shared-history write boundary (#176)
 
