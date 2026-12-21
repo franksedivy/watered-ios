@@ -79,6 +79,27 @@ struct WidgetPublicationTests {
         #expect(try ModelContext(stores.health).fetchCount(FetchDescriptor<PersistentHealthSyncPreference>()) == 1)
     }
 
+    @Test func importedCopiesCountOnceAndAnyDeletionMarkerHidesThem() throws {
+        let stores = try AppStores.inMemory()
+        let context = ModelContext(stores.history)
+        _ = try AppSettingsPersistence.loadOrCreate(defaults: settings, in: context, at: now)
+        let drink = entry()
+        let copy = PersistentDrinkEntry(drinkEntry: drink)
+        context.insert(PersistentDrinkEntry(drinkEntry: drink))
+        context.insert(copy)
+        try context.save()
+
+        let cache = Cache()
+        let publisher = cache.coordinator(now: now, calendar: calendar)
+        publisher.reconcile(in: stores.history)
+        #expect(cache.value?.hydrationMillilitres == 250)
+
+        copy.deletedAt = now
+        try context.save()
+        publisher.reconcile(in: stores.history)
+        #expect(cache.value?.hydrationMillilitres == 0)
+    }
+
     /// App loading and widget publication must select the same restored preference over defaults.
     /// - Throws: A synthetic container, fetch or save error.
     @Test func duplicateSettingsMatchAppSelection() throws {

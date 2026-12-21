@@ -97,7 +97,7 @@ Five focused Swift Testing tests passed on macOS 27.2.1 (26B131), Xcode 27.2 (27
 including ten parameterized mismatch cases. They use actual source copies with
 cloud-disabled synthetic stores; cover reopen, rollback/retry, both identities,
 duplicate rejection and snapshot corruption. Command/log and compile-only iOS/watchOS
-checks are recorded in [Testing](../../TESTING.md#isolated-cloudkit-diagnostic-fixture-176-210).
+checks are recorded in [Testing at the fixture revision](https://github.com/franksedivy/watered-ios/blob/5a13bbf/Docs/TESTING.md#isolated-cloudkit-diagnostic-fixture-176-210).
 No hosted iOS test run was dispatched; no simulator suite ran locally. Existing passed
 tests were not repeated during this documentation-only review.
 

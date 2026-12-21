@@ -18,6 +18,8 @@ final class WatchComplicationPublisher {
         self.reload = reload
     }
 
+    /// Retry even matching bytes after a failed write because final protection checks can fail after replacement.
+    /// Request a timeline reload only after the writer confirms success.
     func publish(_ history: WatchTodayHistory, at now: Date = .now, calendar: Calendar = .current) {
         guard let day = calendar.dateInterval(of: .day, for: now) else { return }
         let summary = WidgetSummary(snapshot: history.snapshot(at: now, calendar: calendar),

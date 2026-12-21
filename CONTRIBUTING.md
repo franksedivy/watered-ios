@@ -6,6 +6,8 @@ Project workflow agreed on 6 November 2026. See [project principles](Docs/PRINCI
 
 Open `Watered/Watered.xcodeproj` in Xcode and select the shared `Watered` scheme. For the 0.7 toolchain update (#237), use Xcode 27.3 with the iOS and watchOS 27.3 SDKs. Install matching simulator runtimes separately for flow review. Minimum iOS and watchOS deployment versions remain 27.0; selecting a newer SDK does not require raising them. CI's exact toolchain pins belong in [Continuous Integration](Docs/Continuous-Integration.md).
 
+The iPhone scheme embeds the Watch app. For Watch-only runs select `WateredWatch` and a watchOS destination. Simulator Watch history is seeded in memory. For device sync, use a paired phone and Watch with the same iCloud account and matching environments. Debug Watch uses Development. Follow the [Debug iPhone migration procedure](Docs/TESTING.md#migrate-a-pre-release-install-to-development-icloud-226) before expecting shared preferences. Release devices use Production. Each host advances its own build counter and shares its number with its widget.
+
 Use synthetic data for testing. Before working with older development stores, read [Development Drink Data](Docs/Development-Drink-Data.md); do not delete data as an automatic setup step.
 
 ## Change workflow

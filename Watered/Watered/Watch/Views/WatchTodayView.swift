@@ -143,7 +143,7 @@ struct WatchTodayView: View {
 
     /// Logging and sample-review sheet destinations.
     private enum Route: String, Identifiable {
-        /// Still-water logging and the sample review menu.
+        /// Drink logging and the sample review menu.
         case add, menu
         /// Stable sheet identity for SwiftUI presentation.
         var id: String { rawValue }
@@ -272,7 +272,8 @@ struct WatchTodayView: View {
             TabView(selection: $page) {
                 todayContent.tag(Page.overview)
                 if !isAdding {
-                    WatchTodayDrinksView(drinks: drinks, displayUnit: syncedDisplayUnit)
+                    WatchTodayDrinksView(drinks: drinks, displayUnit: syncedDisplayUnit,
+                                         catalogue: try? Self.catalogueResult.get())
                         .tag(Page.drinks)
                 }
             }
@@ -481,6 +482,7 @@ struct WatchTodayView: View {
         isAdding.toggle()
     }
 
+    /// Only a local commit ends Add and triggers feedback. A failure leaves the draft ready to retry offline.
     private func saveDrink() {
         guard isAdding, let historyContainer else { return }
         do {
@@ -584,6 +586,8 @@ private struct WatchTodayDrinksView: View {
     @ScaledMetric(relativeTo: .caption2) private var footerSize: CGFloat = 10
     let drinks: [DrinkEntry]
     let displayUnit: LiquidUnit
+    /// Only the icon uses current catalogue data. Saved names and amounts survive a missing definition.
+    let catalogue: DrinkCatalogue?
 
     var body: some View {
         ScrollView {
@@ -596,7 +600,7 @@ private struct WatchTodayDrinksView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(drinks) { drink in
-                        let category = Self.categoryIDs[drink.drinkID]
+                        let category = catalogue?.drink(withID: drink.drinkID)?.categoryID
                         let tint = DrinkCategoryIcon.tint(for: category)
                         HStack(alignment: .top, spacing: 8) {
                             DrinkCategoryIcon(categoryID: category)
@@ -637,26 +641,6 @@ private struct WatchTodayDrinksView: View {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown"
         return "Version \(version) (build \(build))"
     }
-
-    /// Reads category identifiers from the bundled catalogue for display only.
-    private static let categoryIDs: [String: String] = {
-        struct CategoryReference: Decodable {
-            let id: String
-            let categoryID: String
-        }
-
-        let files = Bundle.main.urls(forResourcesWithExtension: "json", subdirectory: "DrinkCatalogue") ?? []
-        let decoder = JSONDecoder()
-        var categories: [String: String] = [:]
-        for file in files where file.lastPathComponent != "Manifest.json" {
-            guard let data = try? Data(contentsOf: file),
-                  let drinks = try? decoder.decode([CategoryReference].self, from: data) else { continue }
-            for drink in drinks {
-                categories[drink.id] = drink.categoryID
-            }
-        }
-        return categories
-    }()
 }
 
 /// Uses the container's resolved corners; absent corner information leaves a straight scale.

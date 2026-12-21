@@ -8,7 +8,7 @@ enum HealthHistoryPolicy {
     case incompleteReplica
 }
 
-/// Recoverable save boundary for a future shared-history/local-Health store split.
+/// Recoverable save boundary for iPhone creation across history and device-local Health stores.
 ///
 /// Accepts separate containers and performs no Health I/O. Save/recovery runs serially
 /// on the main actor between worker operations. There is no suspension between durable writes.
@@ -37,7 +37,7 @@ enum SeparatedDrinkSave {
     ///   - beforeCommit: Optional failure injection immediately before each commit.
     /// - Returns: Durable drink success, indicating whether Health activation needs recovery.
     /// - Throws: A duplicate-entry, existing-Health-work, capture, staging or drink-save error before the drink commits.
-    ///   Staged work after a failed drink save stays blocked until recovery discards it.
+    ///   Staged work after a failed drink save stays blocked while a replica lacks evidence of creation or deletion.
     /// - Important: Callers report success only after return. A pending activation is still success.
     static func save(_ entry: DrinkEntry, history: ModelContainer, health: ModelContainer,
                      client: any HealthKitClient,

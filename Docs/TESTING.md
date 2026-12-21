@@ -28,12 +28,12 @@ history removal during upload, and durable cleanup after reopen/authorization fa
 Run alongside `SeparatedDrinkSaveTests` and `SeparatedDrinkDeletionTests` in hosted
 unit CI. No personal Health data or device fixture reset is required.
 
-The partial-import characterization test deliberately demonstrates the current hazard:
+The partial-import characterization test demonstrates the risk of using the default policy:
 recovery assumes authoritative local history and interprets missing rows as deletion.
 Its passing result does **not** authorize attaching the default Health processing to an incomplete
 cloud replica. Explicit `.incompleteReplica` tests now cover missing-row deferral, delayed
 arrival after restart, durable deletion markers during upload and cleanup retries.
-This policy still needs real cloud deletion delivery and account isolation before integration. See [the evidence and limitations](review/176/development-cloudkit-evidence.md).
+The app uses the replica policy when cloud history is selected or exists on disk. Verify deletion delivery and account isolation on devices before sign-off. See [the evidence and limitations](review/176/development-cloudkit-evidence.md).
 These tests model delivered history changes directly, not CloudKit delivery itself.
 
 
@@ -77,11 +77,17 @@ CloudKit delivery or execute the watchOS UI.
 For #216, reuse one signed physical Watch/iPhone pair: after preferences have synced,
 disconnect the Watch, add one still-water amount, verify Today and Today's Drinks,
 and relaunch while offline. Reconnect and verify the same UUID/facts appear once on
-iPhone. Record the candidate revision/build and hosted result. Review the amount
-picker and dismissal on Watch, including large text and VoiceOver. Failed-save
-selection/retry has injected regression coverage; physical storage failure and
-haptic/UI behaviour need separate evidence. Keep #211/#213 open until their device
-and integration acceptance is reconciled.
+iPhone. Record the candidate revision/build and hosted result. Record both platform builds. Check Crown steps in ml and both ounce units,
+swipe between enabled drinks without changing the amount, cancel without saving,
+then save and check the success haptic. Review large text, Reduce Motion and
+VoiceOver. Injected failures cover draft retry. Physical storage failure remains
+a separate check.
+
+For sync and Health, use synthetic entries and record the cloud environment.
+Confirm Watch imports create no iPhone export jobs. With an eligible iPhone
+entry, check that a partial restore alone never schedules cleanup. Delete it,
+verify the marker hides late copies on both devices and check that only the
+device with prior Health work retries cleanup. Reopen after interruption.
 
 ## Watch circular complication (#217)
 
@@ -97,8 +103,7 @@ log offline, return to the face and record refresh timing. Check a synced change
 midnight, tinted/Always On rendering, smaller Watch sizing and VoiceOver. Tap from
 a cold launch and while the app is on Today's Drinks or has Add Drink open: each
 must return to the overview without saving. Record revision, Watch build/version,
-watchOS version, face/slot and screenshots. Keep #217 acceptance unchecked until
-physical display and tap evidence is recorded.
+watchOS version, face/slot and screenshots. Record any delay separately from the local save result.
 
 ## Manual review menu
 

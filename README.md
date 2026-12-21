@@ -5,10 +5,10 @@ The hydration tracker Apple forgot. Realistic drink textures and playful fluid d
 
 Watered includes local drink logging, a 60-drink catalogue, optional Apple Health export and iPhone widgets. The **0.6 internal checkpoint is complete**; see the [release notes](Docs/releases/0.6-release-notes.md) and [verification record](Docs/releases/0.6-evidence.md) for delivered scope and known limitations.
 
-**0.7 — Watch App & iCloud sync is in development.** Follow the [release tracker](https://github.com/franksedivy/watered-ios/issues/210) for progress and remaining work, and [Architecture](Docs/ARCHITECTURE.md) for the current implementation.
+**0.7 — Watch App & iCloud sync is in development.** Follow the [release verification issue](https://github.com/franksedivy/watered-ios/issues/216) for progress and remaining work, and [Architecture](Docs/ARCHITECTURE.md) for the current implementation.
 
 ## Getting Started
-Requires Xcode 27 or later and an iOS 27 or later simulator or device.
+Use Xcode 27.3 with both iOS and watchOS 27.3 SDKs. See [setup](CONTRIBUTING.md#setup) for destinations and sync environments.
 
 1. Open `Watered/Watered.xcodeproj` in Xcode.
 2. Select the `Watered` scheme to build and run.

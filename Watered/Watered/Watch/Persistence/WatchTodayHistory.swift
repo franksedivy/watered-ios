@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-/// The latest committed iPhone history and preferences available on this Watch.
+/// Committed Watch history, including offline saves, with the last available iPhone settings.
 struct WatchTodayHistory {
     let settings: AppSettings
     let entries: [DrinkEntry]

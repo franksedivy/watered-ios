@@ -71,14 +71,12 @@ final class WidgetPublicationCoordinator {
             let start = day.start
             let end = day.end
             let todayRows = try context.fetch(FetchDescriptor<PersistentDrinkEntry>(
-                predicate: #Predicate { $0.deletedAt == nil && $0.loggedAt >= start && $0.loggedAt < end },
+                predicate: #Predicate { $0.loggedAt >= start && $0.loggedAt < end },
                 sortBy: [SortDescriptor(\.loggedAt)]
             ))
-            // Match Today: rows that cannot be restored are outside its visible history.
-            let entries = todayRows.compactMap { $0.drinkEntry() }
-            if entries.count != todayRows.count {
-                wateredLog("Widget summary skipped unreadable entries, matching Today.")
-            }
+            // Copies share the captured logging date. Keep markers in this day’s query
+            // so an unmarked copy cannot resurrect a deleted drink during import.
+            let entries = PersistentDrinkEntry.visibleEntries(in: todayRows)
             guard case .available(let summary) = WidgetSummaryDerivation.derive(
                 committedEntries: entries, appliedSettings: settings, at: now, calendar: calendar
             ) else {

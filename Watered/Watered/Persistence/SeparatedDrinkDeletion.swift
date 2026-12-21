@@ -13,7 +13,7 @@ enum SeparatedDrinkDeletion {
     /// Fault-injection boundaries immediately before the corresponding durable write.
     enum Checkpoint { case hideHistory, prepareCleanup, purgeHistory }
 
-    /// Hides drinks first, commits local cleanup second, then removes the hidden history rows.
+    /// Hides drinks first, commits local cleanup second, then purges hidden rows only for authoritative local history.
     /// - Parameters:
     ///   - entryIDs: Logical drink identities to delete; absent entries are harmless.
     ///   - history: History whose present rows can receive a durable deletion marker.
@@ -44,7 +44,7 @@ enum SeparatedDrinkDeletion {
     /// Commits only the history marker while the worker may still own an outstanding request.
     /// - Parameters:
     ///   - entryIDs: Logical identities to hide.
-    ///   - history: Authoritative local history container.
+    ///   - history: History container that owns the marker, including a partial replica.
     ///   - date: Timestamp for newly hidden records.
     ///   - beforeSave: Optional failure injection before the marker commit.
     /// - Throws: Fetch, callback or save errors; the marker transaction rolls back.
@@ -83,7 +83,7 @@ enum SeparatedDrinkDeletion {
     /// - Throws: A fetch, callback or save error. Only the failing transaction rolls back;
     ///   earlier commits remain durable and repeated recovery is safe.
     /// - Important: Run before worker startup or while it is idle. This does not settle live I/O,
-    ///   reconcile remote CloudKit tombstones, or perform Health operations.
+    ///   fetch remote changes or perform Health operations.
     static func recover(history: ModelContainer, health: ModelContainer,
                         historyPolicy: HealthHistoryPolicy = .authoritativeLocal,
                         beforeCommit: (Checkpoint) throws -> Void = { _ in }) throws {

@@ -8,6 +8,7 @@ import CoreData
 /// There is deliberately no upsert, full-record replacement, marker clearing or purge API.
 @MainActor @Observable
 final class SharedHistoryWrites {
+    /// Invalidates readers after each refresh attempt, including failures. This is no delivery receipt.
     private(set) var importRevision = 0
     private var activeImports: Set<UUID> = []
 
@@ -129,6 +130,8 @@ final class SharedHistoryWrites {
         if active { refreshArrivals() }
         worker.setActive(active)
     }
+
+    /// Propagates known deletion markers before the worker retries existing local jobs.
     @discardableResult
     private func refreshArrivals() -> Bool {
         defer { importRevision += 1 }

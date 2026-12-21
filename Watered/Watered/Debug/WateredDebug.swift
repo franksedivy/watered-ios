@@ -10,7 +10,7 @@ import Foundation
 #if DEBUG
 import OSLog
 
-private let wateredDebugLogger = Logger(
+nonisolated private let wateredDebugLogger = Logger(
     subsystem: Bundle.main.bundleIdentifier ?? "com.franksedivy.watered-ios",
     category: "debug"
 )

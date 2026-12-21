@@ -209,6 +209,7 @@ struct WateredTabView: View {
             .onChange(of: sharedHistoryWrites?.importRevision) {
                 loadPersistedDrinkEntries()
                 loadImportedAppSettings()
+                widgetPublication?.reconcile(in: modelContext.container)
             }
             .onChange(of: persistentDrinkEntries) {
                 loadPersistedDrinkEntries()

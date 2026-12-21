@@ -420,65 +420,105 @@
 			name = "Watch Complication";
 			sourceTree = "<group>";
 		};
-		C1DF38E430C33C2F00432CEF /* Recovered References */ = {
+		240000000000000000000000 /* Catalogue and Models */ = {
 			isa = PBXGroup;
 			children = (
-				213000000000000000000100 /* WatchQuickLog.swift */,
-				213000000000000000000101 /* WatchQuickLogView.swift */,
-				213000000000000000000102 /* DrinkCatalogueLoader.swift */,
-				213000000000000000000103 /* DrinkCatalogueSnapshotResolver.swift */,
-				213000000000000000000104 /* DrinkEstimateCalculator.swift */,
-				213000000000000000000105 /* DrinkCatalogue.swift */,
-				213000000000000000000106 /* DrinkDefinition.swift */,
-				213000000000000000000107 /* DrinkCategory.swift */,
-				213000000000000000000108 /* HydrationContributionRule.swift */,
+				21300000000000000000010F /* AlcoholConfiguration.swift */,
+				21300000000000000000010E /* AlcoholContent.swift */,
 				213000000000000000000109 /* CaffeineContent.swift */,
 				21300000000000000000010A /* CaffeineOption.swift */,
 				21300000000000000000010B /* CaffeineRule.swift */,
+				175000000000000000000008 /* CaffeineVariant.swift */,
+				175000000000000000000005 /* DrinkAmount.swift */,
+				212000000000000000000104 /* DrinkBreakdown.swift */,
+				213000000000000000000105 /* DrinkCatalogue.swift */,
+				213000000000000000000102 /* DrinkCatalogueLoader.swift */,
+				175000000000000000000007 /* DrinkCatalogueSnapshot.swift */,
+				213000000000000000000103 /* DrinkCatalogueSnapshotResolver.swift */,
+				213000000000000000000107 /* DrinkCategory.swift */,
+				213000000000000000000106 /* DrinkDefinition.swift */,
+				175000000000000000000004 /* DrinkEntry.swift */,
+				175000000000000000000006 /* DrinkEntrySource.swift */,
+				213000000000000000000104 /* DrinkEstimateCalculator.swift */,
+				213000000000000000000108 /* HydrationContributionRule.swift */,
+				175000000000000000000009 /* HydrationGoal.swift */,
+				17500000000000000000000A /* HydrationGoalChange.swift */,
+				17500000000000000000000B /* HydrationGoalSource.swift */,
+				212000000000000000000103 /* HydrationSnapshot.swift */,
+				212000000000000000000114 /* HydrationTracker.swift */,
+				212000000000000000000111 /* LiquidUnit.swift */,
 				21300000000000000000010C /* ShotConfiguration.swift */,
 				21300000000000000000010D /* WaterContent.swift */,
-				21300000000000000000010E /* AlcoholContent.swift */,
-				21300000000000000000010F /* AlcoholConfiguration.swift */,
-				212000000000000000000113 /* WatchTodayHistory.swift */,
-				212000000000000000000114 /* HydrationTracker.swift */,
+			);
+			name = "Catalogue and Models";
+			sourceTree = "<group>";
+		};
+		240000000000000000000001 /* Persistence */ = {
+			isa = PBXGroup;
+			children = (
 				212000000000000000000115 /* AppSettingsResolver.swift */,
-				212000000000000000000116 /* DrinkCategoryIcon.swift */,
-				212000000000000000000117 /* DrinkCatalogue */,
-				212000000000000000000118 /* DrinkCategorySymbols.xcassets */,
-				212000000000000000000100 /* WateredWatchApp.swift */,
-				175000000000000000002001 /* WatchStorageDiagnosticView.swift */,
-				175000000000000000002000 /* WatchStorageDiagnostic.swift */,
-				17500000000000000000000E /* WatchLocalStore.swift */,
-				17500000000000000000000D /* WateredDebug.swift */,
-				17500000000000000000000C /* AppSettings.swift */,
-				17500000000000000000000B /* HydrationGoalSource.swift */,
-				17500000000000000000000A /* HydrationGoalChange.swift */,
-				175000000000000000000009 /* HydrationGoal.swift */,
-				175000000000000000000008 /* CaffeineVariant.swift */,
-				175000000000000000000007 /* DrinkCatalogueSnapshot.swift */,
-				175000000000000000000006 /* DrinkEntrySource.swift */,
-				175000000000000000000005 /* DrinkAmount.swift */,
-				175000000000000000000004 /* DrinkEntry.swift */,
-				175000000000000000000003 /* PersistentHydrationGoalChange.swift */,
 				175000000000000000000002 /* PersistentAppSettings.swift */,
 				175000000000000000000001 /* PersistentDrinkEntry.swift */,
+				175000000000000000000003 /* PersistentHydrationGoalChange.swift */,
 				175000000000000000000000 /* SharedHistorySchema.swift */,
-				212000000000000000000101 /* WatchTodayView.swift */,
-				212000000000000000000109 /* WatchLiquidSurface.swift */,
-				212000000000000000000110 /* WatchLiquidMotion.swift */,
-				212000000000000000000102 /* WatchTodaySample.swift */,
-				212000000000000000000103 /* HydrationSnapshot.swift */,
-				212000000000000000000104 /* DrinkBreakdown.swift */,
-				212000000000000000000105 /* VolumeCalculation.swift */,
-				212000000000000000000106 /* ProgressFormatter.swift */,
-				212000000000000000000107 /* WatchTodayPresentation.swift */,
+			);
+			name = "Persistence";
+			sourceTree = "<group>";
+		};
+		240000000000000000000002 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				212000000000000000000117 /* DrinkCatalogue */,
+				212000000000000000000118 /* DrinkCategorySymbols.xcassets */,
 				212000000000000000000108 /* Watered.icon */,
-				238000000000000000000112 /* AddDrinkVolumeSelection.swift */,
-				212000000000000000000112 /* VolumeFormatter.swift */,
-				212000000000000000000111 /* LiquidUnit.swift */,
 				191000000000000000000041 /* WidgetAssets.xcassets */,
 			);
-			name = "Recovered References";
+			name = "Resources";
+			sourceTree = "<group>";
+		};
+		240000000000000000000003 /* Shared Support */ = {
+			isa = PBXGroup;
+			children = (
+				238000000000000000000112 /* AddDrinkVolumeSelection.swift */,
+				17500000000000000000000C /* AppSettings.swift */,
+				212000000000000000000116 /* DrinkCategoryIcon.swift */,
+				212000000000000000000106 /* ProgressFormatter.swift */,
+				212000000000000000000105 /* VolumeCalculation.swift */,
+				212000000000000000000112 /* VolumeFormatter.swift */,
+				17500000000000000000000D /* WateredDebug.swift */,
+			);
+			name = "Shared Support";
+			sourceTree = "<group>";
+		};
+		240000000000000000000004 /* Watch App */ = {
+			isa = PBXGroup;
+			children = (
+				212000000000000000000110 /* WatchLiquidMotion.swift */,
+				212000000000000000000109 /* WatchLiquidSurface.swift */,
+				17500000000000000000000E /* WatchLocalStore.swift */,
+				213000000000000000000100 /* WatchQuickLog.swift */,
+				213000000000000000000101 /* WatchQuickLogView.swift */,
+				175000000000000000002000 /* WatchStorageDiagnostic.swift */,
+				175000000000000000002001 /* WatchStorageDiagnosticView.swift */,
+				212000000000000000000113 /* WatchTodayHistory.swift */,
+				212000000000000000000107 /* WatchTodayPresentation.swift */,
+				212000000000000000000102 /* WatchTodaySample.swift */,
+				212000000000000000000101 /* WatchTodayView.swift */,
+				212000000000000000000100 /* WateredWatchApp.swift */,
+			);
+			name = "Watch App";
+			sourceTree = "<group>";
+		};
+		C1DF38E430C33C2F00432CEF /* Watch and Shared Sources */ = {
+			isa = PBXGroup;
+			children = (
+				240000000000000000000000 /* Catalogue and Models */,
+				240000000000000000000001 /* Persistence */,
+				240000000000000000000002 /* Resources */,
+				240000000000000000000003 /* Shared Support */,
+				240000000000000000000004 /* Watch App */,
+			);
+			name = "Watch and Shared Sources";
 			sourceTree = "<group>";
 		};
 		C1F5F0AC2FEE623F00B03450 = {
@@ -492,7 +532,7 @@
 				212000000000000000000300 /* WateredWatchTests */,
 				C1F5F0CF2FEE624000B03450 /* WateredUITests */,
 				C1F5F0B62FEE623F00B03450 /* Products */,
-				C1DF38E430C33C2F00432CEF /* Recovered References */,
+				C1DF38E430C33C2F00432CEF /* Watch and Shared Sources */,
 			);
 			sourceTree = "<group>";
 		};

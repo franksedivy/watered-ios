@@ -19,12 +19,14 @@ final class WatchQuickLog {
         catalogue.orderedCategories.flatMap { catalogue.activeDrinks(inCategoryID: $0.id) }
             .filter { enabledDrinkIDs.contains($0.id) }
     }
+
     var selectedAmount: Double {
         didSet {
             if selectedAmount != oldValue { pendingEntry = nil }
         }
     }
     private(set) var savedEntry: DrinkEntry?
+    /// Retry the same UUID, timestamp and facts until a drink or amount change invalidates them.
     private var pendingEntry: DrinkEntry?
 
     init(unit: LiquidUnit, enabledDrinkIDs: Set<String> = ["still-water"]) {

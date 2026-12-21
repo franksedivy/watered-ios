@@ -21,9 +21,8 @@ final class PersistentDrinkEntry {
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
     var source: String = "manual"
-    /// Marks local deletion while the hidden record retains facts needed for Health cleanup.
-    /// The export executor purges it after all required cleanup is acknowledged; a timestamp
-    /// does not mean Health samples have already been removed.
+    /// Hides all copies of this UUID. Replicas retain the marker so late arrivals stay hidden.
+    /// Each iPhone tracks cleanup of its own Health writes separately from this timestamp.
     var deletedAt: Date? = nil
 
     /// The saved catalogue identity, independent of the current catalogue.

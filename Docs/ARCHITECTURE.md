@@ -1,6 +1,6 @@
 # Architecture
 
-Source review: `c22a53b04e907db13b61958e744ec1cf977e7186`, 25 November 2026, including the merged #161 artwork presets and subsequent #172 contract comments. This implementation map does not establish distribution or release readiness.
+0.7 storage and Watch review against `19bba5e`. This implementation map does not establish distribution or release readiness.
 
 ## Structure
 
@@ -21,7 +21,7 @@ Paths below are relative to `Watered/Watered/`.
 
 A new selection is resolved against the current validated catalogue. `DrinkCatalogueSnapshot` captures identity, name, preparation, resolved estimates and catalogue/calculation versions. `DrinkEntry` requires this snapshot.
 
-`DrinkSubmissionHandler` invokes persistence first. Only after saving succeeds does it update `WateredStore` and record a success event. Before staging a drink transaction, `DrinkEntryPersistence` saves unrelated pending edits; that preliminary save is outside the new transaction's rollback scope. The subsequent insertion/export-intent or deletion transaction rolls back on failure. Callers handle presentation and retry; they must not assume every thrown error rolled back all pending work.
+`DrinkSubmissionHandler` invokes persistence first. Only after saving succeeds does it update `WateredStore` and record a success event. The app shell routes new drinks through `SharedHistoryWrites` for replicas or directly through `SeparatedDrinkSave` for local split stores. Both freeze eligible Health work before committing history.
 
 Saved entries are restored from captured facts rather than recalculated using current definitions. Catalogue failure must not prevent history access. Removed or retired drinks remain readable from valid snapshots. Old enum-only development records are not automatically migrated or assigned invented estimates; see [Development Drink Data](Development-Drink-Data.md).
 
@@ -55,7 +55,7 @@ the model membership, existing configuration location and explicit cloud opt-out
 `WidgetPublicationCoordinator` reads committed settings and restorable drinks
 in a fresh context, then derives the same daily totals as Today. Successful
 drink, deletion and settings actions trigger publication. Launch, foreground
-and calendar changes reconcile the cache. A cache failure leaves the saved
+and calendar changes reconcile the cache. Import refreshes also republish. The daily query includes deletion markers so copies count once and a marked UUID contributes nothing. A cache failure leaves the saved
 action and its analytics intact.
 
 ### Cache and refresh
@@ -119,17 +119,15 @@ opened by those fixtures.
 Drink saves freeze blocked Health intents first, commit history second, then activate
 those intents. Durable history is success even if activation needs retry. Deletion
 commits a history marker first, prepares local cleanup second, then removes hidden
-history. If a Health request is active, the coordinator only hides history, waits for
+history only from authoritative local stores. If a Health request is active, the coordinator only hides history, waits for
 the callback, and queues cleanup using fresh history reads. Recovery runs before I/O
 and between passes. Jobs survive history removal; repeated recovery preserves retries
 and acknowledgements. UI state, widgets and success analytics follow durable history.
 
-All stores must be authoritative local data: missing history during an incomplete
-cloud restoration must not be treated as deletion. Remote tombstones, account changes,
-Watch persistence and CloudKit integration remain separate work. Fixed Debug-only
+Only authoritative local history permits cleanup based on absence. Cloud replicas retain markers even after Health cleanup. A launch that sees either cloud directory also uses the conservative replica policy, even when reading an older local store. Fixed Debug-only
 `wateredLog` messages contain no record identities, payloads or raw errors.
 
-### Watch-local preparation
+### Watch diagnostics and live writes
 
 `SharedHistorySchema` supplies the same three history models to both targets, without
 any Health dependency. `WatchLocalStore` opens a named `WatchHistory` store in the
@@ -141,9 +139,14 @@ The Watch save boundary uses a fresh context, rejects duplicate IDs and rolls ba
 failed insertions. It preserves resolved snapshots without catalogue lookup or Health
 work. The Debug storage diagnostic uses this local path. Watch quick logging supplies
 the already-open Today replica to this same save boundary, so local commits become
-available to its configured cloud transport. Future widget storage must remain local to the Watch.
+available to its configured cloud transport. The complication reads a separate Watch-local summary cache.
 
-### Development CloudKit history (#176)
+### CloudKit history (#176)
+
+On physical devices, Release opens a separate Production history replica. The
+first copy starts from local history, never from the Development replica. Both
+environments reuse device-local Health state. Release iPhone simulators stay local.
+The Watch simulator uses seeded in-memory data. Neither establishes delivery.
 
 The iPhone Debug app can open the shared history schema in the existing private
 Development container. `-enableDevelopmentCloudHistory` copies committed local
@@ -191,8 +194,6 @@ saved snapshots, so catalogue schema/content/manifest versions are unchanged.
 The manifest names category JSON resources explicitly; the loader validates the assembled catalogue and fails rather than returning a partial result. See [Drink Catalogue Files](Drink-Catalogue-Files.md) for formats and content maintenance. The catalogue contains 60 definitions: four Water, seven Coffee, ten Tea, four Juices, six Soft Drinks, three Wellness, four Sports & Energy, twelve Milk & Alternatives, eight Alcohol and two Other, under content development-25 / schema 6. Alcohol uses discrete ABV choices and optional non-alcoholic preparations; calculation version 3 gives alcoholic preparations zero goal credit. Optional saved preparation/ABV fields preserve older rows without recalculating history. The four Water, seven Coffee, ten Tea, four Juice, six Soft Drink, three Wellness, four Sports & Energy and twelve Milk & Alternatives definitions have reviewed water-content fractions; the eight Alcohol definitions use reviewed strength tables and both Other definitions have reviewed fixed fractions. Coffee water fractions remain fixed across regular/decaf and shot counts. Calculation version 5 captures a separate optional water amount in snapshots and persistence; existing rows remain unknown. HealthKit mapping remains separate.
 
 The merged #104 interaction work provides bundled drink artwork, category defaults, preparation controls, a long-press recent menu and a session-only unsaved draft owned by the app shell. See [Add Drink interaction](Add-Drink-Category-Prototype.md). Persistent last-used category choices remain unfinished.
-
-A sample-only Watch Today foundation is described below. Watch logging, iCloud sync and production analytics remain outside the implemented baseline. HealthKit's implemented boundaries are described below. Keep proposed systems separate from this implementation map until code exists.
 
 ## Maintaining this map
 
@@ -269,8 +270,8 @@ persist independent invalid records. Backdated new entries keep `loggedAt`.
 `PersistentHealthExport` stores a frozen Codable specification, stable per-type
 identity, policy/sync versions, desired operation, status, attempt count, retry date,
 sanitized failure and possible-write flag. The app adds these entities and optional
-`PersistentDrinkEntry.deletedAt` without resetting storage. No CloudKit is enabled;
-these leases, acknowledgements and preferences must not become cross-device state.
+`PersistentDrinkEntry.deletedAt` without resetting storage. Only history syncs through CloudKit.
+These leases, acknowledgements and preferences must not become cross-device state.
 
 One app-lifetime `HealthExportCoordinator` serializes writes on MainActor, persists
 in-flight intent before I/O and acknowledges each type afterward. Each attempt and
@@ -287,8 +288,7 @@ invalid work stops. No retry requests permissions. Disabling prevents new upload
 starts while allowing an in-flight result to persist. Local save/state/analytics
 success does not await Health. Raw Health errors and payloads are not logged.
 
-The deletion boundary cancels never-started work and atomically hides possibly-written
-drinks while retaining their details and per-type cleanup intent. The same serialized
+Deletion hides history before local cleanup. Recovery cancels never-started work and queues cleanup for possible writes. The serialized
 worker settles late uploads before cleanup, including when exports are disabled.
 `HealthDeletionTarget` carries only the stable entry/type identity; cleanup does not
 need an intact upload payload, current catalogue or returned sample UUID.
@@ -296,12 +296,7 @@ need an intact upload payload, current catalogue or returned sample UUID.
 source and sync identifier. It performs no read query and requests no new permissions.
 A successful zero-match result resolves cleanup; denial retains blocked work indefinitely.
 
-Each type persists its own deletion acknowledgement. `purgeCompletedDeletions` removes
-the hidden drink and its records only when every required type has succeeded, in the
-same transaction as the final acknowledgement. A failed acknowledgement leaves durable
-in-flight work for the same constrained retry. The executor also recovers completed
-but unpurged tombstones. Debug reset uses the same atomic transaction for its selected
-visible history, preserving older cleanup, settings and goal history. Profile displays
+Each type persists its own deletion acknowledgement. The split-store worker can retire completed local jobs independently of the history marker. The legacy combined-store path uses `purgeCompletedDeletions` to remove both together. Profile displays
 pending/blocked cleanup feedback. Individual/reset confirmations mention Health only
 when the selected drinks have eligible or possibly-written records, independently of
 the current switch. Queued work is included because it can finish while confirmation
@@ -382,12 +377,11 @@ display unit, and time, newest first.
 A retained deletion marker hides all copies of the same drink. Before preferences
 arrive, the screen shows that it is waiting for iCloud history.
 
-Add opens `WatchQuickLogView`, a native still-water amount picker: 150/250/500 ml
-or 4/8/16 ounces in the iPhone's saved unit. `WatchQuickLog` resolves the bundled
+Add keeps Today mounted. The Crown steps through shared serving presets in the saved unit. Touch selects an enabled drink beneath the amount when more than one is available. `WatchQuickLog` resolves the bundled
 catalogue through the shared loader/resolver and retains the entry identity,
 timestamps and captured facts on failure. Changing the amount creates a new draft
 entry. `WatchLocalStore(container:)` commits to the same replica before the draft
-reports success, Today reloads, or the sheet dismisses with a success haptic.
+reports success, Today reloads, or Add closes with a success haptic.
 A completed draft ignores repeated submissions. No Health work is created.
 Logging needs the initial synced preferences, but no network for subsequent local
 saves. Cloud delivery and physical offline/reconnect acceptance remain #216 checks.
@@ -490,7 +484,7 @@ The boundary owns the worker for its store pair. `setActive` manages scheduling 
 work. A coalesced reconcile is not a completion barrier or cloud-delivery acknowledgement.
 Creation only reports success after history commits; pending activation remains success.
 
-The Development app routes create, delete and scene lifecycle through this
+The iPhone app with a replica routes create, delete and scene lifecycle through this
 boundary. Remote-store changes and completed imports trigger fresh reads for
 Today, Stats and Recents. Foreground refresh provides a fallback. Matching drink
 UUIDs appear once in the app, and a persisted deletion marker hides every copy.
@@ -511,9 +505,9 @@ for compatibility but are not shown in the current catalogue browser.
 The existing shared CloudKit settings replica transports these choices to Watch.
 `WatchTodayHistory.settings.watchDrinkIDs` exposes the last persisted selection offline.
 This adds a CloudKit schema attribute: Production schema deployment and signed-device
-receipt must be verified before release. Watch Add Drink (#238) shows a native Drink
-picker above Amount when more than one enabled active definition is available. It uses
-the selection captured when the sheet opens, catalogue ordering and default preparations.
+receipt must be verified before release. Watch Add Drink (#238) shows a touch-controlled drink
+selector below the amount when more than one enabled active definition is available. It uses
+the selection captured when Add opens, catalogue ordering and default preparations.
 Unknown/retired IDs are omitted. Still-water-only selection keeps the amount-only flow.
 `WatchQuickLog` retains drink, amount and captured facts on failure; changing either
 selection resolves a fresh entry. Success follows the existing local-save boundary.
