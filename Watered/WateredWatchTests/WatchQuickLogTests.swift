@@ -5,6 +5,35 @@ import Testing
 
 @MainActor
 struct WatchQuickLogTests {
+    @Test(arguments: LiquidUnit.allCases)
+    func crownUsesPhonePresetsAndStopsAtBothEnds(unit: LiquidUnit) {
+        let draft = WatchQuickLog(unit: unit)
+        let phone = AddDrinkVolumeSelection(value: draft.selectedAmount, unit: unit)
+        let stops = phone.options(in: unit)
+        #expect(stops[draft.amountIndex] == draft.selectedAmount)
+        for (index, amount) in stops.enumerated() {
+            draft.amountIndex = index
+            #expect(draft.selectedAmount == amount)
+            #expect(draft.fillFraction == amount / (unit == .milliliters ? 1000 : 32))
+        }
+        draft.amountIndex += 1
+        #expect(draft.selectedAmount == stops.last)
+        draft.amountIndex = -1
+        #expect(draft.amountIndex == 0)
+    }
+
+    @Test(arguments: LiquidUnit.allCases)
+    func addRulerMarksMatchCrownAmounts(unit: LiquidUnit) {
+        let draft = WatchQuickLog(unit: unit)
+        let major = draft.scaleTicks.filter { $0.label != nil }
+        let labels = unit == .milliliters ? ["250ml", "500ml", "750ml"] : ["8oz", "16oz", "24oz"]
+        #expect(major.compactMap(\.label) == labels)
+        #expect(major.map(\.fraction) == [0.25, 0.5, 0.75])
+        #expect(draft.fillFraction == 0.25)
+        draft.amountIndex = draft.amounts.count - 1
+        #expect(draft.fillFraction == 1)
+    }
+
     private enum Failure: Error { case interrupted }
 
     @Test(arguments: LiquidUnit.allCases, ["still-water", "energy-drink", "sports-drink", "electrolyte-drink"])
@@ -31,6 +60,25 @@ struct WatchQuickLogTests {
         #expect(history.drinks(on: date).first?.id == saved.id)
         #expect(try !draft.save(catalogue: { catalogue }, persist: { try store.save($0) }))
         #expect(try context.fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 1)
+    }
+
+    @Test func selectedPillAndCrownAmountPersistOnce() throws {
+        let store = try WatchLocalStore(inMemory: true)
+        let catalogue = try DrinkCatalogueLoader().load()
+        let draft = WatchQuickLog(unit: .milliliters, enabledDrinkIDs: ["energy-drink"])
+        draft.selectedDrinkID = "energy-drink"
+        draft.amountIndex = try #require(draft.amounts.firstIndex(of: 330))
+        for expected in [true, false] {
+            let saved = try draft.save(catalogue: { catalogue }, persist: { try store.save($0) })
+            #expect(saved == expected)
+        }
+        let context = ModelContext(store.container)
+        let rows = try context.fetch(FetchDescriptor<PersistentDrinkEntry>())
+        #expect(rows.count == 1)
+        let entry = try #require(rows.first?.drinkEntry())
+        #expect(entry.drinkID == "energy-drink")
+        #expect(entry.amount.value == 330)
+        #expect(entry.amount.unit == .milliliters)
     }
 
     @Test func failedCommitRetainsSelectionAndIdentityThenRetriesOnce() throws {

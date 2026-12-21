@@ -11,7 +11,7 @@ struct ReviewedWellnessSportsEstimateTests {
         ("cbd-drink", "CBD drink", 0.95, 0, 250),
         ("energy-drink", "Energy drink", 0.9, 80, 250),
         ("sports-drink", "Sports drink", 0.95, 0, 500),
-        ("electrolyte-drink", "Electrolyte drink", 0.95, 0, 500),
+        ("electrolyte-drink", "Electrolytes", 0.95, 0, 500),
         ("protein-shake", "Protein shake", 0.9, 0, 300)
     ]
 

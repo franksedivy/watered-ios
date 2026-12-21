@@ -30,12 +30,36 @@ final class WatchQuickLog {
     init(unit: LiquidUnit, enabledDrinkIDs: Set<String> = ["still-water"]) {
         self.enabledDrinkIDs = enabledDrinkIDs.union(["still-water"])
         self.unit = unit
-        amounts = unit == .milliliters ? [150, 250, 500] : [4, 8, 16]
+        amounts = AddDrinkVolumeSelection.presets(for: unit)
         selectedAmount = unit == .milliliters ? 250 : 8
     }
 
+    /// Equal Crown steps select unevenly spaced serving sizes.
+    var amountIndex: Int {
+        get { amounts.firstIndex(of: selectedAmount) ?? 0 }
+        set { selectedAmount = amounts[min(max(newValue, 0), amounts.count - 1)] }
+    }
+
+    /// The largest Crown preset fills the Add ruler independently of the daily goal.
+    private var capacity: Double { amounts.last ?? 0 }
+
+    var fillFraction: Double {
+        guard capacity > 0 else { return 0 }
+        return min(selectedAmount / capacity, 1)
+    }
+
+    /// Five intervals per quarter keep the marks aligned with a two-litre Today ruler.
+    var scaleTicks: [WatchTodayPresentation.Tick] {
+        let suffix = unit == .milliliters ? "ml" : "oz"
+        return (1..<20).map { index in
+            let fraction = Double(index) / 20
+            let label = index.isMultiple(of: 5) ? "\(Int(capacity * fraction))\(suffix)" : nil
+            return WatchTodayPresentation.Tick(id: index, fraction: fraction, label: label)
+        }
+    }
+
     /// Resolves shared catalogue facts once per selection and publishes success only after commit.
-    /// A completed draft cannot create another entry, including while its sheet dismisses.
+    /// A completed draft cannot create another entry, including during the return to Today.
     @discardableResult
     func save(catalogue: () throws -> DrinkCatalogue,
               persist: (DrinkEntry) throws -> Void,

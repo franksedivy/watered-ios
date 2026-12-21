@@ -15,6 +15,8 @@ nonisolated struct WatchLiquidMotion {
     /// Accumulated ripple phase in radians, driven by level and surge velocity.
     private(set) var phase = 0.0
 
+    private var rippleDrift = 0.0
+
     /// Creates settled visual state with no momentum.
     ///
     /// - Parameter level: Initial fill fraction; finite values clamp to 0–1 and nonfinite values become zero.
@@ -38,10 +40,13 @@ nonisolated struct WatchLiquidMotion {
     /// Changes the destination and adds a bounded directional impulse.
     ///
     /// - Parameter value: New fill fraction; finite values clamp to 0–1 and nonfinite values become zero.
-    mutating func setTarget(_ value: Double) {
+    /// - Parameter variation: Signed ripple variation for this change, clamped to −1…1.
+    mutating func setTarget(_ value: Double, variation: Double = 0) {
         let next = Self.bounded(value)
+        guard next != target else { return }
+        rippleDrift = variation.isFinite ? min(max(variation, -1), 1) : 0
         // Successive fast changes accumulate an impulse; reversal counteracts it.
-        surgeVelocity = min(max(surgeVelocity + (next - target) * 160, -100), 100)
+        surgeVelocity = min(max(surgeVelocity + (next - target) * (160 + 45 * rippleDrift), -100), 100)
         target = next
     }
 
@@ -71,6 +76,8 @@ nonisolated struct WatchLiquidMotion {
             }
             surgeVelocity += (-surge * 70 - surgeVelocity * 7 + velocity * 35) * dt
             surge += surgeVelocity * dt
+            // Vary crest travel continuously, without jumping when the Crown reverses.
+            phase += rippleDrift * abs(velocity) * 14 * dt
             phase += (velocity * 5 + surgeVelocity * 0.025) * dt
         }
         if isSettled {

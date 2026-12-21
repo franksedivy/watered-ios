@@ -72,6 +72,7 @@
 		212000000000000000000209 /* WatchLiquidSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000109 /* WatchLiquidSurface.swift */; };
 		212000000000000000000210 /* WatchLiquidMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000110 /* WatchLiquidMotion.swift */; };
 		212000000000000000000211 /* LiquidUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000111 /* LiquidUnit.swift */; };
+		238000000000000000000212 /* AddDrinkVolumeSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 238000000000000000000112 /* AddDrinkVolumeSelection.swift */; };
 		212000000000000000000212 /* VolumeFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000112 /* VolumeFormatter.swift */; };
 		212000000000000000000213 /* WatchTodayHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000113 /* WatchTodayHistory.swift */; };
 		212000000000000000000214 /* HydrationTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 212000000000000000000114 /* HydrationTracker.swift */; };
@@ -247,6 +248,7 @@
 		212000000000000000000109 /* WatchLiquidSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchLiquidSurface.swift; path = Watered/Watch/Views/WatchLiquidSurface.swift; sourceTree = SOURCE_ROOT; };
 		212000000000000000000110 /* WatchLiquidMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchLiquidMotion.swift; path = Watered/Watch/ViewData/WatchLiquidMotion.swift; sourceTree = SOURCE_ROOT; };
 		212000000000000000000111 /* LiquidUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LiquidUnit.swift; path = Watered/Models/LiquidUnit.swift; sourceTree = SOURCE_ROOT; };
+		238000000000000000000112 /* AddDrinkVolumeSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AddDrinkVolumeSelection.swift; path = Watered/ViewData/AddDrinkVolumeSelection.swift; sourceTree = SOURCE_ROOT; };
 		212000000000000000000112 /* VolumeFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VolumeFormatter.swift; path = Watered/Utilities/VolumeFormatter.swift; sourceTree = SOURCE_ROOT; };
 		212000000000000000000113 /* WatchTodayHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchTodayHistory.swift; path = Watered/Watch/Persistence/WatchTodayHistory.swift; sourceTree = SOURCE_ROOT; };
 		212000000000000000000114 /* HydrationTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HydrationTracker.swift; path = Watered/Models/HydrationTracker.swift; sourceTree = SOURCE_ROOT; };
@@ -471,6 +473,7 @@
 				212000000000000000000106 /* ProgressFormatter.swift */,
 				212000000000000000000107 /* WatchTodayPresentation.swift */,
 				212000000000000000000108 /* Watered.icon */,
+				238000000000000000000112 /* AddDrinkVolumeSelection.swift */,
 				212000000000000000000112 /* VolumeFormatter.swift */,
 				212000000000000000000111 /* LiquidUnit.swift */,
 				191000000000000000000041 /* WidgetAssets.xcassets */,
@@ -869,6 +872,7 @@
 				212000000000000000000205 /* VolumeCalculation.swift in Sources */,
 				212000000000000000000206 /* ProgressFormatter.swift in Sources */,
 				212000000000000000000207 /* WatchTodayPresentation.swift in Sources */,
+				238000000000000000000212 /* AddDrinkVolumeSelection.swift in Sources */,
 				212000000000000000000212 /* VolumeFormatter.swift in Sources */,
 				212000000000000000000211 /* LiquidUnit.swift in Sources */,
 			);

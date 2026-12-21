@@ -55,7 +55,7 @@
     },
     {
         "id": "electrolyte-drink",
-        "name": "Electrolyte drink",
+        "name": "Electrolytes",
         "categoryID": "sports-energy",
         "sortOrder": 30,
         "isRetired": false,

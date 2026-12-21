@@ -1,66 +1,149 @@
-import SwiftData
 import SwiftUI
-import WatchKit
 
-/// Native drink and amount pickers retain the draft when local persistence fails.
+/// Displays the current Crown amount and touch-only drink selection.
 struct WatchQuickLogView: View {
-    let container: ModelContainer
-    let onSave: () -> Void
-    private let catalogueResult: Result<DrinkCatalogue, Error>
-    @Environment(\.dismiss) private var dismiss
-    @State private var draft: WatchQuickLog
-    @State private var failedToSave = false
-
-    init(container: ModelContainer, unit: LiquidUnit, enabledDrinkIDs: Set<String>, onSave: @escaping () -> Void) {
-        catalogueResult = Result { try DrinkCatalogueLoader().load() }
-        self.container = container
-        self.onSave = onSave
-        _draft = State(initialValue: WatchQuickLog(unit: unit, enabledDrinkIDs: enabledDrinkIDs))
-    }
+    let catalogue: DrinkCatalogue?
+    @Environment(\.isLuminanceReduced) private var reducedLuminance
+    @Environment(\.scenePhase) private var scenePhase
+    private var dimmed: Bool { reducedLuminance || scenePhase != .active }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Bindable var draft: WatchQuickLog
+    let liquidEffect: WatchLiquidEffect
+    let numberSize: CGFloat
+    @GestureState private var isDragging = false
+    @State private var dragOffset: CGFloat = 0
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if case .success(let catalogue) = catalogueResult {
-                    let drinks = draft.availableDrinks(in: catalogue)
-                    if drinks.count > 1 {
-                        Picker("Drink", selection: $draft.selectedDrinkID) {
-                            ForEach(drinks) { drink in
-                                Text(drink.name).tag(drink.id)
-                            }
-                        }
-                        .accessibilityIdentifier("watchDrinkPicker")
-                    }
+        VStack(spacing: 4) {
+            amountControl
+            if let catalogue {
+                let drinks = draft.availableDrinks(in: catalogue)
+                if drinks.count > 1 {
+                    drinkPicker(drinks)
+                        .offset(y: -8)
                 }
-                Picker("Amount", selection: $draft.selectedAmount) {
-                    ForEach(draft.amounts, id: \.self) { amount in
-                        Text(VolumeFormatter().string(
-                            from: DrinkAmount(value: amount, unit: draft.unit).volume,
-                            displayedAs: draft.unit)).tag(amount)
-                    }
-                }
-                if failedToSave {
-                    Text("Couldn’t save. Your drink and amount are kept. Try again.")
-                        .font(.footnote)
-                }
-                Button(failedToSave ? "Try again" : "Add drink", action: save)
-                    .disabled(draft.savedEntry != nil)
             }
-            .navigationTitle("Add drink")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Touch-only paging leaves the Digital Crown with the amount control.
+    private func drinkPicker(_ drinks: [DrinkDefinition]) -> some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width * 0.66
+            let step = width + 8
+            let index = drinks.firstIndex { $0.id == draft.selectedDrinkID } ?? 0
+            let lower = max(0, index - 2)
+            let upper = min(drinks.count - 1, index + 2)
+            ZStack {
+                ForEach(drinks[lower...upper]) { drink in
+                    let position = drinks.firstIndex { $0.id == drink.id } ?? index
+                    drinkPill(drink, width: width)
+                        .offset(x: CGFloat(position - index) * step + dragOffset)
+                }
+            }
+            .frame(width: geometry.size.width, height: 44)
+            .contentShape(Rectangle())
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 8)
+                    .updating($isDragging) { _, active, _ in active = true }
+                    .onChanged { value in
+                        let left = -CGFloat(drinks.count - 1 - index) * step
+                        let right = CGFloat(index) * step
+                        dragOffset = min(max(value.translation.width, left), right)
+                    }
+                    .onEnded { value in
+                        let travel = value.predictedEndTranslation.width
+                        let direction = abs(travel) > step * 0.3 ? (travel < 0 ? 1 : -1) : 0
+                        let next = min(max(index + direction, 0), drinks.count - 1)
+                        snap(to: drinks[next])
+                    }
+            )
+            .onChange(of: isDragging) { _, active in
+                // A cancelled gesture can reset without delivering onEnded.
+                if !active && dragOffset != 0 { snap(to: drinks[index]) }
+            }
+            // Reset the horizontal selection instantly while the parent slides the whole draft in.
+            .animation(nil, value: ObjectIdentifier(draft))
+            .accessibilityIdentifier("watchDrinkPicker")
+        }
+        .frame(height: 44)
+    }
+
+    private func snap(to drink: DrinkDefinition) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            dragOffset = 0
+            draft.selectedDrinkID = drink.id
         }
     }
 
-    private func save() {
-        do {
-            let store = WatchLocalStore(container: container)
-            guard try draft.save(catalogue: { try catalogueResult.get() },
-                                 persist: { try store.save($0) }) else { return }
-            onSave()
-            WKInterfaceDevice.current().play(.success)
-            dismiss()
-        } catch {
-            failedToSave = true
-            wateredLog("Watch drink could not be saved; draft retained.")
+    private func drinkPill(_ drink: DrinkDefinition, width: CGFloat) -> some View {
+        let selected = draft.selectedDrinkID == drink.id
+        return Button {
+            snap(to: drink)
+        } label: {
+            Text(drink.name)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .padding(.horizontal, 8)
+                .frame(width: width, height: 36)
+                .foregroundStyle(selected ? Color.black : Color.white)
+                .background {
+                    let tint = selected ? Color.white : Color.black
+                    if reduceTransparency || contrast == .increased {
+                        Capsule().fill(tint)
+                    } else {
+                        Color.clear.glassEffect(
+                            .regular.tint(tint.opacity(selected ? 0.6 : 0.4)),
+                            in: Capsule())
+                    }
+                }
+                .frame(height: 44)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("watchDrink-\(drink.id)")
+    }
+
+    private var amountControl: some View {
+        let amount = VolumeFormatter().string(
+            from: DrinkAmount(value: draft.selectedAmount, unit: draft.unit).volume,
+            displayedAs: draft.unit)
+        return amountText(amount)
+            .font(.system(size: numberSize, weight: .medium, design: .rounded))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.35)
+            .watchLiquidText(liquidEffect)
+            .foregroundStyle(dimmed ? .white : .black)
+            .padding(.horizontal, typeSize.isAccessibilitySize ? 12 : 20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .contentShape(Rectangle())
+            .accessibilityLabel("Amount")
+            .accessibilityValue(amount)
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: draft.amountIndex += 1
+                case .decrement: draft.amountIndex -= 1
+                @unknown default: break
+                }
+            }
+    }
+
+    private func amountText(_ amount: String) -> Text {
+        let suffix = amount.suffix(2)
+        guard draft.unit == .milliliters, suffix.lowercased() == "ml" else {
+            return Text(amount)
+        }
+        let number = Text(amount.dropLast(suffix.count).trimmingCharacters(in: .whitespaces))
+        let unit = Text(String(suffix))
+            .font(.system(size: 24, weight: .medium, design: .rounded))
+        return Text("\(number)\(unit)")
     }
 }

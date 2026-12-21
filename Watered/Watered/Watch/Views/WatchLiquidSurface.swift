@@ -1,6 +1,32 @@
 import SwiftUI
 import Observation
 
+/// Shared sky and water layers for Today and Add.
+struct WatchLiquidBackground: View {
+    let fraction: Double?
+    let dimmed: Bool
+    var isActive = true
+    var variesWaves = false
+    let effect: WatchLiquidEffect
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            if dimmed {
+                Color.black
+            } else {
+                LinearGradient(colors: [Color(red: 0.48, green: 0.78, blue: 0.9),
+                                        Color(red: 0.82, green: 0.93, blue: 0.97)],
+                               startPoint: .top, endPoint: .bottom)
+                if let fraction {
+                    WatchLiquidSurface(fraction: fraction, isActive: isActive, variesWaves: variesWaves, effect: effect)
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+
 /// Removable visual experiment inspired by the supplied Depth demo.
 /// Receives only display progress; it owns no hydration, Crown or persistence state.
 struct WatchLiquidSurface: View {
@@ -8,6 +34,7 @@ struct WatchLiquidSurface: View {
     let fraction: Double
     /// Whether the parent permits animation, independent of system accessibility/lifecycle gating.
     var isActive = true
+    var variesWaves = false
 
     /// Shared per-screen motion and geometry used by the surface and submerged-text masks.
     var effect: WatchLiquidEffect
@@ -56,7 +83,7 @@ struct WatchLiquidSurface: View {
         .onChange(of: fraction) { _, fraction in
             if canAnimate {
                 if effect.motion.isSettled { lastFrame = .now }
-                effect.motion.setTarget(fraction)
+                effect.motion.setTarget(fraction, variation: variesWaves ? .random(in: -1...1) : 0)
             } else {
                 effect.motion.snap(to: fraction)
             }
