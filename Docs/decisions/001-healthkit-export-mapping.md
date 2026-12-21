@@ -152,7 +152,7 @@ for both sample dates; reject invalid dates rather than substituting export time
 Keep manual provenance. Write authorization scope now includes alcohol count;
 no read/import access is approved. Permission UI and actual writes remain #107.
 
-[AlcoholExportQuantity](../../Watered/Watered/HealthExport/AlcoholExportQuantity.swift)
+[AlcoholExportQuantity](../../Watered/iPhone/HealthExport/AlcoholExportQuantity.swift)
 implements only this pure quantity conversion with policy `alcohol-14g-v1` and
 explicit positive/known-zero/unknown/invalid results. It does not construct samples
 or validate sample dates. The future mapper must validate dates independently.
@@ -167,15 +167,15 @@ can represent this at the platform boundary. Apple sources were reviewed on 10 N
 
 ## Implementation and verification
 
-[WaterContent](../../Watered/Watered/Models/WaterContent.swift) decodes the explicit
+[WaterContent](../../Watered/Shared/Models/WaterContent.swift) decodes the explicit
 content object; catalogue validation also checks programmatic fractions. The
-[calculator](../../Watered/Watered/Catalogue/DrinkEstimateCalculator.swift) uses
+[calculator](../../Watered/Shared/Catalogue/DrinkEstimateCalculator.swift) uses
 unrounded physical volume. The resolver captures the resulting millilitres;
-[PersistentDrinkEntry](../../Watered/Watered/Persistence/PersistentDrinkEntry.swift)
+[PersistentDrinkEntry](../../Watered/Shared/Persistence/PersistentDrinkEntry.swift)
 stores/restores that value without a catalogue lookup. Repeating a recent drink
 creates a new event using current rules; it never changes its source entry.
 
-[Regression coverage](../../Watered/WateredTests/WaterContentTests.swift) covers
+[Regression coverage](../../Watered/Tests/WateredTests/WaterContentTests.swift) covers
 reviewed catalogue membership and preparation-specific water, strict schema decoding, older schema fallback,
 invalid values, all three units, zero versus unknown, disk save/dispose/reopen,
 current-rule repeats and retained historical snapshots. Hosted CI execution is

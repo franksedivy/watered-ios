@@ -28,12 +28,12 @@ history removal during upload, and durable cleanup after reopen/authorization fa
 Run alongside `SeparatedDrinkSaveTests` and `SeparatedDrinkDeletionTests` in hosted
 unit CI. No personal Health data or device fixture reset is required.
 
-The partial-import characterization test deliberately demonstrates the current hazard:
+The partial-import characterization test demonstrates the risk of using the default policy:
 recovery assumes authoritative local history and interprets missing rows as deletion.
 Its passing result does **not** authorize attaching the default Health processing to an incomplete
 cloud replica. Explicit `.incompleteReplica` tests now cover missing-row deferral, delayed
 arrival after restart, durable deletion markers during upload and cleanup retries.
-This policy still needs real cloud deletion delivery and account isolation before integration. See [the evidence and limitations](review/176/development-cloudkit-evidence.md).
+The app uses the replica policy when cloud history is selected or exists on disk. Verify deletion delivery and account isolation on devices before sign-off. See [the evidence and limitations](review/176/development-cloudkit-evidence.md).
 These tests model delivered history changes directly, not CloudKit delivery itself.
 
 
@@ -67,6 +67,11 @@ UI tests use `-uiTestingInMemory` with synthetic data. Debug failure hooks inclu
 
 ## Watch quick logging (#213, #211)
 
+Run the WateredWatch scheme on a watchOS simulator for seeded, in-memory history.
+Check that Today reflects saved drinks and the Crown changes the amount only in
+Add. Try Add from both pages, cancel once, then save. Relaunching the simulator
+app starts a fresh fixture. Use a paired device for persistence and cloud delivery.
+
 `WatchQuickLogTests` runs in the hosted iOS unit target using the actual Watch draft,
 shared catalogue resolver and storage boundary. It checks all display units, Today
 updates, captured facts after disk reopening, rollback/retry with the same identity,
@@ -77,11 +82,17 @@ CloudKit delivery or execute the watchOS UI.
 For #216, reuse one signed physical Watch/iPhone pair: after preferences have synced,
 disconnect the Watch, add one still-water amount, verify Today and Today's Drinks,
 and relaunch while offline. Reconnect and verify the same UUID/facts appear once on
-iPhone. Record the candidate revision/build and hosted result. Review the amount
-picker and dismissal on Watch, including large text and VoiceOver. Failed-save
-selection/retry has injected regression coverage; physical storage failure and
-haptic/UI behaviour need separate evidence. Keep #211/#213 open until their device
-and integration acceptance is reconciled.
+iPhone. Record the candidate revision/build and hosted result. Record both platform builds. Check Crown steps in ml and both ounce units,
+swipe between enabled drinks without changing the amount, cancel without saving,
+then save and check the success haptic. Review large text, Reduce Motion and
+VoiceOver. Injected failures cover draft retry. Physical storage failure remains
+a separate check.
+
+For sync and Health, use synthetic entries and record the cloud environment.
+Confirm Watch imports create no iPhone export jobs. With an eligible iPhone
+entry, check that a partial restore alone never schedules cleanup. Delete it,
+verify the marker hides late copies on both devices and check that only the
+device with prior Health work retries cleanup. Reopen after interruption.
 
 ## Watch circular complication (#217)
 
@@ -97,8 +108,7 @@ log offline, return to the face and record refresh timing. Check a synced change
 midnight, tinted/Always On rendering, smaller Watch sizing and VoiceOver. Tap from
 a cold launch and while the app is on Today's Drinks or has Add Drink open: each
 must return to the overview without saving. Record revision, Watch build/version,
-watchOS version, face/slot and screenshots. Keep #217 acceptance unchecked until
-physical display and tap evidence is recorded.
+watchOS version, face/slot and screenshots. Record any delay separately from the local save result.
 
 ## Manual review menu
 
@@ -710,12 +720,9 @@ cross-device convergence need their own isolated setup and evidence.
 
 ## Watch Today sample slice (#211, #212; parent #210) — 4 December 2026
 
-Run the shared **WateredWatch** scheme on a watchOS 27+ destination. The **Menu → Sample states**
-entry selects Empty, Partial (11%), Goal reached, Over goal (130%), Unknown and
-Negative. Add/list are temporary routes, with no saving or sync. At this checkpoint the iPhone app
-did not yet embed the Watch app. Physical installation/signing was subsequently reviewed on 5 December (below);
-embedding/paired distribution through the iPhone app remains unverified. Debug launch arguments
-`--watch-sample "Over goal"` can select a fixture for screenshots.
+Historical evidence only. The sample picker, launch argument and simulated
+Crown progress were retired in #240. See [Watch quick logging](#watch-quick-logging-213-211)
+for the current flow.
 
 Evidence is for the uncommitted `feature/212-watch-today` working tree based on
 `b0868ffbebafd221832c1084b54a4246a0e52bd7`, Xcode 27.2 (27B52):
@@ -1115,9 +1122,8 @@ watchOS Simulator build (SDK 27.2, DerivedData `/tmp/watered-175-watch`, log
 cache/Xcode service access; the permitted compile/test retries passed. No local
 simulator suites ran, and no personal database was inspected.
 
-Hosted iOS execution of these new tests remains pending. A physical Watch launch and
-relaunch should keep Today unchanged and log `Watch local store opened; cloud disabled.`
-in Debug. This establishes opening only: Today intentionally has no real save control.
+At this checkpoint hosted iOS execution was pending. The Debug launch check
+covered store opening only. Today had no real save control at that point.
 Physical Watch save/restart, watchOS runtime metadata evidence, actual process-kill
 failure recovery and CloudKit generated managed-object-model acceptance remain
 unverified. Neither entitlements nor production/development cloud sync were enabled.
@@ -1129,7 +1135,10 @@ installed revision/build, watchOS version and individual log output were not cap
 
 ### Isolated Watch storage diagnostic — 6 December 2026 (#175, #210)
 
-Debug builds expose **Menu → Storage check**. The diagnostic opens only
+Historical evidence only. #240 retired this diagnostic and its two dedicated tests.
+`WatchLocalStoreTests` and `WatchQuickLogTests` still cover persistence and retry.
+
+At this checkpoint Debug builds exposed **Menu → Storage check**. The diagnostic opens only
 `Application Support/WatchStorageDiagnostic-v1/synthetic.store`; it never uses the
 normal `WatchHistory` container. Both use the same cloud-disabled storage boundary.
 Two fixed synthetic identities and captured facts permit read-back after a real

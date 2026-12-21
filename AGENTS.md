@@ -22,6 +22,10 @@ Investigation default: after roughly 15 minutes, report what evidence has been f
 
 Use the [project principles](Docs/PRINCIPLES.md) for the reasoning behind these conventions. Follow the model-first approach and existing Swift conventions. Keep calculation, persistence, presentation and view responsibilities distinct; prefer a focused extraction over a speculative framework. Update concise `///` comments when the changed contract needs explanation.
 
+Use `// MARK: - Section Title` to separate distinct responsibilities in longer Swift files, including test suites. Choose short, descriptive titles that make Xcode’s jump bar useful. Match the surrounding indentation and place each marker above the first declaration’s `///` comments and attributes. Keep small, single-purpose files simple and avoid a marker for every method.
+
+For non-obvious Swift contracts, use DocC `/// - Parameter name:` for one argument or `/// - Parameters:` followed by an indented `///   - name:` for each argument. Use local parameter names in declaration order. Explain purpose, units, constraints and callback timing where relevant. Include `/// - Returns:` and `/// - Throws:` when callers need to understand outcomes or failure conditions. Skip redundant descriptions for self-explanatory private helpers.
+
 Preserve these current contracts:
 
 - Logged drinks retain captured catalogue facts; new catalogue content must not rewrite history.

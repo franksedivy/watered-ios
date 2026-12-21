@@ -42,7 +42,7 @@ The existing store remains authoritative and untouched. No entitlements, runtime
 | `PersistentHealthExport` | Device-local | Unique `identity`, frozen payloads, eligibility policy, retry/in-flight state and acknowledgements. Must never enter a cloud-backed configuration. |
 | `PersistentHealthSyncPreference` | Device-local | Unique singleton ID, consent and enable date. Absence means disabled. Must never be restored as another device's consent. |
 
-Sources: [primary configuration](../../../Watered/Watered/App/PrimaryStoreConfiguration.swift), [persistence models](../../../Watered/Watered/Persistence), [Health models](../../../Watered/Watered/Persistence/PersistentHealthExport.swift).
+Sources: [primary configuration](../../../Watered/iPhone/App/PrimaryStoreConfiguration.swift), [persistence models](../../../Watered/Shared/Persistence), [Health models](../../../Watered/iPhone/Persistence/PersistentHealthExport.swift).
 
 Apple documents that CloudKit-backed models cannot use unique constraints and relationships must be optional; CloudKit relationships are not guaranteed to update atomically. Production schemas have additive evolution constraints: record types/fields cannot simply be renamed or deleted. These constraints favour settling the shared model before production initialization. See [SwiftData sync](https://developer.apple.com/documentation/swiftdata/syncing-model-data-across-a-persons-devices) and [Core Data model requirements](https://developer.apple.com/documentation/coredata/creating-a-core-data-model-for-cloudkit).
 
@@ -58,21 +58,21 @@ Changing the configuration name, URL, model membership or entitlements can chang
 
 ### Settings restoration
 
-[AppSettingsPersistence](../../../Watered/Watered/Persistence/AppSettingsPersistence.swift) chooses the first unsorted fetched settings record. It inserts defaults and initial goal history when no row exists. This handles local first launch, but does not establish a deterministic winner when multiple devices create defaults before restoration.
+[AppSettingsPersistence](../../../Watered/iPhone/Persistence/AppSettingsPersistence.swift) chooses the first unsorted fetched settings record. It inserts defaults and initial goal history when no row exists. This handles local first launch, but does not establish a deterministic winner when multiple devices create defaults before restoration.
 
 `updatedAt` alone does not identify a default versus an explicit preference, nor guarantee a coherent goal if amount and unit arrive independently. The current record has no explicit-user-intent marker. A policy must account for existing installations without guessing that a value equal to the default was never explicitly selected.
 
-The phone view and [widget publisher](../../../Watered/Watered/WidgetSummary/WidgetPublicationCoordinator.swift) must consume the same resolved preference. Test all arrival orders, duplicate defaults, explicit edits during restoration, invalid records, ties and amount/unit coherence. Display-unit changes must continue to create no goal-history event. Do not solve this with a CloudKit-unsupported unique constraint or introduce a custom revision/conflict engine.
+The phone view and [widget publisher](../../../Watered/iPhone/WidgetSummary/WidgetPublicationCoordinator.swift) must consume the same resolved preference. Test all arrival orders, duplicate defaults, explicit edits during restoration, invalid records, ties and amount/unit coherence. Display-unit changes must continue to create no goal-history event. Do not solve this with a CloudKit-unsupported unique constraint or introduce a custom revision/conflict engine.
 
 ### Drink save and Health intent
 
-[DrinkEntryPersistence](../../../Watered/Watered/Persistence/DrinkEntryPersistence.swift) inserts the drink and its creation-time eligible Health export intents into the same context, then commits once. Failure rolls back; in-memory success and success analytics follow persistence.
+[DrinkEntryPersistence](../../../Watered/iPhone/Persistence/DrinkEntryPersistence.swift) inserts the drink and its creation-time eligible Health export intents into the same context, then commits once. Failure rolls back; in-memory success and success analytics follow persistence.
 
 A store split invalidates that atomicity assumption. Before moving data, specify a recoverable save protocol with stable entry/intent identity, frozen creation-time eligibility and payloads, idempotent retry, and an explicit success boundary. A local durable staged operation is one candidate to evaluate, not an implemented decision. Recovery must neither lose an eligible export nor infer new eligibility from current consent or backfill historical drinks. Simulate failure before, between and after each durable write and reopen after each interruption.
 
 ### Deletion and Health cleanup
 
-[HealthExportPersistence](../../../Watered/Watered/HealthExport/HealthExportPersistence.swift) uses `deletedAt` to hide drinks while potentially written Health samples are deleted. Completed cleanup purges the drink and its jobs. This is currently a local recovery mechanism, not a defined cross-device tombstone protocol.
+[HealthExportPersistence](../../../Watered/iPhone/HealthExport/HealthExportPersistence.swift) uses `deletedAt` to hide drinks while potentially written Health samples are deleted. Completed cleanup purges the drink and its jobs. This is currently a local recovery mechanism, not a defined cross-device tombstone protocol.
 
 After a split, local cleanup must survive the shared drink disappearing. Imported deletion must be reconciled with this device's outstanding Health work; another device's acknowledgement must not settle it. Define retained local cleanup identity/payloads and deletion ordering with #215 before enabling sync. Do not reuse the existing purge operation across stores without proving its recovery behaviour.
 
@@ -96,20 +96,20 @@ A macOS executable compiled the **actual app model sources**, without replacemen
 
 ```sh
 xcrun swiftc -o /tmp/watered-175-schema Docs/review/175/schema-probe.swift \
-  Watered/Watered/Persistence/PersistentAppSettings.swift \
-  Watered/Watered/Persistence/PersistentHydrationGoalChange.swift \
-  Watered/Watered/Persistence/PersistentDrinkEntry.swift \
-  Watered/Watered/App/AppSettings.swift \
-  Watered/Watered/Models/LiquidUnit.swift \
-  Watered/Watered/Models/DrinkAmount.swift \
-  Watered/Watered/Models/HydrationGoal.swift \
-  Watered/Watered/Models/HydrationGoalChange.swift \
-  Watered/Watered/Models/HydrationGoalSource.swift \
-  Watered/Watered/Models/DrinkEntry.swift \
-  Watered/Watered/Models/DrinkEntrySource.swift \
-  Watered/Watered/Models/DrinkCatalogueSnapshot.swift \
-  Watered/Watered/Models/CaffeineVariant.swift \
-  Watered/Watered/Utilities/VolumeCalculation.swift
+  Watered/Shared/Persistence/PersistentAppSettings.swift \
+  Watered/Shared/Persistence/PersistentHydrationGoalChange.swift \
+  Watered/Shared/Persistence/PersistentDrinkEntry.swift \
+  Watered/Shared/App/AppSettings.swift \
+  Watered/Shared/Models/LiquidUnit.swift \
+  Watered/Shared/Models/DrinkAmount.swift \
+  Watered/Shared/Models/HydrationGoal.swift \
+  Watered/Shared/Models/HydrationGoalChange.swift \
+  Watered/Shared/Models/HydrationGoalSource.swift \
+  Watered/Shared/Models/DrinkEntry.swift \
+  Watered/Shared/Models/DrinkEntrySource.swift \
+  Watered/Shared/Models/DrinkCatalogueSnapshot.swift \
+  Watered/Shared/Models/CaffeineVariant.swift \
+  Watered/Shared/Utilities/VolumeCalculation.swift
 /tmp/watered-175-schema
 ```
 
