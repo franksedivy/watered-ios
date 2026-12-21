@@ -4,17 +4,32 @@
 
 ## Structure
 
-Paths below are relative to `Watered/Watered/`.
+Paths below are relative to `Watered/`. The project navigator mirrors the source folders.
+
+- `iPhone/` and `Watch/` contain the app entry points, platform views and configuration files.
+- `Widgets/iPhone/` and `Widgets/Watch/` contain the extension entry points and configuration.
+- `Shared/` holds common models, catalogue files, storage records, utilities and widget summary code. Each file has one navigator entry. Target Membership selects which products compile or bundle it. For example, both apps bundle `Shared/Resources/DrinkCatalogue` as a folder, while only the extensions bundle `Shared/Resources/WidgetAssets.xcassets`.
+- `Tests/` groups the existing test folders. Watch logic tests run in the hosted iPhone unit target. The iPhone app also compiles selected Watch support files to make them available to those tests.
+
+All five source and test folders are synchronised with disk. When adding a file, check **Target Membership** in Xcode’s File inspector.
+
+| Folder | Default membership and exceptions |
+| --- | --- |
+| `iPhone/` | Watered. Keep Health consent and export code here. |
+| `Watch/` | WateredWatch. Include individual files in the iPhone app or Watch complication only when needed. |
+| `Shared/` | Both apps. Select each widget that needs the file and deselect any app that does not. |
+| `Widgets/` | Select the appropriate extension for new source files. Each extension uses its own Info.plist through build settings. |
+| `Tests/` | WateredTests. For new UI tests, deselect WateredTests and select WateredUITests. |
 
 | Area | Responsibility and entry points |
 | --- | --- |
-| App | `App/WateredApp.swift` loads the catalogue, chooses analytics and configures SwiftData. `AppLaunchConfiguration` selects isolated Debug test storage. |
-| App shell | `Views/WateredRootView.swift` forwards dependencies. `Views/WateredTabView.swift` coordinates navigation, sheets, persistence integration and applied settings. |
-| Domain | `Models/` contains drink amounts, catalogue identities, immutable logged snapshots, goals and calculation inputs/results. |
-| Catalogue | `Catalogue/` loads and validates bundled definitions, resolves preparations and calculates estimates for new entries. |
-| Persistence | `Persistence/` contains SwiftData records, mapping and explicit save/delete operations. |
-| Shared state | `Store/WateredStore.swift` holds loaded drink history, filters by calendar day and derives supported recent shortcuts. |
-| Presentation | `HydrationTracker` calculates summaries; `ViewData/HydrationSummaryViewData.swift` formats them; SwiftUI views present them. |
+| App | `iPhone/App/WateredApp.swift` loads the catalogue, chooses analytics and configures SwiftData. `AppLaunchConfiguration` selects isolated Debug test storage. |
+| App shell | `iPhone/Views/WateredRootView.swift` forwards dependencies. `iPhone/Views/WateredTabView.swift` coordinates navigation, sheets, persistence integration and applied settings. |
+| Domain | `Shared/Models/` contains drink amounts, catalogue identities, immutable logged snapshots, goals and calculation inputs/results. |
+| Catalogue | `Shared/Catalogue/` loads and validates bundled definitions, resolves preparations and calculates estimates for new entries. |
+| Persistence | `Shared/Persistence/` defines history records and preference resolution. `iPhone/Persistence/` owns phone writes and recovery. `Watch/Persistence/` reads the replica and saves offline. |
+| Shared state | `iPhone/Store/WateredStore.swift` holds loaded drink history, filters by calendar day and derives supported recent shortcuts. |
+| Presentation | `HydrationTracker` calculates summaries; `iPhone/ViewData/HydrationSummaryViewData.swift` formats them; SwiftUI views present them. |
 | Analytics | Debug logs locally; Release uses `NoOpAnalyticsClient`. Neither current implementation sends network events. |
 
 ## Logging and reading drinks
@@ -32,7 +47,7 @@ Recents include only current, supported definitions and preparations, deduplicat
 `HydrationTracker` uses the entries supplied by its caller; calendar-day filtering is outside the tracker. Consumed volume and estimated hydration are different totals. Unknown hydration propagates as `nil`; zero and negative values remain meaningful. Breakdown grouping uses stable catalogue IDs and a deterministic latest name.
 
 `HydrationSnapshot` is a derived summary, distinct from the immutable `DrinkCatalogueSnapshot` saved with a drink. View data formats the summary and applies display clamping without rewriting saved estimates. Volume conversion and formatting live in `Utilities/`.
-`ViewData/AddDrinkVolumeSelection` retains an exact amount and source unit while
+`Shared/ViewData/AddDrinkVolumeSelection.swift` retains an exact amount and source unit while
 preparing the Add Drink wheel in the applied Profile unit. Converted non-preset
 values are included without snapping; only a changed wheel selection replaces the
 amount. Session drafts and submission retain the captured value/unit rather than
@@ -176,7 +191,7 @@ unit used by fresh/restored Add Drink forms and the recent menu. Settings `updat
 
 ## Catalogue and current UI boundary
 
-`ViewData/AddDrinkPreparationPresentation.swift` owns persistent preparation rows
+`iPhone/ViewData/AddDrinkPreparationPresentation.swift` owns persistent preparation rows
 and their category sheet heights. Coffee retains caffeine and shots rows; Tea and
 Soft Drinks retain one caffeine row. Alcohol retains its Non-alcoholic row and
 ABV controls, with the toggle disabled where the catalogue offers no alternative.
@@ -185,7 +200,7 @@ and the supported alternative. Disabled rows are presentation placeholders, not
 new preparations or changes to caffeine estimates. The view retains selection,
 draft and submission responsibilities.
 
-`ViewData/AddDrinkArtworkSize.swift` owns Add Drink's local artwork presentation
+`iPhone/ViewData/AddDrinkArtworkSize.swift` owns Add Drink's local artwork presentation
 hints and small/medium/large bounds (54/64/74 pt). Espresso selects small and
 Sparkling wine medium; absent hints resolve to large. The row retains its fixed
 88 × 88 pt cell. These hints do not enter catalogue definitions, preparations or
@@ -204,7 +219,7 @@ non-alcoholic fraction where offered. Calculation version 5 resolves the selecte
 preparation before saving water; no historical amounts are recalculated.
 
 
-`HealthExport/AlcoholExportQuantity.swift` is the pure saved-volume/ABV conversion
+`iPhone/HealthExport/AlcoholExportQuantity.swift` is the pure saved-volume/ABV conversion
 for the approved 14 g standard-drink convention (`alcohol-14g-v1`). It returns
 positive, known-zero, unknown or invalid results without catalogue lookup, HealthKit
 calls or changes to saved entries. Sample dates, permissions and durable export
@@ -236,7 +251,7 @@ Local saving remains independent. Isolated tests and app previews use
 
 ## Frozen HealthKit sample mapping (#108)
 
-`HealthExport/HealthSampleMapping.swift` maps saved water ml, caffeine mg and the
+`iPhone/HealthExport/HealthSampleMapping.swift` maps saved water ml, caffeine mg and the
 reviewed fractional alcohol count independently. The caller must supply the types
 eligible at entry creation; the mapper never consults authorization or infers consent
 from timestamps. Unknown, known zero, ineligible and invalid outcomes are distinct.
@@ -250,7 +265,7 @@ representation is persisted by #109's pending-work storage.
 Retries must reuse that payload instead of mapping again. Policy versions are separate
 from HealthKit sync version, which must not increase on retry.
 
-`HealthKit/HealthSampleFactory.swift` validates the frozen specification and constructs
+`iPhone/HealthKit/HealthSampleFactory.swift` validates the frozen specification and constructs
 an HKQuantitySample with equal loggedAt start/end dates, the reviewed units, manual
 metadata and sync identity/version. It rejects unsupported policies rather than
 reinterpreting them. It does not open a Health store or perform writes. #109 owns
@@ -322,7 +337,7 @@ recovery may recreate it. No exactly-once or background-completion guarantee.
 
 ### Debug verification harness
 
-`Debug/DebugHealthExportHarness.swift` provides in-memory, one-shot failure-before-I/O
+`iPhone/Debug/DebugHealthExportHarness.swift` provides in-memory, one-shot failure-before-I/O
 and success-before-acknowledgement pause hooks for both uploads and cleanup. `DebugHealthExportView` exposes the
 normal persisted switch, Retry now and local record inspection in Profile. It never
 requeues acknowledged samples, mutates frozen payloads, reads Health history or emits
@@ -343,7 +358,7 @@ for the authorized local run; CI continues to exclude UI tests.
 
 ### Debug-only manual Health recovery
 
-`Debug/HealthRecoverySelection.swift` reads committed, live-drink succeeded-upload
+`iPhone/Debug/HealthRecoverySelection.swift` reads committed, live-drink succeeded-upload
 snapshots for a half-open date interval and counts exclusions. `HealthRecoverySession`
 owns preview, explicit execution, cancellation, partial counts and selection revalidation;
 it never changes local persistence. `AppleHealthRecoveryClient` performs narrowly scoped
@@ -386,7 +401,7 @@ A completed draft ignores repeated submissions. No Health work is created.
 Logging needs the initial synced preferences, but no network for subsequent local
 saves. Cloud delivery and physical offline/reconnect acceptance remain #216 checks.
 
-Both widget extensions compile the shared `Resources/WidgetAssets.xcassets` catalog.
+Both widget extensions compile the shared `Shared/Resources/WidgetAssets.xcassets` catalog.
 The catalog retains a small Watch-specific bitmap rendition for shared use; the
 current Watch drop is drawn as a vector outline with quarter-step fills and a subtle
 S-curve. The iPhone app target excludes this extension-only catalog.
@@ -471,7 +486,7 @@ Watch store are not connected to diagnostic operations. See the
 
 ### Shared-history write boundary (#176)
 
-`Persistence/SharedHistoryWrites.swift` binds an explicitly supplied history/local-Health
+`iPhone/Persistence/SharedHistoryWrites.swift` binds an explicitly supplied history/local-Health
 pair to one owned `HealthExportCoordinator` with `.incompleteReplica` semantics. It
 reuses the separate-store create and deletion transactions; callers cannot select
 absence-as-deletion or automatic history purge. Creation rejects any existing UUID,

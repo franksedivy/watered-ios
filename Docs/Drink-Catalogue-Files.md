@@ -1,6 +1,6 @@
 # Drink Catalogue Files
 
-The app loads `Watered/Watered/Resources/DrinkCatalogue/Manifest.json` and the
+The app loads `Watered/Shared/Resources/DrinkCatalogue/Manifest.json` and the
 category JSON files listed in it. Xcode copies this directory into the app bundle
 as a folder resource. Files are not discovered by scanning the directory.
 
