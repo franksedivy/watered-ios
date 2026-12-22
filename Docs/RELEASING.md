@@ -23,14 +23,15 @@ Release checklist agreed on 6 November 2026. Signing/upload automation and the d
 
 - [ ] Agree the version, build number and tag convention. Inspect the app target's settings rather than confusing test-target versions with the product version.
 - [ ] Set the shared marketing version deliberately in the project settings, then verify the final candidate. Builds increment automatically as described below; neither a version change nor a build authorizes publication.
-- [ ] Draft release notes from completed, verified changes. Link related issues/PRs and describe known limitations.
-- [ ] Update README status and affected docs to reflect the candidate accurately.
+- [ ] Write `Docs/releases/<version>-release-notes.md` from completed, verified changes. Follow the [0.7 example](releases/0.7-release-notes.md) with a short introduction, a heading for each main area and concise bullets describing what changed. Finish with verification highlights and known limitations, linking relevant issues and PRs.
+- [ ] Update the README status and milestone list, link the release notes and refresh affected documentation.
 - [ ] Obtain explicit agreement for the merge and for the intended publication/distribution action. Review approval alone does not imply both.
 
 ## Publish and confirm
 
 - [ ] Merge only the agreed candidate and identify the resulting revision.
 - [ ] Create the agreed tag/GitHub release against the intended revision when authorized.
+- [ ] When publishing or updating a GitHub release, copy the approved Markdown notes into its description, omitting the top-level title that GitHub displays separately. Read back the saved description and verify it matches the file, including headings, bullets and links.
 - [ ] For TestFlight/App Store, confirm signing account, destination and responsible person before archiving/uploading. Record the build identifier and submission result.
 - [ ] Verify the resulting release or build is actually available. Uploaded, processing, submitted, approved and live are different states.
 - [ ] Close the milestone only when its completion criteria are satisfied; move deferred issues explicitly.
