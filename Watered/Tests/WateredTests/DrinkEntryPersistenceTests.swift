@@ -16,7 +16,7 @@ struct DrinkEntryPersistenceTests {
     @Test func removedMineralWaterRemainsInSavedHistoryButNotRecents() throws {
         let container = try ModelContainer(
             for: PersistentDrinkEntry.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = ModelContext(container)
         context.autosaveEnabled = false
@@ -60,7 +60,7 @@ struct DrinkEntryPersistenceTests {
     @Test func savingDrinkPersistsItsValues() throws {
         let container = try ModelContainer(
            for: PersistentDrinkEntry.self,
-           configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = ModelContext(container)
         context.autosaveEnabled = false
@@ -102,7 +102,7 @@ struct DrinkEntryPersistenceTests {
     @Test func failedSavePreservesPreviouslySavedDrink() throws {
         let container = try ModelContainer(
             for: PersistentDrinkEntry.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = ModelContext(container)
         context.autosaveEnabled = false
@@ -154,7 +154,7 @@ struct DrinkEntryPersistenceTests {
     @Test func deletingOneDrinkPreservesIdenticalDrink() throws {
         let container = try ModelContainer(
             for: PersistentDrinkEntry.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = ModelContext(container)
         context.autosaveEnabled = false
@@ -208,7 +208,7 @@ struct DrinkEntryPersistenceTests {
         let container = try ModelContainer(
             for: PersistentDrinkEntry.self,
             PersistentAppSettings.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = ModelContext(container)
         context.autosaveEnabled = false
@@ -272,7 +272,7 @@ struct DrinkEntryPersistenceTests {
         let container = try ModelContainer(
             for: PersistentDrinkEntry.self,
             PersistentAppSettings.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = ModelContext(container)
         context.autosaveEnabled = false
@@ -342,7 +342,7 @@ struct DrinkEntryPersistenceTests {
         let container = try ModelContainer(
             for: PersistentDrinkEntry.self,
             PersistentAppSettings.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = ModelContext(container)
         context.autosaveEnabled = false
@@ -393,7 +393,7 @@ struct DrinkEntryPersistenceTests {
     @Test func savingDrinkPreservesCatalogueSnapshot() throws {
         let container = try ModelContainer(
             for: PersistentDrinkEntry.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = ModelContext(container)
         context.autosaveEnabled = false
