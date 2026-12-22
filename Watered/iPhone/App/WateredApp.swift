@@ -15,6 +15,7 @@ struct WateredApp: App {
     @State private var widgetPublication: WidgetPublicationCoordinator?
     @State private var sharedHistoryWrites: SharedHistoryWrites?
     @State private var healthExport: HealthExportCoordinator
+    @State private var reminders: HydrationReminderController?
     @State private var healthAuthorization: HealthAuthorizationController
 
     // MARK: - Dependencies
@@ -112,6 +113,7 @@ struct WateredApp: App {
         _sharedHistoryWrites = State(initialValue: boundary)
         _widgetPublication = State(initialValue: usesIsolatedStorage ? nil : .production())
         _healthExport = State(initialValue: worker)
+        _reminders = State(initialValue: usesIsolatedStorage ? nil : HydrationReminderController())
         _healthAuthorization = State(initialValue: HealthAuthorizationController(client: healthClient))
         catalogueResult = Result { try DrinkCatalogueLoader().load() }
 
@@ -170,8 +172,11 @@ struct WateredApp: App {
             .environment(widgetPublication)
             .environment(healthExport)
             .environment(healthAuthorization)
+            .environment(reminders)
             .onChange(of: scenePhase, initial: true) { _, phase in
-                if phase == .active { healthAuthorization.refreshAuthorization() }
+                guard phase == .active else { return }
+                healthAuthorization.refreshAuthorization()
+                Task { await reminders?.refresh() }
             }
         }
         .modelContainer(stores.history)
