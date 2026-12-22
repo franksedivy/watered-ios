@@ -3,9 +3,13 @@ The hydration tracker Apple forgot. Realistic drink textures and playful fluid d
 
 ## Current Status
 
-Watered includes local drink logging, a 60-drink catalogue, optional Apple Health export and iPhone widgets. The **0.6 internal checkpoint is complete**; see the [release notes](Docs/releases/0.6-release-notes.md) and [verification record](Docs/releases/0.6-evidence.md) for delivered scope and known limitations.
+**0.7 — Watch App & iCloud sync is in development.** [Release verification](https://github.com/franksedivy/watered-ios/issues/216) is still open.
 
-**0.7 — Watch App & iCloud sync is in development.** Follow the [release verification issue](https://github.com/franksedivy/watered-ios/issues/216) for progress and remaining work, and [Architecture](Docs/ARCHITECTURE.md) for the current implementation.
+On iPhone, choose from 60 drinks, track daily progress with widgets and select which drinks appear on Apple Watch. On Watch, open Today from the circular complication, review today’s drinks and log offline once your settings have synced.
+
+Private iCloud sync shares history and settings across devices. A new iPhone can recover data that reached iCloud. Optional Apple Health export applies only to eligible drinks logged on the exporting iPhone. Watch entries and restored history never trigger exports.
+
+The [0.6 internal checkpoint](Docs/releases/0.6-release-notes.md) is complete. Its [verification record](Docs/releases/0.6-evidence.md) covers the checks and known limitations for that build.
 
 ## Getting Started
 Use Xcode 27.3 with both iOS and watchOS 27.3 SDKs. See [setup](CONTRIBUTING.md#setup) for destinations and sync environments.
@@ -49,6 +53,8 @@ Repository guidance:
 
 The wiki explains how the app works, with a complete drink reference, calculations and historical decisions. Detailed research, implementation guidance, development workflow and recorded verification live in the repository.
 
+- [Watch app & Widgets](https://github.com/franksedivy/watered-ios/wiki/Watch-app-%26-Widgets)
+- [Analytics & Privacy](https://github.com/franksedivy/watered-ios/wiki/Analytics-And-Privacy)
 - [Architecture Overview](https://github.com/franksedivy/watered-ios/wiki/Architecture-Overview)
 - [Decision Log](https://github.com/franksedivy/watered-ios/wiki/Decision-Log)
 - [Hydration data](https://github.com/franksedivy/watered-ios/wiki/Hydration-Data)

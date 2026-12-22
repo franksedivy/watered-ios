@@ -38,6 +38,18 @@ Complete these checks when creating any PR, including drafts, and recheck them w
 
 Read back the saved metadata before reporting completion. Briefly identify any intentionally unset fields or permission limitations. Metadata completion does not authorize a merge or release.
 
+## SwiftUI view organisation
+
+Within a parent SwiftUI view, prefer:
+
+1. Inputs and owned state.
+2. Derived display data and appearance helpers.
+3. Body.
+4. Actions and child-view helpers.
+5. Previews.
+
+Keep small child views simple and use only the sections they need.
+
 ## Repetitive checks and formatting
 
 Agree a small, consistent set of formatting rules and automate their checking rather than repeatedly debating style in reviews. Formatter selection, configuration and CI integration remain follow-up implementation work; this document does not establish that tooling is installed.
