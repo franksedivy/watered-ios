@@ -172,6 +172,12 @@ published Development store on later Debug launches. Device procedures are in
 [Earlier fixture evidence](review/176/development-cloudkit-evidence.md) remains
 available for reference.
 
+## Daily hydration reminders (#257)
+
+The iPhone [scheduler](../Watered/iPhone/Reminders/HydrationReminderScheduler.swift) uses three stable request IDs and repeating local calendar times (08:00, 13:00 and 20:00). Goal progress has no effect. Cancellation and failed scheduling remove only those pending IDs, including any earlier schedule.
+
+The caller (#258) owns permission, opt-in and reconciliation and must await scheduling before starting another change. [Scheduler tests](../Watered/Tests/WateredTests/HydrationReminderSchedulerTests.swift) check request content, calendar matching across clock and zone changes, replacement and cleanup. Actual delivery requires device verification (#260).
+
 ## Settings and goal history
 
 SwiftData stores drink entries, app settings and goal-change records. `PersistentAppSettings` declares schema defaults for all required fields; its explicit initializer still captures locale-aware first-run settings and supplied preferences. Existing rows retain their saved values through automatic store opening; no custom migration or reset is introduced by this defaults change. `AppSettingsPersistence.loadOrCreate` creates first-run settings and a baseline goal record together. Profile edits use a draft; dismissal saves the final changed goal once. Unchanged goals create no additional record. A failed goal save preserves the applied goal.
