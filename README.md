@@ -3,13 +3,9 @@ The hydration tracker Apple forgot. Realistic drink textures and playful fluid d
 
 ## Current Status
 
-**0.7 — Watch App & iCloud sync is in development.** [Release verification](https://github.com/franksedivy/watered-ios/issues/216) is still open.
+**Watered 0.7 has passed [release verification](https://github.com/franksedivy/watered-ios/issues/216).** You can now check progress from your Apple Watch face and log drinks offline after the first settings sync. Private iCloud sync keeps your history, goal and display units in step across devices.
 
-On iPhone, choose from 60 drinks, track daily progress with widgets and select which drinks appear on Apple Watch. On Watch, open Today from the circular complication, review today’s drinks and log offline once your settings have synced.
-
-Private iCloud sync shares history and settings across devices. A new iPhone can recover data that reached iCloud. Optional Apple Health export applies only to eligible drinks logged on the exporting iPhone. Watch entries and restored history never trigger exports.
-
-The [0.6 internal checkpoint](Docs/releases/0.6-release-notes.md) is complete. Its [verification record](Docs/releases/0.6-evidence.md) covers the checks and known limitations for that build.
+Choose which drinks appear on Watch from the 60-drink catalogue on iPhone. Optional Apple Health export applies only to eligible drinks logged on that iPhone. See the [0.7 release notes](Docs/releases/0.7-release-notes.md) for setup and known limitations.
 
 ## Getting Started
 Use Xcode 27.3 with both iOS and watchOS 27.3 SDKs. See [setup](CONTRIBUTING.md#setup) for destinations and sync environments.
@@ -72,7 +68,7 @@ You can also read about the overall progress in my [Design Engineer's diary](htt
 - `0.4` [Persistence & Analytics](https://github.com/franksedivy/watered-ios/milestone/4), [Release notes](https://github.com/franksedivy/watered-ios/releases/tag/0.4_Persistence-and-analytics)
 - `0.5` [Drink Catalogue & Apple Health](https://github.com/franksedivy/watered-ios/milestone/5) — [release notes](Docs/releases/0.5-release-notes.md)
 - `0.6` [iOS Widget](https://github.com/franksedivy/watered-ios/milestone/6) — [internal checkpoint notes](Docs/releases/0.6-release-notes.md)
-- `0.7` [Watch App & iCloud sync](https://github.com/franksedivy/watered-ios/milestone/7)
+- `0.7` [Watch App & iCloud sync](https://github.com/franksedivy/watered-ios/milestone/7) — [release notes](Docs/releases/0.7-release-notes.md)
 - `0.8` [Polish And App Foundations](https://github.com/franksedivy/watered-ios/milestone/8)
 - `0.9` [Detailed UI pass](https://github.com/franksedivy/watered-ios/milestone/9)
 - `1.0` [Launch](https://github.com/franksedivy/watered-ios/milestone/10)
