@@ -21,7 +21,7 @@ struct AppSettingsPersistenceTests {
         let container = try ModelContainer(
             for: PersistentAppSettings.self,
             PersistentHydrationGoalChange.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = container.mainContext
         let defaults = AppSettings.defaults(for: Locale(identifier: "en_GB"))
@@ -74,7 +74,7 @@ struct AppSettingsPersistenceTests {
         let container = try ModelContainer(
            for: PersistentAppSettings.self,
            PersistentHydrationGoalChange.self,
-           configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = container.mainContext
         let defaults = AppSettings.defaults(for: Locale(identifier: "en_GB"))
@@ -139,7 +139,7 @@ struct AppSettingsPersistenceTests {
         let container = try ModelContainer(
             for: PersistentAppSettings.self,
             PersistentHydrationGoalChange.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = container.mainContext
         let defaults = AppSettings.defaults(for: Locale(identifier: "en_GB"))
@@ -197,7 +197,7 @@ struct AppSettingsPersistenceTests {
         let container = try ModelContainer(
             for: PersistentAppSettings.self,
             PersistentHydrationGoalChange.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = container.mainContext
         let initialDate = Date(timeIntervalSince1970: 1000)
@@ -320,7 +320,7 @@ struct AppSettingsPersistenceTests {
         let container = try ModelContainer(
             for: PersistentAppSettings.self,
             PersistentHydrationGoalChange.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = ModelContext(container)
         context.autosaveEnabled = false
@@ -379,7 +379,7 @@ struct AppSettingsPersistenceTests {
         let container = try ModelContainer(
             for: PersistentAppSettings.self,
             PersistentHydrationGoalChange.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = ModelContext(container)
         context.autosaveEnabled = false
@@ -436,7 +436,7 @@ struct AppSettingsPersistenceTests {
         let container = try ModelContainer(
             for: PersistentAppSettings.self,
             PersistentHydrationGoalChange.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = ModelContext(container)
         context.autosaveEnabled = false
@@ -500,7 +500,7 @@ struct AppSettingsPersistenceTests {
             for: PersistentAppSettings.self,
             PersistentHydrationGoalChange.self,
             PersistentDrinkEntry.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         )
         let context = ModelContext(container)
         context.autosaveEnabled = false

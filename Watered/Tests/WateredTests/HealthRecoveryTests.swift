@@ -151,7 +151,8 @@ struct HealthRecoveryTests {
 
     @Test func selectionExcludesIneligibleRecordsAndKeepsLocalDatabaseUnchanged() async throws {
         let schema = Schema([PersistentDrinkEntry.self, PersistentHealthExport.self, PersistentHealthSyncPreference.self])
-        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
+        let container = try ModelContainer(for: schema,
+            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         let context = ModelContext(container)
         let preference = PersistentHealthSyncPreference()
         preference.isEnabled = false
@@ -209,7 +210,8 @@ struct HealthRecoveryTests {
 
     @Test func recoveryGateDefersOrdinaryWorkerWithoutChangingPreference() async throws {
         let schema = Schema([PersistentDrinkEntry.self, PersistentHealthExport.self, PersistentHealthSyncPreference.self])
-        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
+        let container = try ModelContainer(for: schema,
+            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         let worker = HealthExportCoordinator(client: FakeHealthKitClient())
         worker.attach(to: container)
         #expect(worker.beginRecovery())

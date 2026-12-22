@@ -10,8 +10,8 @@ struct HealthExportTests {
 
     private func container(url: URL? = nil) throws -> ModelContainer {
         let schema = Schema([PersistentDrinkEntry.self, PersistentHealthExport.self, PersistentHealthSyncPreference.self])
-        let configuration = url.map { ModelConfiguration(schema: schema, url: $0) }
-            ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let configuration = url.map { ModelConfiguration(schema: schema, url: $0, cloudKitDatabase: .none) }
+            ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         return try ModelContainer(for: schema, configurations: configuration)
     }
 
@@ -326,7 +326,8 @@ struct HealthExportTests {
         let original = entry()
         do {
             let schema = Schema([PersistentDrinkEntry.self])
-            let old = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url))
+            let old = try ModelContainer(for: schema,
+                configurations: ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none))
             try DrinkEntryPersistence.save(original, in: ModelContext(old))
         }
         let upgraded = try container(url: url)
@@ -592,7 +593,8 @@ struct HealthExportTests {
     @Test func bulkResetIsAtomicAndPreservesOlderCleanupSettingsAndGoalHistory() async throws {
         let schema = Schema([PersistentDrinkEntry.self, PersistentHealthExport.self, PersistentHealthSyncPreference.self,
                              PersistentAppSettings.self, PersistentHydrationGoalChange.self])
-        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
+        let container = try ModelContainer(for: schema,
+            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         let client = TestExportClient()
         try enable(container)
         try save(entry(caffeine: 0, abv: nil), in: container, client: client)

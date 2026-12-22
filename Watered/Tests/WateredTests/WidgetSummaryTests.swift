@@ -84,7 +84,7 @@ struct WidgetSummaryTests {
 
     @Test func committedSettingsReadDoesNotCreateHistory() throws {
         let container = try ModelContainer(for: PersistentAppSettings.self, PersistentHydrationGoalChange.self,
-                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         let context = container.mainContext
         let record = try AppSettingsPersistence.loadOrCreate(defaults: settings(), in: context, at: now)
         _ = try AppSettingsPersistence.saveGoal(settings(goal: 2500).dailyHydrationGoal, source: .manual,

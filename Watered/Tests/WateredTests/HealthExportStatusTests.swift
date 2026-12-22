@@ -38,7 +38,8 @@ struct HealthExportStatusTests {
     @Test func failedPreferenceCommitPreservesOptInAndDoesNotRequestPermission() throws {
         enum Failure: Error { case save }
         let schema = Schema([PersistentDrinkEntry.self, PersistentHealthExport.self, PersistentHealthSyncPreference.self])
-        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
+        let container = try ModelContainer(for: schema,
+            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         let client = FakeHealthKitClient(statuses: [.water: .authorized])
         let coordinator = HealthExportCoordinator(client: client, beforeSave: { throw Failure.save })
         coordinator.attach(to: container)
@@ -54,7 +55,8 @@ struct HealthExportStatusTests {
     // THEN only committed off-to-on transitions emit an event, after the enabled preference is readable.
     @Test func enablementAnalyticsFollowCommittedTransitionsOnly() throws {
         let schema = Schema([PersistentDrinkEntry.self, PersistentHealthExport.self, PersistentHealthSyncPreference.self])
-        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
+        let container = try ModelContainer(for: schema,
+            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         let coordinator = HealthExportCoordinator(client: FakeHealthKitClient())
         coordinator.attach(to: container)
         let analytics = HealthPreferenceAnalyticsRecorder()
@@ -77,7 +79,8 @@ struct HealthExportStatusTests {
     @Test func failedEnablementEmitsNothingAndSuccessfulRetryEmitsOnce() throws {
         enum Failure: Error { case save }
         let schema = Schema([PersistentDrinkEntry.self, PersistentHealthExport.self, PersistentHealthSyncPreference.self])
-        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
+        let container = try ModelContainer(for: schema,
+            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         var shouldFail = true
         let coordinator = HealthExportCoordinator(client: FakeHealthKitClient(), beforeSave: {
             if shouldFail { throw Failure.save }
@@ -96,7 +99,8 @@ struct HealthExportStatusTests {
     // THEN a completed processing pass advances the presentation revision and clears its processing state.
     @Test func completedPassAdvancesPresentationRevision() async throws {
         let schema = Schema([PersistentDrinkEntry.self, PersistentHealthExport.self, PersistentHealthSyncPreference.self])
-        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true))
+        let container = try ModelContainer(for: schema,
+            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         let coordinator = HealthExportCoordinator(client: FakeHealthKitClient())
         coordinator.attach(to: container)
         let revision = coordinator.progressRevision

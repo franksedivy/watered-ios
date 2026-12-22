@@ -64,7 +64,7 @@ struct ReviewedMilkEstimateTests {
         let catalogue = try DrinkCatalogueLoader().load()
         let resolver = try DrinkCatalogueSnapshotResolver(catalogue: catalogue)
         let container = try ModelContainer(for: PersistentDrinkEntry.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         let context = ModelContext(container)
         context.autosaveEnabled = false
         let oldSnapshot = DrinkCatalogueSnapshot(drinkID: "milk", drinkName: "Previously recorded milk",
