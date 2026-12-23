@@ -7,6 +7,7 @@ import UserNotifications
 struct HydrationReminderControllerTests {
     private let suite = UUID().uuidString
     private let client = ReminderClientSpy()
+    private let analytics = ReminderAnalyticsRecorder()
 
     private func controller() throws -> HydrationReminderController {
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -20,17 +21,18 @@ struct HydrationReminderControllerTests {
         #expect(!model.isEnabled && model.status == .off)
         #expect(client.prompts == 0 && client.pending.isEmpty)
 
-        await model.setEnabledFromUserAction(true)
+        await model.setEnabledFromUserAction(true, analytics: analytics)
         #expect(model.status == .active && client.pending.count == 3)
         client.pending.removeAll()
         let relaunched = try controller()
         #expect(relaunched.isEnabled && relaunched.status == .checking)
         await relaunched.refresh()
         #expect(relaunched.status == .active && client.pending.count == 3)
-        await relaunched.setEnabledFromUserAction(false)
+        await relaunched.setEnabledFromUserAction(false, analytics: analytics)
         #expect(client.pending.isEmpty && relaunched.status == .off)
         let disabled = try controller()
         await disabled.refresh()
+        #expect(analytics.events == [.dailyRemindersEnabled])
         #expect(!disabled.isEnabled && client.pending.isEmpty && client.prompts == 1)
     }
 
@@ -38,7 +40,7 @@ struct HydrationReminderControllerTests {
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
         client.response = .denied
         let model = try controller()
-        await model.setEnabledFromUserAction(true)
+        await model.setEnabledFromUserAction(true, analytics: analytics)
         #expect(model.status == .denied && client.pending.isEmpty)
         let restored = try controller()
         await restored.refresh()
@@ -49,6 +51,7 @@ struct HydrationReminderControllerTests {
         client.permission = .denied
         await restored.refresh()
         #expect(restored.status == .denied && restored.isEnabled && client.pending.isEmpty)
+        #expect(analytics.events.isEmpty)
         #expect(client.prompts == 1)
     }
 
@@ -56,16 +59,19 @@ struct HydrationReminderControllerTests {
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
         let model = try controller()
         client.response = nil
-        await model.setEnabledFromUserAction(true)
+        await model.setEnabledFromUserAction(true, analytics: analytics)
         #expect(model.status == .permissionFailed)
         await model.refresh()
         #expect(model.status == .needsPermission && client.prompts == 1)
         client.permission = .authorized
         client.failAdd = true
-        await model.refresh()
+        await model.setEnabledFromUserAction(true, analytics: analytics)
+        #expect(analytics.events.isEmpty)
         #expect(model.isEnabled && model.status == .schedulingFailed && client.pending.isEmpty)
         client.failAdd = false
+        await model.setEnabledFromUserAction(true, analytics: analytics)
         await model.refresh()
+        #expect(analytics.events == [.dailyRemindersEnabled])
         #expect(model.status == .active && client.prompts == 1)
     }
 
@@ -74,13 +80,20 @@ struct HydrationReminderControllerTests {
         let model = try controller()
         let (started, signal) = AsyncStream<Void>.makeStream()
         client.onAdd = { signal.yield() }
-        let enable = Task { await model.setEnabledFromUserAction(true) }
+        let enable = Task { await model.setEnabledFromUserAction(true, analytics: analytics) }
         for await _ in started { break }
         Task { client.resumeAdd?() }
-        await model.setEnabledFromUserAction(false)
+        await model.setEnabledFromUserAction(false, analytics: analytics)
         await enable.value
+        #expect(analytics.events.isEmpty)
         #expect(model.status == .off && client.pending.isEmpty)
     }
+}
+
+@MainActor
+private final class ReminderAnalyticsRecorder: AnalyticsClient {
+    var events: [AnalyticsEvent] = []
+    func track(_ event: AnalyticsEvent) { events.append(event) }
 }
 
 @MainActor

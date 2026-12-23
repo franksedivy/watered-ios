@@ -28,6 +28,7 @@ struct ProfileView: View {
 
     var analytics: any AnalyticsClient = NoOpAnalyticsClient()
 
+    @Environment(HydrationReminderController.self) private var reminders: HydrationReminderController?
     @State private var watchPairing = WatchPairingObserver.shared
     @Environment(\.scenePhase) private var scenePhase
 
@@ -119,6 +120,9 @@ struct ProfileView: View {
                     }
                     .accessibilityIdentifier("dailyHydrationGoalStepper")
                     .accessibilityHint("Changes the daily hydration goal used by Today.")
+                }
+                if let reminders {
+                    HydrationReminderSection(controller: reminders, analytics: analytics)
                 }
                 Section("Syncing") {
                     if watchPairing.isPaired {

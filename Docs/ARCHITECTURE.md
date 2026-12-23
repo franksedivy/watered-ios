@@ -172,13 +172,15 @@ published Development store on later Debug launches. Device procedures are in
 [Earlier fixture evidence](review/176/development-cloudkit-evidence.md) remains
 available for reference.
 
-## Daily hydration reminders (#257, #258)
+## Daily hydration reminders (#257, #258, #259)
 
 The iPhone [scheduler](../Watered/iPhone/Reminders/HydrationReminderScheduler.swift) uses three stable request IDs and repeating local calendar times (08:00, 13:00 and 20:00). Goal progress has no effect. Cancellation and failed scheduling remove only those pending IDs, including any earlier schedule.
 
 The app-owned [controller](../Watered/iPhone/Reminders/HydrationReminderController.swift) stores opt-in in iPhone UserDefaults (off by default), outside synced settings. Only an explicit enable can prompt. Launch and foreground refreshes silently reapply the latest intent, serialising changes with any ongoing scheduling. Isolated launches skip the live controller. Drink logging never waits for reminders.
 
-Permission denial, revocation or scheduling failure leaves opt-in intact. The settings UI can distinguish this intent from `status == .active`, which means iOS authorised notifications and accepted all three requests. Delivery still depends on system settings and Focus.
+Permission denial, revocation or scheduling failure leaves opt-in intact. The [Profile section](../Watered/iPhone/Views/Profile/HydrationReminderSection.swift) shows the requested switch value immediately, then switches off on failure and offers Notification Settings or retry. Silent foreground checks keep the previous state visible until they finish. [Simulator captures](review/259/README.md) show the three main states. The controller reports `status == .active`, which means iOS authorised notifications and accepted all three requests. Delivery still depends on system settings and Focus.
+
+Profile reports the property-free `daily_reminders_enabled` event once when an explicit enable or retry activates the routine. Automatic restoration, denial, failure and cancellation emit no analytics. Debug logs user requests and changed outcomes locally through `wateredLog`. Release discards both analytics and diagnostics.
 
 [Controller tests](../Watered/Tests/WateredTests/HydrationReminderControllerTests.swift) cover permission, restoration and overlapping changes. [Scheduler tests](../Watered/Tests/WateredTests/HydrationReminderSchedulerTests.swift) check request content, calendar matching across clock and zone changes, replacement and cleanup. Actual delivery requires device verification (#260).
 
