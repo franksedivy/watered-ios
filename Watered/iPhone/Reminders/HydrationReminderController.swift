@@ -45,7 +45,12 @@ final class HydrationReminderController {
     // MARK: - User and lifecycle events
 
     /// Only an explicit enable may present the system permission sheet.
-    func setEnabledFromUserAction(_ enabled: Bool) async {
+    /// - Parameters:
+    ///   - enabled: The requested preference, including an explicit retry when paused.
+    ///   - analytics: Receives a single event if this action activates the routine.
+    func setEnabledFromUserAction(_ enabled: Bool, analytics: any AnalyticsClient) async {
+        pendingEnableAnalytics = enabled && status != .active ? analytics : nil
+        wateredLog(enabled ? "Reminders: enable requested" : "Reminders: disabled, cancellation requested")
         defaults.set(enabled, forKey: Self.preferenceKey)
         isEnabled = enabled
         await reconcile(allowPrompt: enabled)
@@ -60,6 +65,7 @@ final class HydrationReminderController {
 
     // A permission sheet can reactivate the scene while an add is still in flight.
     // Finish each scheduler operation before applying the latest intent.
+    @ObservationIgnored private var pendingEnableAnalytics: (any AnalyticsClient)?
     @ObservationIgnored private var currentUpdate: Task<Void, Never>?
     @ObservationIgnored private var needsUpdate = false
     @ObservationIgnored private var promptRequested = false
@@ -67,7 +73,9 @@ final class HydrationReminderController {
     private func reconcile(allowPrompt: Bool) async {
         needsUpdate = true
         promptRequested = promptRequested || allowPrompt
-        status = isEnabled ? .checking : .off
+        // Preserve the last visible outcome during silent foreground checks.
+        if allowPrompt { status = .checking }
+        if !isEnabled { status = .off }
         if let currentUpdate {
             await currentUpdate.value
             return
@@ -79,7 +87,14 @@ final class HydrationReminderController {
                 let prompt = promptRequested
                 promptRequested = false
                 let result = await applyPreference(allowPrompt: prompt)
-                if !needsUpdate { status = result }
+                if !needsUpdate {
+                    status = result
+                    #if DEBUG
+                    logOutcome(result)
+                    #endif
+                    if result == .active { pendingEnableAnalytics?.track(.dailyRemindersEnabled) }
+                    pendingEnableAnalytics = nil
+                }
             }
             currentUpdate = nil
         }
@@ -115,4 +130,30 @@ final class HydrationReminderController {
             return .schedulingFailed
         }
     }
+
+    #if DEBUG
+    // MARK: - Diagnostics
+
+    // Suppress repeated outcomes from silent foreground refreshes.
+    @ObservationIgnored private var lastOutcome: Status = .off
+
+    private func logOutcome(_ result: Status) {
+        guard pendingEnableAnalytics != nil || result != lastOutcome else { return }
+        defer { lastOutcome = result }
+        let hadPermission = lastOutcome == .active || lastOutcome == .schedulingFailed
+        switch result {
+        case .active, .schedulingFailed:
+            if !hadPermission { wateredLog("Reminders: notification permission granted") }
+            wateredLog(result == .active ? "Reminders: 3 daily reminders scheduled" : "Reminders: scheduling failed")
+        case .denied:
+            wateredLog(hadPermission ? "Reminders: permission revoked" : "Reminders: notification permission denied")
+        case .permissionFailed:
+            wateredLog("Reminders: permission request failed")
+        case .needsPermission:
+            wateredLog("Reminders: notification permission required")
+        case .off, .checking:
+            break
+        }
+    }
+    #endif
 }

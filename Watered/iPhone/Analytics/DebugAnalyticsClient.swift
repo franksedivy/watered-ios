@@ -26,6 +26,8 @@ struct DebugAnalyticsClient: AnalyticsClient {
             wateredLog("Analytics: apple_health_permissions_review_tapped")
         case .appleHealthSyncEnabled:
             wateredLog("Analytics: apple_health_sync_enabled")
+        case .dailyRemindersEnabled:
+            wateredLog("Analytics: daily_reminders_enabled")
         case .drinkAdded(let method):
             wateredLog("Analytics: drink_added | method: \(method.rawValue)")
         }

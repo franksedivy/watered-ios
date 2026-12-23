@@ -25,6 +25,9 @@ nonisolated enum AnalyticsEvent: Equatable {
     /// Counts enablement actions, not unique people or successful Health exports.
     case appleHealthSyncEnabled
 
+    /// An explicit enable or retry activated the daily routine. No permission or schedule properties.
+    case dailyRemindersEnabled
+
     /// A drink was successfully saved.
     ///
     /// - Parameter method: Whether the user submitted the form or tapped a recent drink.

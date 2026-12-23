@@ -45,6 +45,12 @@ Use [Apple's Human Interface Guidelines: Design principles](https://developer.ap
 
 These principles guide tradeoffs rather than mandate a particular visual style. Native foundations leave room for Watered's character. Accessibility and dependable behaviour remain part of the design when exploring that character.
 
+### Respond immediately and recover clearly
+
+Assume the action will succeed. Show the requested change as soon as the person taps and keep the layout stable while the work finishes. If it fails, explain what happened and restore the previous state or show a clear error state with a way to recover.
+
+For example, switch daily reminders on immediately. If permission is denied, switch them back off and explain how to allow notifications in Settings. Keep this immediate feedback separate from confirmed changes to stored data and success analytics.
+
 ## Engineering principles
 
 ### Model the behaviour before wiring the interface
