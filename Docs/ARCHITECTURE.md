@@ -172,11 +172,15 @@ published Development store on later Debug launches. Device procedures are in
 [Earlier fixture evidence](review/176/development-cloudkit-evidence.md) remains
 available for reference.
 
-## Daily hydration reminders (#257)
+## Daily hydration reminders (#257, #258)
 
 The iPhone [scheduler](../Watered/iPhone/Reminders/HydrationReminderScheduler.swift) uses three stable request IDs and repeating local calendar times (08:00, 13:00 and 20:00). Goal progress has no effect. Cancellation and failed scheduling remove only those pending IDs, including any earlier schedule.
 
-The caller (#258) owns permission, opt-in and reconciliation and must await scheduling before starting another change. [Scheduler tests](../Watered/Tests/WateredTests/HydrationReminderSchedulerTests.swift) check request content, calendar matching across clock and zone changes, replacement and cleanup. Actual delivery requires device verification (#260).
+The app-owned [controller](../Watered/iPhone/Reminders/HydrationReminderController.swift) stores opt-in in iPhone UserDefaults (off by default), outside synced settings. Only an explicit enable can prompt. Launch and foreground refreshes silently reapply the latest intent, serialising changes with any ongoing scheduling. Isolated launches skip the live controller. Drink logging never waits for reminders.
+
+Permission denial, revocation or scheduling failure leaves opt-in intact. The settings UI can distinguish this intent from `status == .active`, which means iOS authorised notifications and accepted all three requests. Delivery still depends on system settings and Focus.
+
+[Controller tests](../Watered/Tests/WateredTests/HydrationReminderControllerTests.swift) cover permission, restoration and overlapping changes. [Scheduler tests](../Watered/Tests/WateredTests/HydrationReminderSchedulerTests.swift) check request content, calendar matching across clock and zone changes, replacement and cleanup. Actual delivery requires device verification (#260).
 
 ## Settings and goal history
 
