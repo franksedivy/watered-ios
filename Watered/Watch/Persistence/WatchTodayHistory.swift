@@ -53,6 +53,7 @@ struct WatchTodayHistory {
 struct WatchTodayRefresh {
     enum Trigger: String {
         case activation, dayChange = "day change", localSave = "local save", `import`
+        case complication = "complication link"
     }
 
     enum Status: String {

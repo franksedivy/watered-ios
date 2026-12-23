@@ -21,7 +21,7 @@ struct WatchSyncedTodayView: View {
                         enabledDrinkIDs: history.settings.watchDrinkIDs,
                         showingSavedHistory: today.failedToRead,
                         drinks: history.drinks(on: timeline.date),
-                        historyContainer: container, onSave: { reload(.localSave) })
+                        historyContainer: container, onRefresh: reload)
                 }
             } else {
                 ContentUnavailableView(
@@ -94,7 +94,7 @@ struct WatchTodayView: View {
     private let enabledDrinkIDs: Set<String>
     private let drinks: [DrinkEntry]
     private let historyContainer: ModelContainer
-    private let onSave: () -> Void
+    private let onRefresh: (WatchTodayRefresh.Trigger) -> Void
 
     // MARK: - Initialisation
 
@@ -107,10 +107,10 @@ struct WatchTodayView: View {
     ///   - showingSavedHistory: Whether a failed refresh left the last successful read on screen.
     ///   - drinks: Visible entries for the same day as the snapshot, newest first.
     ///   - historyContainer: Local replica that receives offline saves.
-    ///   - onSave: Reloads committed history after a save or a complication link back to Today.
+    ///   - onRefresh: Reloads committed history after a save or a complication link back to Today.
     init(snapshot: HydrationSnapshot, displayUnit: LiquidUnit,
          enabledDrinkIDs: Set<String> = ["still-water"], showingSavedHistory: Bool,
-         drinks: [DrinkEntry], historyContainer: ModelContainer, onSave: @escaping () -> Void) {
+         drinks: [DrinkEntry], historyContainer: ModelContainer, onRefresh: @escaping (WatchTodayRefresh.Trigger) -> Void) {
         self.snapshot = snapshot
         self.showingSavedHistory = showingSavedHistory
         _draft = State(initialValue: WatchQuickLog(unit: displayUnit, enabledDrinkIDs: enabledDrinkIDs))
@@ -118,7 +118,7 @@ struct WatchTodayView: View {
         self.enabledDrinkIDs = enabledDrinkIDs
         self.drinks = drinks
         self.historyContainer = historyContainer
-        self.onSave = onSave
+        self.onRefresh = onRefresh
     }
 
     // MARK: - Presentation
@@ -152,9 +152,10 @@ struct WatchTodayView: View {
                 }
                 .onOpenURL { url in
                     guard WidgetRoute(url: url) == .today else { return }
+                    if isAdding { wateredLog("Watch | Add Drink | cancelled") }
                     isAdding = false
                     page = .overview
-                    onSave()
+                    onRefresh(.complication)
                 }
                 .toolbar {
                     if page == .drinks {
@@ -337,6 +338,9 @@ struct WatchTodayView: View {
         page = .overview
         if !isAdding {
             draft = WatchQuickLog(unit: displayUnit, enabledDrinkIDs: enabledDrinkIDs)
+            wateredLog("Watch | Add Drink | opened")
+        } else {
+            wateredLog("Watch | Add Drink | cancelled")
         }
         isAdding.toggle()
     }
@@ -349,11 +353,10 @@ struct WatchTodayView: View {
             guard try draft.save(catalogue: { try Self.catalogueResult.get() },
                                  persist: { try store.save($0) }) else { return }
             isAdding = false
-            onSave()
+            onRefresh(.localSave)
             WKInterfaceDevice.current().play(.success)
         } catch {
             failedToSave = true
-            wateredLog("Watch drink could not be saved; draft retained.")
         }
     }
 

@@ -31,6 +31,9 @@ final class WatchQuickLog {
     private(set) var savedEntry: DrinkEntry?
     /// Retry the same UUID, timestamp and facts until a drink or amount change invalidates them.
     private var pendingEntry: DrinkEntry?
+    #if DEBUG
+    @ObservationIgnored private var hasAttemptedSave = false
+    #endif
 
     /// Starts a draft using the preferences available when Add opens.
     ///
@@ -68,20 +71,53 @@ final class WatchQuickLog {
         }
     }
 
+    enum SaveEvent: String {
+        case submitted
+        case retry = "retry submitted"
+        case preparationFailed = "preparation failed, draft retained"
+        case persistenceFailed = "local save failed, draft retained"
+        case committed = "saved locally"
+    }
+
     /// Resolves shared catalogue facts once per selection and publishes success only after commit.
     /// A completed draft cannot create another entry, including during the return to Today.
     ///
     /// - Parameters:
     ///   - catalogue: Loads definitions only when the selection needs a new snapshot.
     ///   - persist: Must return only after local commit. Throw on failure to keep the draft available for retry.
+    ///   - log: Receives fixed diagnostics for this attempt.
     ///   - now: Supplies the creation and logging time, reused on retry until the selection changes.
     /// - Returns: True for a new commit, false if the draft already completed.
     /// - Throws: An unavailable selection, catalogue resolution error or persistence failure.
     @discardableResult
     func save(catalogue: () throws -> DrinkCatalogue,
               persist: (DrinkEntry) throws -> Void,
+              log: (SaveEvent) -> Void = { wateredLog("Watch | Add Drink | \($0.rawValue)") },
               now: () -> Date = Date.init) throws -> Bool {
         guard savedEntry == nil else { return false }
+        #if DEBUG
+        log(hasAttemptedSave ? .retry : .submitted)
+        hasAttemptedSave = true
+        #endif
+        do {
+            try prepare(catalogue: catalogue, now: now)
+        } catch {
+            log(.preparationFailed)
+            throw error
+        }
+        guard let entry = pendingEntry else { return false }
+        do {
+            try persist(entry)
+        } catch {
+            log(.persistenceFailed)
+            throw error
+        }
+        savedEntry = entry
+        log(.committed)
+        return true
+    }
+
+    private func prepare(catalogue: () throws -> DrinkCatalogue, now: () -> Date) throws {
         guard enabledDrinkIDs.contains(selectedDrinkID) else {
             throw DrinkCatalogueSnapshotResolver.ResolutionError.unavailableDrink(selectedDrinkID)
         }
@@ -93,9 +129,5 @@ final class WatchQuickLog {
             pendingEntry = DrinkEntry(amount: amount, date: date, createdAt: date,
                                      updatedAt: date, catalogueSnapshot: snapshot)
         }
-        guard let entry = pendingEntry else { return false }
-        try persist(entry)
-        savedEntry = entry
-        return true
     }
 }

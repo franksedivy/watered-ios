@@ -143,6 +143,40 @@ struct WatchQuickLogTests {
         #expect(draft.selectedAmount == 250)
     }
 
+    #if DEBUG
+    @Test func diagnosticsFollowCommitAndIgnoreRepeatSubmission() throws {
+        let store = try WatchLocalStore(inMemory: true)
+        let draft = WatchQuickLog(unit: .milliliters)
+        var events: [WatchQuickLog.SaveEvent] = []
+        func record(_ event: WatchQuickLog.SaveEvent) {
+            if event == .committed { #expect(draft.savedEntry != nil) }
+            events.append(event)
+        }
+
+        #expect(throws: Failure.self) {
+            try draft.save(catalogue: { throw Failure.interrupted },
+                           persist: { _ in Issue.record("Unexpected write") }, log: record)
+        }
+        #expect(events == [.submitted, .preparationFailed])
+        #expect(throws: Failure.self) {
+            try draft.save(catalogue: { try DrinkCatalogueLoader().load() },
+                           persist: { try store.save($0) { throw Failure.interrupted } }, log: record)
+        }
+        #expect(events.suffix(2) == [.retry, .persistenceFailed])
+        #expect(!events.contains(.committed))
+        #expect(try ModelContext(store.container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 0)
+
+        for _ in 0..<2 {
+            try draft.save(catalogue: { throw Failure.interrupted }, persist: {
+                try store.save($0)
+                #expect(!events.contains(.committed))
+            }, log: record)
+        }
+        #expect(events == [.submitted, .preparationFailed, .retry, .persistenceFailed, .retry, .committed])
+        #expect(try ModelContext(store.container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 1)
+    }
+    #endif
+
     // MARK: - Offline Storage
 
     @Test func actualQuickLogSurvivesDiskReopen() throws {
