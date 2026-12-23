@@ -27,6 +27,7 @@ struct WateredTabView: View {
 
     /// Owns session-only sheets, selected tab and the original draft entry route.
     @State private var navigation = WateredNavigationState()
+    @State private var diagnostics = HistoryDiagnostics()
 
     /// Runs after drink insertion and before persistence saves.
     private let beforeDrinkSave: () throws -> Void
@@ -190,8 +191,8 @@ struct WateredTabView: View {
                 wateredLog("Selected tab changed from \(previousTab.rawValue) to \(newTab.rawValue)")
             }
             .onAppear {
-                loadPersistedDrinkEntries()
-                loadPersistedAppSettings()
+                loadPersistedDrinkEntries(.appearance)
+                loadPersistedAppSettings(.appearance)
                 widgetPublication?.reconcile(in: modelContext.container)
             }
             .onChange(of: scenePhase, initial: true) { _, phase in
@@ -199,27 +200,29 @@ struct WateredTabView: View {
                 if let sharedHistoryWrites { sharedHistoryWrites.setActive(phase == .active) }
                 else { healthExport?.setActive(phase == .active) }
                 if phase == .active {
-                    refreshActiveCalendarDay()
-                    loadPersistedAppSettings()
+                    refreshActiveCalendarDay(.activation)
+                    loadPersistedAppSettings(.activation)
                     widgetPublication?.reconcile(in: modelContext.container)
                 } else {
                     widgetPublication?.flushReload()
                 }
             }
-            .onChange(of: sharedHistoryWrites?.importRevision) {
-                loadPersistedDrinkEntries()
-                loadImportedAppSettings()
+            .onChange(of: sharedHistoryWrites?.importRevision) { previous, current in
+                let trigger = sharedHistoryWrites?.refreshRevisions.trigger(after: previous, through: current)
+                    ?? .reconciliation
+                loadPersistedDrinkEntries(trigger)
+                loadImportedAppSettings(trigger)
                 widgetPublication?.reconcile(in: modelContext.container)
             }
             .onChange(of: persistentDrinkEntries) {
-                loadPersistedDrinkEntries()
+                loadPersistedDrinkEntries(.query)
             }
             .onReceive(
                 NotificationCenter.default.publisher(
                     for: UIApplication.significantTimeChangeNotification
                 )
             ) { _ in
-                refreshActiveCalendarDay()
+                refreshActiveCalendarDay(.significantTimeChange)
                 widgetPublication?.reconcile(in: modelContext.container)
             }
 
@@ -347,37 +350,34 @@ struct WateredTabView: View {
     // MARK: - History and Settings
 
     /// Replaces in-memory history with mapped, non-deleted rows from the query.
-    /// Unmappable rows are skipped and counted in diagnostics, but remain in storage.
-    private func loadPersistedDrinkEntries() {
+    /// Unmappable rows remain in storage.
+    private func loadPersistedDrinkEntries(_ trigger: HistoryDiagnostics.Trigger) {
         if let sharedHistoryWrites {
-            do { store.loadDrinkEntries(try sharedHistoryWrites.visibleDrinks()) }
-            catch { wateredLog("Shared-history refresh failed; previous display retained.") }
+            diagnostics.refreshHistory(trigger, read: sharedHistoryWrites.visibleDrinks, apply: store.loadDrinkEntries)
             return
         }
-        let loadedEntries = persistentDrinkEntries.compactMap { persistentDrinkEntry in
-            persistentDrinkEntry.drinkEntry()
+        let loadedEntries = persistentDrinkEntries.compactMap { $0.drinkEntry() }
+        if loadedEntries.count != persistentDrinkEntries.count {
+            wateredLog("iPhone | Today | unmappable history skipped")
         }
-        
-        let skippedEntryCount = persistentDrinkEntries.count - loadedEntries.count
-        
-        if skippedEntryCount > 0 {
-            wateredLog("Persistence skipped \(skippedEntryCount) stored drink rows that could not be mapped.")
-        }
-        
-        wateredLog("Persistence read finished with \(loadedEntries.count) drink entries")
         store.loadDrinkEntries(loadedEntries)
+        diagnostics.history(trigger, .loaded)
     }
-    
-    /// Reads committed preferences after a cloud import without creating default records.
-    private func loadImportedAppSettings() {
+
+    /// Reads committed preferences after a shared history refresh without creating default records.
+    private func loadImportedAppSettings(_ trigger: HistoryDiagnostics.Trigger) {
         do {
             let context = ModelContext(modelContext.container)
             let records = try context.fetch(FetchDescriptor<PersistentAppSettings>())
-            guard let settings = AppSettingsResolver.preferred(in: records)?.appSettings() else { return }
+            guard let settings = AppSettingsResolver.preferred(in: records)?.appSettings() else {
+                diagnostics.preferences(trigger, .unavailable)
+                return
+            }
             displayUnit = settings.displayUnit
             dailyHydrationGoal = settings.dailyHydrationGoal
+            diagnostics.preferences(trigger, .loaded)
         } catch {
-            wateredLog("Cloud preferences could not be refreshed.")
+            diagnostics.preferences(trigger, .failed)
         }
     }
 
@@ -385,7 +385,7 @@ struct WateredTabView: View {
     ///
     /// Existing settings are preserved. If loading fails or stored values cannot be mapped, the current UI state remains
     /// unchanged and the failure is logged.
-    private func loadPersistedAppSettings() {
+    private func loadPersistedAppSettings(_ trigger: HistoryDiagnostics.Trigger) {
         do {
             let persistentSettings = try AppSettingsPersistence.loadOrCreate(
                 defaults: AppSettings.defaults(),
@@ -393,19 +393,15 @@ struct WateredTabView: View {
             )
             
             guard let appSettings = persistentSettings.appSettings() else {
-                wateredLog("Settings could not be mapped; keeping current UI values.")
+                diagnostics.preferences(trigger, .unavailable)
                 return
             }
             
             displayUnit = appSettings.displayUnit
             dailyHydrationGoal = appSettings.dailyHydrationGoal
-            
-            wateredLog(
-                "Settings loaded with dsipaly unit \(displayUnit.rawValue)"
-                + " and daily hydration goal \(dailyHydrationGoal.amount.formatted)"
-            )
+            diagnostics.preferences(trigger, .loaded)
         } catch {
-            wateredLog("Settings loading failed: \(error.localizedDescription)")
+            diagnostics.preferences(trigger, .failed)
         }
     }
     
@@ -654,11 +650,9 @@ struct WateredTabView: View {
     }
 
     /// Refreshes Today’s date after a significant system time change without changing history.
-    private func refreshActiveCalendarDay() {
+    private func refreshActiveCalendarDay(_ trigger: HistoryDiagnostics.Trigger) {
         activeCalendarDay.refresh()
-        wateredLog(
-            "Active Today calendar day refreshed to \(activeCalendarDay.date.formatted(date: .complete, time: .shortened))"
-        )
+        wateredLog("iPhone | Today | \(trigger.rawValue) | calendar refreshed")
     }
 }
 

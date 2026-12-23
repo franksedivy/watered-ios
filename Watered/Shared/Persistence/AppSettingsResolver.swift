@@ -8,6 +8,10 @@ import Foundation
 /// field-level merging of concurrent writes to the same record.
 @MainActor
 enum AppSettingsResolver {
+    #if DEBUG
+    private static var lastDuplicateMessage: String?
+    #endif
+
     /// Finds the preferred valid record without mutating it or saving a context.
     ///
     /// - Parameter records: Settings available locally, in any arrival or fetch order.
@@ -19,11 +23,13 @@ enum AppSettingsResolver {
                 && $0.createdAt.timeIntervalSince1970.isFinite
                 && $0.updatedAt.timeIntervalSince1970.isFinite
         }.max(by: precedes)
-        if records.count > 1 {
-            wateredLog(selected == nil
-                ? "Settings duplicates: no valid preference."
-                : "Settings duplicates: preferred record selected.")
-        }
+        #if DEBUG
+        let message = records.count <= 1 ? nil : (selected == nil
+            ? "Settings duplicates: no valid preference."
+            : "Settings duplicates: preferred record selected.")
+        if let message, message != lastDuplicateMessage { wateredLog(message) }
+        lastDuplicateMessage = message
+        #endif
         return selected
     }
 
