@@ -47,6 +47,26 @@ struct HydrationReminderSchedulerTests {
         #expect(Array(client.pending.keys) == ["other"])
     }
 
+    #if DEBUG
+    @Test func testNotificationsMatchDailyCopyWithoutReplacingOrCountingAsDailyRequests() async throws {
+        let client = NotificationClient()
+        let scheduler = HydrationReminderScheduler(client: client)
+        try await scheduler.schedule()
+        let tests = HydrationReminderScheduler.testRequests
+        for request in tests {
+            let trigger = try #require(request.trigger as? UNTimeIntervalNotificationTrigger)
+            #expect(trigger.timeInterval == 10 && !trigger.repeats)
+            try await client.add(request)
+        }
+        let daily = HydrationReminderScheduler.pendingDailyRequests(in: Array(client.pending.values))
+        #expect(daily.count == 3 && client.pending.count == 7)
+        #expect(daily.map { $0.content.body } == tests.map { $0.content.body })
+        scheduler.cancel()
+        #expect(HydrationReminderScheduler.pendingDailyRequests(in: Array(client.pending.values)).isEmpty)
+        #expect(tests.allSatisfy { client.pending[$0.identifier] != nil })
+    }
+    #endif
+
     @Test func failedReplacementClearsBothNewAndPreviouslyScheduledReminders() async throws {
         let client = NotificationClient()
         let scheduler = HydrationReminderScheduler(client: client)

@@ -147,8 +147,13 @@ struct ProfileView: View {
                 }
 
                 #if DEBUG
-                if healthExport != nil || onDeleteAllDrinks != nil {
+                if reminders != nil || healthExport != nil || onDeleteAllDrinks != nil {
                     Section("Developer Tools") {
+                        if let reminders {
+                            NavigationLink("Verify reminders") {
+                                DebugReminderView(controller: reminders)
+                            }
+                        }
                         if let healthExport {
                             NavigationLink("Health recovery") {
                                 DebugHealthRecoveryView(coordinator: healthExport)

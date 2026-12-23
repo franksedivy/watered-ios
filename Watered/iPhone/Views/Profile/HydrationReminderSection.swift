@@ -39,20 +39,17 @@ struct HydrationReminderSection: View {
         } header: {
             Text("Reminders")
         } footer: {
-            VStack(alignment: .leading, spacing: 4) {
+            switch controller.status {
+            case .denied:
+                Text("Reminders are paused. Allow notifications for Watered in Settings to resume them.")
+            case .needsPermission:
+                Text("Reminders are paused. Allow notifications to receive them.")
+            case .permissionFailed:
+                Text("Watered couldn’t request notification permission. Reminders are paused.")
+            case .schedulingFailed:
+                Text("Watered couldn’t schedule your reminders. Please try again.")
+            case .off, .checking, .active:
                 Text("08:00, 13:00 and 20:00 local time.")
-                switch controller.status {
-                case .denied:
-                    Text("Reminders are paused. Allow notifications for Watered in Settings to resume them.")
-                case .needsPermission:
-                    Text("Reminders are paused. Allow notifications to receive them.")
-                case .permissionFailed:
-                    Text("Watered couldn’t request notification permission. Reminders are paused.")
-                case .schedulingFailed:
-                    Text("Watered couldn’t schedule your reminders. Please try again.")
-                case .off, .checking, .active:
-                    EmptyView()
-                }
             }
         }
     }

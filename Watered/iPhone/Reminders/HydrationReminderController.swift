@@ -91,6 +91,7 @@ final class HydrationReminderController {
                     status = result
                     #if DEBUG
                     logOutcome(result)
+                    inspectionRevision += 1
                     #endif
                     if result == .active { pendingEnableAnalytics?.track(.dailyRemindersEnabled) }
                     pendingEnableAnalytics = nil
@@ -133,6 +134,9 @@ final class HydrationReminderController {
 
     #if DEBUG
     // MARK: - Diagnostics
+
+    /// Refresh the inspector after foreground reconciliation finishes scheduling.
+    private(set) var inspectionRevision = 0
 
     // Suppress repeated outcomes from silent foreground refreshes.
     @ObservationIgnored private var lastOutcome: Status = .off
