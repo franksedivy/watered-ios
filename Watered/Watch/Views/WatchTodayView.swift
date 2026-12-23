@@ -9,33 +9,32 @@ import WatchKit
 struct WatchSyncedTodayView: View {
     let container: ModelContainer
     @Environment(\.scenePhase) private var scenePhase
-    @State private var history: WatchTodayHistory?
-    @State private var failedToRead = false
+    @State private var today = WatchTodayRefresh()
     @State private var complicationPublisher = WatchComplicationPublisher()
 
     var body: some View {
         Group {
-            if let history {
+            if let history = today.history {
                 TimelineView(.everyMinute) { timeline in
                     WatchTodayView(snapshot: history.snapshot(at: timeline.date),
                         displayUnit: history.settings.displayUnit,
                         enabledDrinkIDs: history.settings.watchDrinkIDs,
-                        showingSavedHistory: failedToRead,
+                        showingSavedHistory: today.failedToRead,
                         drinks: history.drinks(on: timeline.date),
-                        historyContainer: container, onSave: reload)
+                        historyContainer: container, onSave: { reload(.localSave) })
                 }
             } else {
                 ContentUnavailableView(
-                    failedToRead ? "iCloud history unavailable" : "Waiting for iCloud history",
-                    systemImage: failedToRead ? "icloud.slash" : "icloud.and.arrow.down"
+                    today.failedToRead ? "iCloud history unavailable" : "Waiting for iCloud history",
+                    systemImage: today.failedToRead ? "icloud.slash" : "icloud.and.arrow.down"
                 )
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.NSCalendarDayChanged)) { _ in
-            reload()
+            reload(.dayChange)
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active { reload() }
+            if phase == .active { reload(.activation) }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSPersistentCloudKitContainer.eventChangedNotification)
             .receive(on: RunLoop.main)) { notification in
@@ -45,21 +44,13 @@ struct WatchSyncedTodayView: View {
                 CloudKitEventDiagnostics.observe(event)
                 #endif
                 guard event.type == .import, event.endDate != nil else { return }
-                reload()
+                reload(.import)
             }
     }
 
-    /// A failed read keeps the last successful snapshot on screen. Missing preferences instead
-    /// return Today to its waiting state. Only a successful read can refresh the complication.
-    private func reload() {
-        do {
-            history = try WatchTodayHistory.load(from: container)
-            failedToRead = false
-            if let history { complicationPublisher.publish(history) }
-        } catch {
-            failedToRead = true
-            wateredLog("Watch shared history could not be read.")
-        }
+    private func reload(_ trigger: WatchTodayRefresh.Trigger) {
+        today.reload(trigger, load: { try WatchTodayHistory.load(from: container) },
+                     publish: { complicationPublisher.publish($0) })
     }
 }
 
