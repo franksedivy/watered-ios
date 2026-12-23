@@ -40,8 +40,11 @@ struct WatchSyncedTodayView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSPersistentCloudKitContainer.eventChangedNotification)
             .receive(on: RunLoop.main)) { notification in
                 guard let event = notification.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
-                    as? NSPersistentCloudKitContainer.Event, event.type == .import,
-                    event.endDate != nil else { return }
+                    as? NSPersistentCloudKitContainer.Event else { return }
+                #if DEBUG
+                CloudKitEventDiagnostics.observe(event)
+                #endif
+                guard event.type == .import, event.endDate != nil else { return }
                 reload()
             }
     }

@@ -119,6 +119,21 @@ struct SeparatedHealthWorkerTests {
     // MARK: - Shared History Writes
 
     #if DEBUG
+    @Test func reattachingIgnoresQueuedHintsFromPreviousObservation() async throws {
+        let (history, health) = try stores()
+        let writes = SharedHistoryWrites(history: history, health: health, client: Client())
+        let center = NotificationCenter()
+        writes.observeImports(center: center)
+        center.post(name: .NSPersistentStoreRemoteChange, object: nil)
+        writes.stopObservingImports()
+        writes.observeImports(center: center)
+        defer { writes.stopObservingImports() }
+        center.post(name: .NSPersistentStoreRemoteChange, object: nil)
+        for _ in 0..<100 where writes.importRevision == 0 { await Task.yield() }
+        #expect(writes.importRevision == 1)
+        #expect(!writes.isImporting)
+    }
+
     @Test func importHintRefreshesFreshHistoryWithoutCreatingHealthWork() async throws {
         let (history, health) = try stores()
         let client = Client()
