@@ -206,7 +206,14 @@ struct SeparatedHealthWorkerTests {
         }
         #expect(try ModelContext(history).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 0)
         _ = try writes.delete(entryIDs: [drink.id]) // Missing is not proof of deletion.
+        #if DEBUG
+        var events: [HealthExportCoordinator.WorkerOutcome] = []
+        writes.worker.logOutcome = { events.append($0) }
+        #endif
         #expect(await writes.reconcile())
+        #if DEBUG
+        #expect(events == [.stagedWaiting])
+        #endif
         #expect(try rows(health).first?.status == "awaitingDrink")
         let context = ModelContext(history)
         context.insert(PersistentDrinkEntry(drinkEntry: drink))
@@ -531,6 +538,31 @@ struct SeparatedHealthWorkerTests {
         #expect(!worker.persistenceFailed && client.writes.count == 1)
     }
 
+    #if DEBUG
+    @Test func workerReportsCommittedOutcomesOnceAndSkipsIdlePasses() async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        client.caffeineAuthorized = true
+        client.failUpload = true
+        try HealthExportPersistence.setEnabled(true, in: ModelContext(health))
+        let worker = HealthExportCoordinator(client: client)
+        worker.attach(history: history, health: health)
+        var events: [HealthExportCoordinator.WorkerOutcome] = []
+        worker.logOutcome = { events.append($0) }
+        _ = try SeparatedDrinkSave.save(entry(), history: history, health: health, client: client)
+        #expect(events.isEmpty)
+        await worker.process()
+        #expect(client.writes.count == 2)
+        #expect(events == [.failed])
+        client.failUpload = false
+        await worker.process(retryNow: true)
+        #expect(events == [.failed, .acknowledged])
+        #expect(try rows(health).allSatisfy { $0.status == "succeeded" })
+        await worker.process()
+        #expect(events == [.failed, .acknowledged])
+    }
+    #endif
+
     // MARK: - Upload and Cleanup Acknowledgements
 
     /// Late success or failure after deletion cannot revive history or overlap cleanup with upload.
@@ -651,6 +683,9 @@ struct SeparatedHealthWorkerTests {
             if commits == 2 { throw Failure.injected }
         })
         worker.attach(history: history, health: health)
+        #if DEBUG
+        worker.logOutcome = { _ in Issue.record("Acknowledgement was not committed") }
+        #endif
         await worker.process()
         #expect(worker.persistenceFailed && client.writes.count == 1)
     }
