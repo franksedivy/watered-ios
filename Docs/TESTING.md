@@ -65,6 +65,14 @@ checkpoints below retain their original evidence and are not current ticket stat
 
 UI tests use `-uiTestingInMemory` with synthetic data. Debug failure hooks include `-uiTestingFailFirstDrinkSave` and `-uiTestingFailFirstDisplayUnitSave`, which require isolated storage. Release builds ignore test arguments. Do not use personal drink history or Health data for automated tests.
 
+## Daily reminders on iPhone (#260)
+
+In a signed Debug build, open **Profile → Developer Tools → Verify reminders**. Record the installed version and build, revision, iPhone model, iOS, time zone, notification settings and Focus. The inspector reads permission without prompting. Use the Profile switch for permission changes.
+
+- Refresh after enabling, relaunching and returning from Settings. Expect three distinct daily IDs with next local triggers at 08:00, 13:00 and 20:00 when active, and zero after disabling. Compare with the [calendar and request tests](../Watered/Tests/WateredTests/HydrationReminderSchedulerTests.swift).
+- With permission granted, choose Morning, Afternoon or Evening and immediately lock the phone or background Watered. Each requests the corresponding daily message once after ten seconds. Repeating the same test replaces that test. Tests use separate IDs and can still fire after switching the daily routine off.
+- Record observed delivery and tap behaviour separately from pending requests. Check that opening a notification adds no drink and that logging still works after denial or revocation. Test notifications cannot establish delivery at the three daily times with the app closed.
+
 ## Watch quick logging (#213, #211)
 
 Run the WateredWatch scheme on a watchOS simulator for seeded, in-memory history.

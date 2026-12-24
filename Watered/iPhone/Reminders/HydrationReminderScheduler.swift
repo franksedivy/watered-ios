@@ -49,3 +49,27 @@ struct HydrationReminderScheduler {
         client.removePendingNotificationRequests(withIdentifiers: Self.reminders.map(\.id))
     }
 }
+
+#if DEBUG
+extension HydrationReminderScheduler {
+    /// One-off requests use the production copy but never replace a daily request.
+    static var testRequests: [UNNotificationRequest] {
+        reminders.map { reminder in
+            let content = UNMutableNotificationContent()
+            content.body = reminder.body
+            return UNNotificationRequest(
+                identifier: "debug." + reminder.id,
+                content: content,
+                trigger: UNTimeIntervalNotificationTrigger(timeInterval: 10, repeats: false)
+            )
+        }
+    }
+
+    /// Keep every matching request so unexpected duplicates remain visible.
+    static func pendingDailyRequests(in requests: [UNNotificationRequest]) -> [UNNotificationRequest] {
+        reminders.flatMap { reminder in
+            requests.filter { $0.identifier == reminder.id }
+        }
+    }
+}
+#endif
