@@ -85,6 +85,49 @@ struct WidgetNavigationTests {
         #expect(state.draftMethod == .form)
     }
 
+    #if DEBUG
+    // MARK: - Route Diagnostics
+
+    @Test(arguments: WidgetRoute.allCases)
+    func immediateAndDeferredHandlingAreDistinct(_ route: WidgetRoute) {
+        var state = WateredNavigationState()
+        var messages: [String] = []
+        state.logRoute = { messages.append($0) }
+        state.handle(route.url)
+        #expect(messages.count == 1)
+        state.didSave(method: .form)
+        state.isShowingProfileSheet = true
+        state.handle(route.url)
+        state.handle(route.url)
+        #expect(messages.count == 2)
+        state.profileDismissed()
+        state.profileDismissed()
+        #expect(Set(messages).count == 3)
+        #expect(messages.count == 3)
+        #expect(messages.allSatisfy { $0.contains(route.rawValue) && !$0.contains("://") })
+    }
+
+    @Test func rejectedLinksStayPrivateAndOnlyLatestDeferredRouteCompletes() throws {
+        var state = WateredNavigationState()
+        var messages: [String] = []
+        state.logRoute = { messages.append($0) }
+        state.isShowingProfileSheet = true
+        state.handle(WidgetRoute.addDrink.url)
+        state.handle(WidgetRoute.today.url)
+        state.handle(try #require(URL(string: "watered://widget/add-drink?private=secret")))
+        state.handle(try #require(URL(string: "https://private.invalid/secret")))
+        state.profileDismissed()
+        #expect(!state.isShowingAddDrinkSheet)
+        try #require(messages.count == 5)
+        #expect(messages[1].contains("add-drink") && messages[1].contains("today"))
+        #expect(messages[2] == messages[3])
+        #expect(messages[4].contains("today") && !messages[4].contains("add-drink"))
+        #expect(messages.allSatisfy { !$0.contains("secret") && !$0.contains("private") && !$0.contains("://") })
+    }
+    #endif
+
+    // MARK: - Submission Attribution
+
     @Test func failedSaveRetryPreservesDraftAndRecordsExactlyOneSuccess() throws {
         var state = WateredNavigationState()
         let store = WateredStore()

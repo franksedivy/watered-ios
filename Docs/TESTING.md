@@ -16,6 +16,23 @@ Testing guidance agreed on 6 November 2026. Runner behaviour and test-plan exclu
 
 Domain tests use Swift Testing; UI tests use XCTest. Prefer observable behaviours over tests that mirror implementation. Use deterministic dates, identities and synthetic catalogue fixtures where relevant.
 
+## Compare paired Debug consoles (#269, #279)
+
+Record each installed build, source revision, OS and connection state. Capture both app consoles over the same interval. Start with Today visible and log one synthetic drink on one device. Check the other device for a single new entry without reopening Watered. Check the destination widget or complication separately. Reverse direction, then repeat from an offline Watch, checking local visibility before reconnecting and iPhone visibility afterwards.
+
+These are illustrative sequences. Events can overlap, repeat or arrive in a different order.
+
+| Direction | Source console | Destination console |
+| --- | --- | --- |
+| iPhone → Watch | `iPhone \| Storage \| drink committed locally` → `iPhone \| CloudKit \| export finished successfully` | `Watch \| CloudKit \| import finished successfully` → `Watch \| Today \| import \| loaded` |
+| Watch → iPhone | `Watch \| Add Drink \| saved locally` → `Watch \| CloudKit \| export finished successfully` | `iPhone \| CloudKit \| import finished successfully` → `iPhone \| Today \| import ended \| history loaded` |
+
+A local save can precede connectivity. An export or import describes a store operation and cannot identify the drink. A remote change alone gives no direction. A missing line means that step was unobserved. Check the capture window, process and other refresh triggers such as activation or a query change before diagnosing a stall.
+
+On Watch, `waiting for settings` can occur during initial sync. A failed read can retain previous history or leave history unavailable. Neither proves an empty day. Look for a later successful load and check visible history. Record controlled failures separately when they cannot be reproduced safely on device.
+
+Cache writes and timeline reload requests do not confirm rendering. Capture extension logs separately when available and record what appeared on screen. Share only fixed Watered messages. Omit personal values, identifiers, payloads, paths, URLs and raw system errors.
+
 ## Running and inspecting tests
 
 Historical synthetic sync results are in the [Development evidence record](review/176/development-cloudkit-evidence.md).

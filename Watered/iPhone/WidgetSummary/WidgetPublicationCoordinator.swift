@@ -16,6 +16,9 @@ final class WidgetPublicationCoordinator {
     private let calendar: () -> Calendar
     private var reloadPending = false
     private var publicationNeedsRetry = false
+    #if DEBUG
+    @ObservationIgnored private var lastSummaryUnchanged = false
+    #endif
 
     // MARK: - Initialisation
 
@@ -49,7 +52,7 @@ final class WidgetPublicationCoordinator {
     static func production() -> WidgetPublicationCoordinator {
         let writer = WidgetSummaryWriter.production()
         let reader = WidgetSummaryReader.production()
-        return WidgetPublicationCoordinator(read: { reader.read(at: $0, calendar: $1) },
+        return WidgetPublicationCoordinator(read: { reader.read(at: $0, calendar: $1, logCacheHit: false) },
                                             write: { try writer.write($0, at: $1, calendar: $2) },
                                             reload: { WidgetCenter.shared.reloadTimelines(ofKind: WidgetTimelinePolicy.kind) })
     }
@@ -75,6 +78,10 @@ final class WidgetPublicationCoordinator {
     ///
     /// - Parameter container: Store containing the committed settings and history used by Today.
     func reconcile(in container: ModelContainer) {
+        #if DEBUG
+        let alreadyReported = lastSummaryUnchanged
+        lastSummaryUnchanged = false
+        #endif
         do {
             let context = ModelContext(container)
             context.autosaveEnabled = false
@@ -106,7 +113,10 @@ final class WidgetPublicationCoordinator {
             }
             if !publicationNeedsRetry, case .available(let previous) = read(now, calendar),
                previous.isValid(at: now, calendar: calendar), previous.hasSameContent(as: summary) {
-                wateredLog("Widget publication skipped: current summary unchanged.")
+                #if DEBUG
+                if !alreadyReported { wateredLog("Widget publication skipped: current summary unchanged.") }
+                lastSummaryUnchanged = true
+                #endif
                 return
             }
             // A write can replace the cache before its final protection check throws.

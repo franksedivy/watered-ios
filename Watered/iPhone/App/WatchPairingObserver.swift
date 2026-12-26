@@ -10,8 +10,17 @@ final class WatchPairingObserver: NSObject, WCSessionDelegate {
     static let shared = WatchPairingObserver()
     private(set) var isPaired = false
 
+    #if DEBUG
+    @ObservationIgnored private var diagnostics = WatchPairingDiagnostics()
+    #endif
+
     func start() {
-        guard WCSession.isSupported() else { return }
+        guard WCSession.isSupported() else {
+            #if DEBUG
+            diagnostics.report(.unsupported)
+            #endif
+            return
+        }
         let session = WCSession.default
         session.delegate = self
         if session.activationState == .activated {
@@ -28,13 +37,24 @@ final class WatchPairingObserver: NSObject, WCSessionDelegate {
     ///   - isPaired: Pairing reported by the phone, independent of Watch reachability.
     func updatePairing(isActivated: Bool, isPaired: Bool) {
         guard isActivated else { return }
+        #if DEBUG
+        diagnostics.report(isPaired ? .paired : .unpaired)
+        #endif
         self.isPaired = isPaired
     }
 
     nonisolated func session(_ session: WCSession,
                              activationDidCompleteWith activationState: WCSessionActivationState,
                              error: Error?) {
-        Task { @MainActor [weak self] in self?.refresh() }
+        #if DEBUG
+        let failed = error != nil || activationState == .notActivated
+        #endif
+        Task { @MainActor [weak self] in
+            #if DEBUG
+            if failed { self?.diagnostics.report(.activationFailed) }
+            #endif
+            self?.refresh()
+        }
     }
 
     nonisolated func sessionWatchStateDidChange(_ session: WCSession) {

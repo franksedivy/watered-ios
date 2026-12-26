@@ -23,14 +23,28 @@ struct WateredWatchApp: App {
         let configuration = ModelConfiguration(name, schema: schema, groupContainer: .none,
             cloudKitDatabase: .private(SharedHistorySchema.containerIdentifier))
         #endif
+        #if targetEnvironment(simulator)
+        let store = "simulator history"
+        #else
+        let store = "device iCloud history"
+        #endif
         do {
             let container = try ModelContainer(for: schema, configurations: configuration)
             #if targetEnvironment(simulator)
-            try WatchSimulatorHistory.seed(in: container)
+            do {
+                try WatchSimulatorHistory.seed(in: container)
+                wateredLog("Watch | Storage | simulator history opened and seeded")
+            } catch {
+                wateredLog("Watch | Storage | simulator history opened but seeding failed")
+                history = nil
+                return
+            }
+            #else
+            wateredLog("Watch | Storage | device iCloud history opened")
             #endif
             history = container
         } catch {
-            wateredLog("Watch shared history failed to open.")
+            wateredLog("Watch | Storage | \(store) failed to open")
             history = nil
         }
     }

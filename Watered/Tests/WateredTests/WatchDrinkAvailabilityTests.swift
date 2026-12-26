@@ -53,6 +53,37 @@ struct WatchDrinkAvailabilityTests {
                 AppSettingsResolver.preferred(in: [second, first])?.watchDrinkIDs)
     }
 
+    @Test func unchangedSelectionIsSilentAndOnlyCommittedChangesReportSuccess() throws {
+        let container = try ModelContainer(for: Schema(SharedHistorySchema.models),
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let context = container.mainContext
+        let row = try AppSettingsPersistence.loadOrCreate(defaults: .defaults(), in: context)
+        var events: [AppSettingsPersistence.WatchSelectionEvent] = []
+        let choice = "synthetic-private-choice"
+        func record(_ event: AppSettingsPersistence.WatchSelectionEvent) {
+            #expect(!context.hasChanges)
+            #expect(!event.rawValue.contains(choice))
+            events.append(event)
+        }
+
+        try AppSettingsPersistence.saveWatchDrinkIDs(row.watchDrinkIDs.subtracting(["still-water"]),
+            settings: row, in: context, log: record, beforeSave: { Issue.record("Unexpected no-op save") })
+        #expect(events.isEmpty)
+        try AppSettingsPersistence.saveWatchDrinkIDs([choice], settings: row, in: context,
+            log: record, beforeSave: { #expect(events.isEmpty) })
+        #expect(events == [.committed])
+        let saved = try WatchTodayHistory.load(from: container)
+        #expect(saved?.settings.watchDrinkIDs == ["still-water", choice])
+
+        enum Failure: Error { case injected }
+        #expect(throws: Failure.self) {
+            try AppSettingsPersistence.saveWatchDrinkIDs([], settings: row, in: context,
+                log: record, beforeSave: { throw Failure.injected })
+        }
+        #expect(events == [.committed, .rolledBack])
+        #expect(row.watchDrinkIDs == ["still-water", choice])
+    }
+
     @Test func failedSaveRestoresSelectionAndGoal() throws {
         enum Failure: Error { case injected }
         let container = try ModelContainer(for: Schema(SharedHistorySchema.models), configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))

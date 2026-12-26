@@ -85,6 +85,9 @@ struct WateredApp: App {
             beforeHealthSave = fixture.beforeSave
         }
         #endif
+        #if DEBUG
+        let mode = AppStores.LaunchMode(isolated: usesIsolatedStorage, cloud: syncDirectory != nil)
+        #endif
         do {
             let local = try Self.openDefaultStores(isolated: usesIsolatedStorage, healthClient: healthClient)
             if let syncDirectory {
@@ -93,7 +96,13 @@ struct WateredApp: App {
             } else {
                 stores = local
             }
+            #if DEBUG
+            wateredLog("iPhone | Storage | \(mode.rawValue) history opened")
+            #endif
         } catch {
+            #if DEBUG
+            wateredLog("iPhone | Storage | \(mode.rawValue) history failed to open")
+            #endif
             fatalError("Unable to open selected stores. No reset or personal fallback. Original local database retained.")
         }
         // A local-only launch can see an older snapshot, so missing cloud history cannot authorize cleanup.

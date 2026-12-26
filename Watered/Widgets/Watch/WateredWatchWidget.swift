@@ -7,7 +7,8 @@ extension WidgetTimelinePolicy.Entry: TimelineEntry {}
 
 private struct WatchSummaryProvider: TimelineProvider {
     func placeholder(in context: Context) -> WidgetTimelinePolicy.Entry {
-        WidgetTimelinePolicy.placeholder(at: .now)
+        wateredLog("Watch | Complication | placeholder requested")
+        return WidgetTimelinePolicy.placeholder(at: .now)
     }
 
     /// Keeps gallery previews independent of the person’s stored summary.
@@ -16,10 +17,14 @@ private struct WatchSummaryProvider: TimelineProvider {
     ///   - context: WidgetKit request indicating whether this is a preview.
     ///   - completion: Receives a synthetic preview or the first live timeline entry.
     func getSnapshot(in context: Context, completion: @escaping (WidgetTimelinePolicy.Entry) -> Void) {
+        wateredLog(context.isPreview
+            ? "Watch | Complication | preview snapshot requested"
+            : "Watch | Complication | live snapshot requested")
         completion(context.isPreview ? WidgetTimelinePolicy.preview(at: .now, calendar: .current) : entries()[0])
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WidgetTimelinePolicy.Entry>) -> Void) {
+        wateredLog("Watch | Complication | timeline requested")
         completion(Timeline(entries: entries(), policy: .atEnd))
     }
 

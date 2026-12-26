@@ -181,6 +181,12 @@ enum AppSettingsPersistence {
 
     // MARK: - Watch Drink Selection
 
+    enum WatchSelectionEvent: String {
+        case pendingSaveFailed = "pending save failed, selection unchanged"
+        case rolledBack = "save failed, selection rolled back"
+        case committed = "saved locally"
+    }
+
     /// Commits Watch availability without touching drink facts or goal history.
     /// Failed saves restore the previous selection; unrelated pending edits commit first.
     ///
@@ -189,6 +195,7 @@ enum AppSettingsPersistence {
     ///   - settings: The preference record being edited in this context.
     ///   - context: Owning context. Pending edits are saved before changing the selection.
     ///   - date: Edit timestamp used to resolve competing preference records.
+    ///   - log: Receives the local outcome of a changed selection after save or failure.
     ///   - beforeSave: Failure hook after mutation and before committing the new selection.
     /// - Throws: An error saving pending edits, running the hook or committing the selection.
     static func saveWatchDrinkIDs(
@@ -196,11 +203,19 @@ enum AppSettingsPersistence {
         settings: PersistentAppSettings,
         in context: ModelContext,
         at date: Date = Date(),
+        log: (WatchSelectionEvent) -> Void = { wateredLog("iPhone | Watch drink availability | \($0.rawValue)") },
         beforeSave: () throws -> Void = {}
     ) throws {
         let selection = ids.union(["still-water"])
         guard selection != settings.watchDrinkIDs else { return }
-        if context.hasChanges { try context.save() }
+        if context.hasChanges {
+            do {
+                try context.save()
+            } catch {
+                log(.pendingSaveFailed)
+                throw error
+            }
+        }
         settings.watchDrinkSelection = selection.sorted().joined(separator: "\n")
         settings.updatedAt = date
         settings.hasUserEdits = true
@@ -209,7 +224,9 @@ enum AppSettingsPersistence {
             try context.save()
         } catch {
             context.rollback()
+            log(.rolledBack)
             throw error
         }
+        log(.committed)
     }
 }

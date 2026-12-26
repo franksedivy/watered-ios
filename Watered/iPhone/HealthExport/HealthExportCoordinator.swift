@@ -8,6 +8,9 @@ import SwiftData
 final class HealthExportCoordinator {
     #if DEBUG
     let debugHarness = DebugHealthExportHarness()
+    // Coalesce identical outcomes across types and reruns without retaining job data.
+    @ObservationIgnored private var reportedOutcomes: Set<WorkerOutcome> = []
+    @ObservationIgnored var logOutcome: (WorkerOutcome) -> Void = { wateredLog($0.rawValue) }
     #endif
 
     let client: any HealthExportClient
@@ -150,7 +153,8 @@ final class HealthExportCoordinator {
     /// - Throws: Recovery persistence errors, preventing further Health I/O in this pass.
     private func recoverSeparateStores(in local: ModelContext) throws {
         guard let historyContainer else { return }
-        try SeparatedDrinkSave.recover(history: historyContainer, health: local.container, historyPolicy: historyPolicy, beforeSave: beforeSave)
+        try SeparatedDrinkSave.recover(history: historyContainer, health: local.container,
+            historyPolicy: historyPolicy, reportWaiting: { reportOutcome(.stagedWaiting) }, beforeSave: beforeSave)
         try SeparatedDrinkDeletion.recover(history: historyContainer, health: local.container, historyPolicy: historyPolicy,
             beforeCommit: { _ in try self.beforeSave() })
     }
@@ -221,6 +225,9 @@ final class HealthExportCoordinator {
         #endif
         retryRequested = retryRequested || retryNow
         guard !isProcessing, let context else { rerunRequested = true; return }
+        #if DEBUG
+        reportedOutcomes.removeAll()
+        #endif
         let startedActive = active
         isProcessing = true
         persistenceFailed = false
@@ -293,7 +300,7 @@ final class HealthExportCoordinator {
         let entryID = record.entryID
         let entry = try historyEntry(id: entryID, for: context)
         if entry == nil && historyPolicy == .incompleteReplica {
-            wateredLog("Health upload deferred pending history arrival.")
+            reportOutcome(.waiting)
             return
         }
         guard let entry, entry.deletedAt == nil else {
@@ -356,7 +363,6 @@ final class HealthExportCoordinator {
         }
         let currentEntry = try historyEntry(id: entryID, for: acknowledgement)
         if current.operation == "delete" || currentEntry?.deletedAt != nil || (currentEntry == nil && historyPolicy == .authoritativeLocal) {
-            if historyContainer != nil { wateredLog("Separate-store late upload settled into cleanup.") }
             current.operation = "delete"
             current.attemptCount = 0
             rerunRequested = true
@@ -367,6 +373,15 @@ final class HealthExportCoordinator {
             apply(failure, to: current)
         }
         try commit(acknowledgement)
+        if historyContainer != nil {
+            if current.operation == "delete" {
+                reportOutcome(.lateCleanup)
+            } else if failure == nil {
+                reportOutcome(.acknowledged)
+            } else {
+                reportOutcome(.failed)
+            }
+        }
     }
 
     // MARK: - Cleanup
@@ -425,12 +440,27 @@ final class HealthExportCoordinator {
         }
         try commit(acknowledgement)
         if historyContainer != nil {
-            wateredLog(failure == nil ? "Separate-store Health cleanup acknowledged."
-                : "Separate-store Health cleanup remains queued.")
+            reportOutcome(failure == nil ? .cleanedUp : .cleanupQueued)
         }
     }
 
     // MARK: - Outcomes and Persistence
+
+    enum WorkerOutcome: String {
+        case stagedWaiting = "iPhone | Storage | staged work waiting for history"
+        case waiting = "Health upload deferred pending history arrival."
+        case lateCleanup = "Separate-store late upload settled into cleanup."
+        case acknowledged = "iPhone | Health worker | upload acknowledged"
+        case failed = "iPhone | Health worker | upload failure recorded"
+        case cleanedUp = "Separate-store Health cleanup acknowledged."
+        case cleanupQueued = "Separate-store Health cleanup remains queued."
+    }
+
+    private func reportOutcome(_ outcome: WorkerOutcome) {
+        #if DEBUG
+        if reportedOutcomes.insert(outcome).inserted { logOutcome(outcome) }
+        #endif
+    }
 
     /// Updates a job after an attempt without committing its context.
     ///

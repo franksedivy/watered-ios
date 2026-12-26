@@ -24,7 +24,6 @@ final class WateredStore {
     /// - Parameter loadedEntries: Saved entries whose captured facts have been restored.
     func loadDrinkEntries(_ loadedEntries: [DrinkEntry]) {
         entries = loadedEntries
-        wateredLog("Loaded \(entries.count) persisted drink entries into WateredStore")
     }
 
     /// Selects entries for one local calendar day without removing history.

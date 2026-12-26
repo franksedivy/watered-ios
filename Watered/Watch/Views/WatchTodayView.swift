@@ -9,54 +9,48 @@ import WatchKit
 struct WatchSyncedTodayView: View {
     let container: ModelContainer
     @Environment(\.scenePhase) private var scenePhase
-    @State private var history: WatchTodayHistory?
-    @State private var failedToRead = false
+    @State private var today = WatchTodayRefresh()
     @State private var complicationPublisher = WatchComplicationPublisher()
 
     var body: some View {
         Group {
-            if let history {
+            if let history = today.history {
                 TimelineView(.everyMinute) { timeline in
                     WatchTodayView(snapshot: history.snapshot(at: timeline.date),
                         displayUnit: history.settings.displayUnit,
                         enabledDrinkIDs: history.settings.watchDrinkIDs,
-                        showingSavedHistory: failedToRead,
+                        showingSavedHistory: today.failedToRead,
                         drinks: history.drinks(on: timeline.date),
-                        historyContainer: container, onSave: reload)
+                        historyContainer: container, onRefresh: reload)
                 }
             } else {
                 ContentUnavailableView(
-                    failedToRead ? "iCloud history unavailable" : "Waiting for iCloud history",
-                    systemImage: failedToRead ? "icloud.slash" : "icloud.and.arrow.down"
+                    today.failedToRead ? "iCloud history unavailable" : "Waiting for iCloud history",
+                    systemImage: today.failedToRead ? "icloud.slash" : "icloud.and.arrow.down"
                 )
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.NSCalendarDayChanged)) { _ in
-            reload()
+            reload(.dayChange)
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active { reload() }
+            if phase == .active { reload(.activation) }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSPersistentCloudKitContainer.eventChangedNotification)
             .receive(on: RunLoop.main)) { notification in
                 guard let event = notification.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
-                    as? NSPersistentCloudKitContainer.Event, event.type == .import,
-                    event.endDate != nil else { return }
-                reload()
+                    as? NSPersistentCloudKitContainer.Event else { return }
+                #if DEBUG
+                CloudKitEventDiagnostics.observe(event)
+                #endif
+                guard event.type == .import, event.endDate != nil else { return }
+                reload(.import)
             }
     }
 
-    /// A failed read keeps the last successful snapshot on screen. Missing preferences instead
-    /// return Today to its waiting state. Only a successful read can refresh the complication.
-    private func reload() {
-        do {
-            history = try WatchTodayHistory.load(from: container)
-            failedToRead = false
-            if let history { complicationPublisher.publish(history) }
-        } catch {
-            failedToRead = true
-            wateredLog("Watch shared history could not be read.")
-        }
+    private func reload(_ trigger: WatchTodayRefresh.Trigger) {
+        today.reload(trigger, load: { try WatchTodayHistory.load(from: container) },
+                     publish: { complicationPublisher.publish($0) })
     }
 }
 
@@ -100,7 +94,7 @@ struct WatchTodayView: View {
     private let enabledDrinkIDs: Set<String>
     private let drinks: [DrinkEntry]
     private let historyContainer: ModelContainer
-    private let onSave: () -> Void
+    private let onRefresh: (WatchTodayRefresh.Trigger) -> Void
 
     // MARK: - Initialisation
 
@@ -113,10 +107,10 @@ struct WatchTodayView: View {
     ///   - showingSavedHistory: Whether a failed refresh left the last successful read on screen.
     ///   - drinks: Visible entries for the same day as the snapshot, newest first.
     ///   - historyContainer: Local replica that receives offline saves.
-    ///   - onSave: Reloads committed history after a save or a complication link back to Today.
+    ///   - onRefresh: Reloads committed history after a save or a complication link back to Today.
     init(snapshot: HydrationSnapshot, displayUnit: LiquidUnit,
          enabledDrinkIDs: Set<String> = ["still-water"], showingSavedHistory: Bool,
-         drinks: [DrinkEntry], historyContainer: ModelContainer, onSave: @escaping () -> Void) {
+         drinks: [DrinkEntry], historyContainer: ModelContainer, onRefresh: @escaping (WatchTodayRefresh.Trigger) -> Void) {
         self.snapshot = snapshot
         self.showingSavedHistory = showingSavedHistory
         _draft = State(initialValue: WatchQuickLog(unit: displayUnit, enabledDrinkIDs: enabledDrinkIDs))
@@ -124,7 +118,7 @@ struct WatchTodayView: View {
         self.enabledDrinkIDs = enabledDrinkIDs
         self.drinks = drinks
         self.historyContainer = historyContainer
-        self.onSave = onSave
+        self.onRefresh = onRefresh
     }
 
     // MARK: - Presentation
@@ -158,9 +152,10 @@ struct WatchTodayView: View {
                 }
                 .onOpenURL { url in
                     guard WidgetRoute(url: url) == .today else { return }
+                    if isAdding { wateredLog("Watch | Add Drink | cancelled") }
                     isAdding = false
                     page = .overview
-                    onSave()
+                    onRefresh(.complication)
                 }
                 .toolbar {
                     if page == .drinks {
@@ -343,6 +338,9 @@ struct WatchTodayView: View {
         page = .overview
         if !isAdding {
             draft = WatchQuickLog(unit: displayUnit, enabledDrinkIDs: enabledDrinkIDs)
+            wateredLog("Watch | Add Drink | opened")
+        } else {
+            wateredLog("Watch | Add Drink | cancelled")
         }
         isAdding.toggle()
     }
@@ -355,11 +353,10 @@ struct WatchTodayView: View {
             guard try draft.save(catalogue: { try Self.catalogueResult.get() },
                                  persist: { try store.save($0) }) else { return }
             isAdding = false
-            onSave()
+            onRefresh(.localSave)
             WKInterfaceDevice.current().play(.success)
         } catch {
             failedToSave = true
-            wateredLog("Watch drink could not be saved; draft retained.")
         }
     }
 

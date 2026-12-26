@@ -106,6 +106,17 @@ struct AppStoresTests {
         #expect(!FileManager.default.fileExists(atPath: legacy.path))
     }
 
+    #if DEBUG
+    @Test func isolatedLaunchKeepsHistoryInMemory() throws {
+        #expect(AppStores.LaunchMode(isolated: true, cloud: true) == .isolated)
+        #expect(AppStores.LaunchMode(isolated: false, cloud: false) == .local)
+        #expect(AppStores.LaunchMode(isolated: false, cloud: true) == .development)
+        let stores = try AppStores.inMemory()
+        #expect(stores.history.configurations.allSatisfy { $0.isStoredInMemoryOnly })
+        #expect(stores.health.configurations.allSatisfy { $0.isStoredInMemoryOnly })
+    }
+    #endif
+
     // MARK: - Debug Recovery
 
     #if DEBUG
