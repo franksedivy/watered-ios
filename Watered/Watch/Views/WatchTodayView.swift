@@ -193,7 +193,7 @@ struct WatchTodayView: View {
                 detent: Binding(get: { Double(draft.amountIndex) },
                                 set: { draft.amountIndex = Int($0.rounded()) }),
                 from: 0, through: Double(draft.amounts.count - 1), by: 1,
-                sensitivity: .high, isContinuous: false, isHapticFeedbackEnabled: true)
+                sensitivity: .medium, isContinuous: false, isHapticFeedbackEnabled: true)
             .task {
                 await Task.yield()
                 guard !Task.isCancelled else { return }
