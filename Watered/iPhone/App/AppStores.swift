@@ -8,6 +8,16 @@ final class AppStores {
     let history: ModelContainer
     let health: ModelContainer
 
+    #if DEBUG
+    enum LaunchMode: String {
+        case isolated, local, development = "development iCloud"
+
+        init(isolated: Bool, cloud: Bool) {
+            self = isolated ? .isolated : (cloud ? .development : .local)
+        }
+    }
+    #endif
+
     enum CopyCheckpoint { case historySaved, healthSaved, beforePublish }
     enum OpenError: Error { case incompleteStores, countMismatch }
 

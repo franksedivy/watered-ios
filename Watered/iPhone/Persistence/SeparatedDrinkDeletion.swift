@@ -63,6 +63,7 @@ enum SeparatedDrinkDeletion {
             if context.hasChanges {
                 try beforeSave()
                 try context.save()
+                wateredLog("iPhone | Storage | deletion marker committed locally")
             }
         } catch {
             context.rollback()
@@ -119,12 +120,14 @@ enum SeparatedDrinkDeletion {
             if local.hasChanges {
                 try beforeCommit(.prepareCleanup)
                 try local.save()
+                wateredLog("iPhone | Storage | deletion recovery changes committed locally")
             }
             // No cross-store transaction: local jobs now survive independently of these rows.
             if historyPolicy == .authoritativeLocal && !hidden.isEmpty {
                 for drink in hidden { shared.delete(drink) }
                 try beforeCommit(.purgeHistory)
                 try shared.save()
+                wateredLog("iPhone | Storage | marked local history purged")
             }
         } catch {
             local.rollback()

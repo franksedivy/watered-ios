@@ -29,7 +29,8 @@ nonisolated struct WidgetSummaryReader {
     static func production() -> Self { Self(directory: WidgetSummaryContainer.productionDirectory) }
 
     /// Only widget timelines opt into empty-day rollover; app reconciliation reads the real cache day.
-    func read(at now: Date, calendar: Calendar, allowingDayRollover: Bool = false) -> WidgetSummaryReadResult {
+    func read(at now: Date, calendar: Calendar, allowingDayRollover: Bool = false,
+              logCacheHit: Bool = true) -> WidgetSummaryReadResult {
         guard let directory = directory() else {
             wateredLog("Widget summary read skipped: shared container unavailable.")
             return .unavailable
@@ -42,7 +43,8 @@ nonisolated struct WidgetSummaryReader {
             let result = WidgetSummaryCodec.decode(data, at: now, calendar: calendar,
                                                    allowingDayRollover: allowingDayRollover)
             switch result {
-            case .available: wateredLog("Widget summary read: current cache accepted.")
+            case .available:
+                if logCacheHit { wateredLog("Widget summary read: current cache accepted.") }
             case .unavailable: wateredLog("Widget summary read: cache invalid or outside the current local day.")
             }
             return result

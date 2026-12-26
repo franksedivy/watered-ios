@@ -33,6 +33,18 @@ protocol HealthRecoveryClient: AnyObject {
 /// Explicit preview/confirmation workflow. Local state is immutable; retry discovers completed Health writes.
 @MainActor @Observable
 final class HealthRecoverySession {
+    /// Fixed lifecycle labels only. The public log never receives a selection, result or error.
+    enum Event: String {
+        case previewStarted = "preview started"
+        case previewCompleted = "preview completed"
+        case previewCancelled = "preview cancelled"
+        case previewFailed = "preview failed"
+        case recoveryStarted = "recovery started"
+        case recoveryCompleted = "recovery completed"
+        case recoveryCancelled = "recovery cancelled"
+        case recoveryFailed = "recovery failed"
+    }
+
     struct Plan {
         let selection: HealthRecoverySelection
         let missing: Int
@@ -51,6 +63,7 @@ final class HealthRecoverySession {
     private(set) var isBusy = false
     private(set) var phase = ""
     private var cancelled = false
+    @ObservationIgnored var logEvent: (Event) -> Void = { wateredLog("iPhone | Health recovery | \($0.rawValue)") }
     private let client: any HealthRecoveryClient
     private let selection: (DateInterval) throws -> HealthRecoverySelection
     private let acquire: () -> Bool
@@ -64,6 +77,8 @@ final class HealthRecoverySession {
         self.acquire = acquire
         self.release = release
     }
+
+    // MARK: - Session Lifecycle
 
     func invalidate() {
         guard !isBusy else { return }
@@ -83,6 +98,7 @@ final class HealthRecoverySession {
         error = nil
         phase = "Checking local exports and Health…"
         defer { isBusy = false; phase = "" }
+        logEvent(.previewStarted)
         do {
             let snapshot = try selection(interval)
             var missing = 0
@@ -93,13 +109,22 @@ final class HealthRecoverySession {
             try checkCancellation()
             try validate(snapshot)
             plan = Plan(selection: snapshot, missing: missing, existing: snapshot.specifications.count - missing)
-        } catch { self.error = sanitized(error) }
+            logEvent(.previewCompleted)
+        } catch {
+            self.error = sanitized(error)
+            logEvent(self.error == .cancelled || error is CancellationError ? .previewCancelled : .previewFailed)
+        }
     }
 
     /// Called only after UI confirmation. Preflights the entire selection before any write, then rechecks each item.
     func recover() async {
         guard !isBusy, let plan else { return }
-        guard acquire() else { error = .busy; return }
+        logEvent(.recoveryStarted)
+        guard acquire() else {
+            error = .busy
+            logEvent(.recoveryFailed)
+            return
+        }
         isBusy = true
         cancelled = false
         error = nil
@@ -135,12 +160,16 @@ final class HealthRecoverySession {
             try checkCancellation()
             try validate(plan.selection)
             result?.completed = true
+            logEvent(.recoveryCompleted)
         } catch {
             let failure = sanitized(error)
             self.error = failure
             if failure != .cancelled { result?.failed = 1 }
+            logEvent(failure == .cancelled || error is CancellationError ? .recoveryCancelled : .recoveryFailed)
         }
     }
+
+    // MARK: - Validation and Cancellation
 
     private func validate(_ previous: HealthRecoverySelection) throws {
         guard try selection(previous.interval).specifications == previous.specifications else {

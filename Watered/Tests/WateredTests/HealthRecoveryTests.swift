@@ -29,6 +29,51 @@ struct HealthRecoveryTests {
         HealthRecoverySession(client: client, selection: { _ in selection(specs) }, acquire: acquire, release: release)
     }
 
+    // MARK: - Session Diagnostics
+
+    @Test func explicitOperationsReportOnlyLifecycleWithoutExtraIO() async {
+        let client = RecoveryTestClient()
+        let snapshot = selection([spec(), spec(.caffeine)])
+        var selections = 0
+        let model = HealthRecoverySession(client: client, selection: { _ in
+            selections += 1
+            return snapshot
+        }, acquire: { true }, release: {})
+        var events: [HealthRecoverySession.Event] = []
+        model.logEvent = { events.append($0) }
+
+        model.invalidate()
+        model.cancel()
+        await model.recover()
+        #expect(events.isEmpty && selections == 0 && client.matches == 0 && client.writes.isEmpty)
+
+        await model.preview(interval: interval)
+        #expect(events == [.previewStarted, .previewCompleted])
+        #expect(selections == 2 && client.matches == 2 && client.writes.isEmpty)
+        await model.recover()
+        #expect(events == [.previewStarted, .previewCompleted, .recoveryStarted, .recoveryCompleted])
+        // Initial and final validation plus two validations per item. No diagnostic reads.
+        #expect(selections == 8 && client.matches == 8 && client.writes.count == 2)
+    }
+
+    @Test func previewCancellationAndFailureHaveSingleGenericOutcomes() async {
+        let client = RecoveryTestClient()
+        let item = spec()
+        let model = session([item], client: client)
+        var events: [HealthRecoverySession.Event] = []
+        model.logEvent = { events.append($0) }
+        client.afterMatch = { model.cancel() }
+        await model.preview(interval: interval)
+        #expect(events == [.previewStarted, .previewCancelled])
+        client.afterMatch = nil
+        client.failures[item.syncIdentifier] = .authorization
+        await model.preview(interval: interval)
+        #expect(events == [.previewStarted, .previewCancelled, .previewStarted, .previewFailed])
+        #expect(client.matches == 2 && client.writes.isEmpty)
+    }
+
+    // MARK: - Preview and Recovery
+
     @Test func previewDoesNotWriteAndMixedRecoveryPreservesOriginalsAndControls() async {
         let specs = HealthWriteType.allCases.map { spec($0) }
         let control = spec()
@@ -60,8 +105,11 @@ struct HealthRecoveryTests {
         let client = RecoveryTestClient()
         let model = session(specs, client: client)
         await model.preview(interval: interval)
+        var events: [HealthRecoverySession.Event] = []
+        model.logEvent = { events.append($0) }
         client.failures[specs[1].syncIdentifier] = failure
         await model.recover()
+        #expect(events == [.recoveryStarted, .recoveryFailed])
         #expect(model.error == failure)
         #expect(model.result?.failed == 1)
         #expect(client.writes.isEmpty)
@@ -92,8 +140,11 @@ struct HealthRecoveryTests {
         var released = 0
         let model = session(specs, client: client, release: { released += 1 })
         await model.preview(interval: interval)
+        var events: [HealthRecoverySession.Event] = []
+        model.logEvent = { events.append($0) }
         client.afterSave = { model.cancel() }
         await model.recover()
+        #expect(events == [.recoveryStarted, .recoveryCancelled])
         #expect(model.error == .cancelled)
         #expect(model.result?.saved == 1)
         #expect(model.result?.completed == false)
@@ -116,10 +167,13 @@ struct HealthRecoveryTests {
     @Test func noConfirmationNoWritesAndBusyWorkerRetainsPreview() async {
         let client = RecoveryTestClient()
         let model = session([spec()], client: client, acquire: { false })
+        var events: [HealthRecoverySession.Event] = []
+        model.logEvent = { events.append($0) }
         await model.recover()
         #expect(client.writes.isEmpty)
         await model.preview(interval: interval)
         await model.recover()
+        #expect(events == [.previewStarted, .previewCompleted, .recoveryStarted, .recoveryFailed])
         #expect(model.error == .busy)
         #expect(model.plan != nil)
         #expect(client.writes.isEmpty)
@@ -230,12 +284,14 @@ struct HealthRecoveryTests {
 private final class RecoveryTestClient: HealthRecoveryClient {
     var existing: [String: HealthSampleSpecification] = [:]
     var failures: [String: HealthRecoveryFailure] = [:]
+    var matches = 0
     var writes: [HealthSampleSpecification] = []
     var failAfterSaving = false
     var afterSave: (() -> Void)?
     var afterMatch: (() -> Void)?
 
     func match(_ spec: HealthSampleSpecification) async throws -> HealthRecoveryMatch {
+        matches += 1
         if let failure = failures[spec.syncIdentifier] { throw failure }
         defer { afterMatch?() }
         if let sample = existing[spec.syncIdentifier] {

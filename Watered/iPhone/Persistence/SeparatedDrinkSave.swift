@@ -71,6 +71,7 @@ enum SeparatedDrinkSave {
             }
             try beforeCommit(.stageHealth)
             try local.save()
+            if !captured.isEmpty { wateredLog("iPhone | Storage | local work staged") }
         } catch {
             local.rollback()
             wateredLog("Separate-store Health staging failed.")
@@ -81,6 +82,7 @@ enum SeparatedDrinkSave {
             try DrinkEntryPersistence.save(entry, in: historyContext, beforeSave: {
                 try beforeCommit(.saveDrink)
             })
+            wateredLog("iPhone | Storage | drink committed locally")
         } catch {
             wateredLog("Separate-store drink save failed; staging awaits recovery.")
             throw error
@@ -104,12 +106,14 @@ enum SeparatedDrinkSave {
     ///   - history: Drink history interpreted according to the explicit recovery policy.
     ///   - health: The local store containing blocked creation-time intents.
     ///   - historyPolicy: Whether absence means deletion or pending arrival.
+    ///   - reportWaiting: Debug notification when incomplete history leaves staged work blocked.
     ///   - beforeSave: Optional failure injection before the local recovery commit.
     /// - Throws: A fetch, callback or save error. Mutations roll back so another attempt is safe.
     /// - Important: Run before the split-store worker and after reopening both stores. Missing/hidden
     ///   drinks discard never-started work only when deletion is known. Incomplete absence waits.
     static func recover(history: ModelContainer, health: ModelContainer,
                         historyPolicy: HealthHistoryPolicy = .authoritativeLocal,
+                        reportWaiting: () -> Void = { wateredLog("iPhone | Storage | staged work waiting for history") },
                         beforeSave: () throws -> Void = {}) throws {
         let local = ModelContext(health)
         local.autosaveEnabled = false
@@ -119,19 +123,40 @@ enum SeparatedDrinkSave {
                 $0.status == "awaitingDrink" || $0.status == "awaitingDrinkInvalid"
             }))
             guard !pending.isEmpty else { return }
+            #if DEBUG
+            var activated = false
+            var settled = false
+            var waiting = false
+            #endif
             for row in pending {
                 let id = row.entryID
                 let visible = try shared.fetch(FetchDescriptor<PersistentDrinkEntry>(
                     predicate: #Predicate { $0.id == id }))
-                if visible.isEmpty && historyPolicy == .incompleteReplica { continue }
+                if visible.isEmpty && historyPolicy == .incompleteReplica {
+                    #if DEBUG
+                    waiting = true
+                    #endif
+                    continue
+                }
                 if visible.isEmpty || visible.contains(where: { $0.deletedAt != nil }) {
                     local.delete(row)
+                    #if DEBUG
+                    settled = true
+                    #endif
                 } else {
                     row.status = row.status == "awaitingDrinkInvalid" ? "invalid" : "pending"
+                    #if DEBUG
+                    if row.status == "pending" { activated = true } else { settled = true }
+                    #endif
                 }
             }
             try beforeSave()
             try local.save()
+            #if DEBUG
+            if activated { wateredLog("iPhone | Storage | staged work activation committed") }
+            if settled { wateredLog("iPhone | Storage | staged work resolved without activation") }
+            if waiting { reportWaiting() }
+            #endif
         } catch {
             local.rollback()
             wateredLog("Separate-store Health recovery failed; retry needed.")

@@ -59,7 +59,7 @@ final class WatchLocalStore {
             try context.save()
         } catch {
             context.rollback()
-            wateredLog("Watch local drink save failed; insertion rolled back.")
+            wateredLog("Watch | Add Drink | insertion rolled back")
             throw error
         }
     }

@@ -45,3 +45,57 @@ struct WatchTodayHistory {
                          dailyGoal: settings.dailyHydrationGoal).snapshot
     }
 }
+
+// MARK: - Today Refresh
+
+/// A failed read retains the last display. Missing settings return Today to waiting.
+@MainActor
+struct WatchTodayRefresh {
+    enum Trigger: String {
+        case activation, dayChange = "day change", localSave = "local save", `import`
+        case complication = "complication link"
+    }
+
+    enum Status: String {
+        case waiting = "waiting for settings"
+        case loaded
+        case retained = "read failed, previous history retained"
+        case unavailable = "read failed, no history available"
+    }
+
+    private(set) var history: WatchTodayHistory?
+    private(set) var status: Status?
+    var failedToRead: Bool { status == .retained || status == .unavailable }
+
+    #if DEBUG
+    private var lastTrigger: Trigger?
+    #endif
+
+    /// Reads once and offers every loaded snapshot to the complication publisher.
+    /// - Parameters:
+    ///   - trigger: Source of the existing refresh request.
+    ///   - load: Synchronous history read returning nil while settings are missing.
+    ///   - publish: Called once for loaded history, including history with no drinks.
+    ///   - log: Receives Debug transitions only.
+    mutating func reload(_ trigger: Trigger, load: () throws -> WatchTodayHistory?,
+                         publish: (WatchTodayHistory) -> Void, log: (String) -> Void = wateredLog) {
+        #if DEBUG
+        let previous = status
+        let wasFailing = failedToRead
+        #endif
+        do {
+            history = try load()
+            status = history == nil ? .waiting : .loaded
+        } catch {
+            status = history == nil ? .unavailable : .retained
+        }
+        #if DEBUG
+        if let status, status != previous || trigger != lastTrigger {
+            let recovery = wasFailing && !failedToRead ? "read recovered, " : ""
+            log("Watch | Today | \(trigger.rawValue) | \(recovery)\(status.rawValue)")
+            lastTrigger = trigger
+        }
+        #endif
+        if !failedToRead, let history { publish(history) }
+    }
+}

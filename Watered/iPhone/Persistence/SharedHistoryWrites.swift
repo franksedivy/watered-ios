@@ -10,6 +10,10 @@ import CoreData
 final class SharedHistoryWrites {
     /// Invalidates readers after each refresh attempt, including failures. This is no delivery receipt.
     private(set) var importRevision = 0
+    @ObservationIgnored private(set) var refreshRevisions = HistoryDiagnostics.Revisions()
+    #if DEBUG
+    @ObservationIgnored private var remoteHints = HistoryDiagnostics.RemoteHints()
+    #endif
     private var activeImports: Set<UUID> = []
 
     /// True while CloudKit is actively importing changes into shared history.
@@ -17,26 +21,42 @@ final class SharedHistoryWrites {
     @ObservationIgnored private var importTokens: [NSObjectProtocol] = []
     @ObservationIgnored private var importCenter: NotificationCenter?
 
+    @ObservationIgnored private var observationGeneration = 0
+
     // MARK: - Import Observation
 
     /// Process-wide import hints cause fresh reads, never acknowledgements of record delivery.
     /// - Parameter center: Notification source; tests supply an isolated center.
     func observeImports(center: NotificationCenter = .default) {
         guard importTokens.isEmpty else { return }
+        let generation = observationGeneration
         importCenter = center
         importTokens.append(center.addObserver(forName: .NSPersistentStoreRemoteChange, object: nil, queue: nil) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.importArrived() }
+            Task { @MainActor [weak self] in
+                guard let self, observationGeneration == generation else { return }
+                #if DEBUG
+                if remoteHints.shouldLog() { wateredLog("iPhone | CloudKit | remote change observed") }
+                #endif
+                importArrived(.remoteChange)
+            }
         })
         importTokens.append(center.addObserver(forName: NSPersistentCloudKitContainer.eventChangedNotification, object: nil, queue: nil) { [weak self] notification in
             guard let event = notification.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
-                as? NSPersistentCloudKitContainer.Event, event.type == .import else { return }
+                as? NSPersistentCloudKitContainer.Event else { return }
+            #if !DEBUG
+            guard event.type == .import else { return }
+            #endif
             let id = event.identifier
             let ended = event.endDate != nil
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self, observationGeneration == generation else { return }
+                #if DEBUG
+                CloudKitEventDiagnostics.observe(event)
+                guard event.type == .import else { return }
+                #endif
                 if ended {
                     activeImports.remove(id)
-                    importArrived()
+                    importArrived(.importEnded)
                 } else {
                     activeImports.insert(id)
                 }
@@ -46,14 +66,18 @@ final class SharedHistoryWrites {
 
     /// Ends observation when an isolated owner is disposed or replaced.
     func stopObservingImports() {
+        observationGeneration += 1
+        #if DEBUG
+        remoteHints = HistoryDiagnostics.RemoteHints()
+        #endif
         for token in importTokens { importCenter?.removeObserver(token) }
         importTokens.removeAll()
         activeImports.removeAll()
         importCenter = nil
     }
 
-    private func importArrived() {
-        refreshArrivals()
+    private func importArrived(_ trigger: HistoryDiagnostics.Trigger) {
+        refreshArrivals(trigger)
         worker.wake()
     }
 
@@ -125,7 +149,7 @@ final class SharedHistoryWrites {
     /// - Returns: True if no persistence failure is currently recorded. A busy worker coalesces this hint;
     ///   the result does not guarantee that its outstanding pass has finished. Per-type retries stay durable.
     func reconcile() async -> Bool {
-        let refreshed = refreshArrivals()
+        let refreshed = refreshArrivals(.reconciliation)
         await worker.process()
         return refreshed && !worker.persistenceFailed
     }
@@ -133,13 +157,14 @@ final class SharedHistoryWrites {
     /// Enables foreground retry scheduling or suspends new scheduled work in the background.
     /// - Parameter active: Whether the owning scene permits processing.
     func setActive(_ active: Bool) {
-        if active { refreshArrivals() }
+        if active { refreshArrivals(.activation) }
         worker.setActive(active)
     }
 
     /// Propagates known deletion markers before the worker retries existing local jobs.
     @discardableResult
-    private func refreshArrivals() -> Bool {
+    private func refreshArrivals(_ trigger: HistoryDiagnostics.Trigger) -> Bool {
+        refreshRevisions.record(trigger, revision: importRevision + 1)
         defer { importRevision += 1 }
         do {
             try HistoryMigration.reconcileArrivals(in: history)
