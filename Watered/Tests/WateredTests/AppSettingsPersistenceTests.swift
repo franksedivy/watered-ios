@@ -700,3 +700,88 @@ struct AppSettingsPersistenceTests {
         return originalID
     }
 }
+
+// MARK: - Profile Dismissal
+
+@MainActor
+struct ProfileGoalDraftTests {
+    enum Edit: CaseIterable {
+        case untouched, displayUnitOnly, reverted, matchesImport, changed
+    }
+
+    @Test(arguments: Edit.allCases)
+    func dismissalAfterImport(_ edit: Edit) throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        func openStore() throws -> ModelContainer {
+            try ModelContainer(
+                for: PersistentAppSettings.self, PersistentHydrationGoalChange.self,
+                configurations: ModelConfiguration(url: directory.appendingPathComponent("settings.store"),
+                                                   cloudKitDatabase: .none)
+            )
+        }
+
+        let opening = HydrationGoal(amount: DrinkAmount(value: 2000, unit: .milliliters))
+        let imported = HydrationGoal(amount: DrinkAmount(value: 2500, unit: .milliliters))
+        let final = HydrationGoal(amount: DrinkAmount(value: 90, unit: .usFluidOunces))
+        let expected = edit == .changed ? final : imported
+        do {
+            let container = try openStore()
+            let defaults = AppSettings(displayUnit: .milliliters, dailyHydrationGoal: opening)
+            _ = try AppSettingsPersistence.loadOrCreate(defaults: defaults, in: container.mainContext)
+            var draft = ProfileGoalDraft(opening)
+
+            // Simulate the incoming settings update without creating local manual history.
+            let remote = ModelContext(container)
+            let record = try AppSettingsPersistence.loadOrCreate(defaults: defaults, in: remote)
+            record.dailyGoalValue = imported.amount.value
+            record.hasUserEdits = true
+            try remote.save()
+
+            let context = ModelContext(container)
+            let settings = try AppSettingsPersistence.loadOrCreate(defaults: defaults, in: context)
+            let applied = try #require(settings.appSettings()).dailyHydrationGoal
+            switch edit {
+            case .untouched:
+                break
+            case .displayUnitOnly:
+                _ = try AppSettingsPersistence.saveDisplayUnit(.usFluidOunces, settings: settings, in: context)
+            case .reverted:
+                draft.goal = final
+                draft.goal = opening
+            case .matchesImport:
+                draft.goal = imported
+            case .changed:
+                draft.goal = imported
+                draft.goal = final
+            }
+
+            var submissions = 0
+            let today = try draft.dismissed(applied: applied) { goal in
+                submissions += 1
+                _ = try AppSettingsPersistence.saveGoal(goal, source: .manual, settings: settings, in: context)
+            }
+            #expect(submissions == (edit == .changed || edit == .matchesImport ? 1 : 0))
+            #expect(today.amount.value == expected.amount.value)
+            #expect(today.amount.unit == expected.amount.unit)
+        }
+
+        let reopened = try openStore()
+        let context = reopened.mainContext
+        let records = try context.fetch(FetchDescriptor<PersistentAppSettings>())
+        let saved = try #require(AppSettingsResolver.preferred(in: records)?.appSettings())
+        #expect(saved.dailyHydrationGoal.amount.value == expected.amount.value)
+        #expect(saved.dailyHydrationGoal.amount.unit == expected.amount.unit)
+        #expect(saved.displayUnit == (edit == .displayUnitOnly ? .usFluidOunces : .milliliters))
+        let history = try context.fetch(FetchDescriptor<PersistentHydrationGoalChange>())
+        let manual = history.filter { $0.source == HydrationGoalSource.manual.rawValue }
+        #expect(history.count == (edit == .changed ? 2 : 1))
+        #expect(manual.count == (edit == .changed ? 1 : 0))
+        if edit == .changed {
+            #expect(manual.first?.goalValue == final.amount.value)
+            #expect(manual.first?.goalUnitID == final.amount.unit.persistenceIdentifier)
+        }
+    }
+}
