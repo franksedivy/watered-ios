@@ -47,7 +47,7 @@ struct WateredTabView: View {
     /// Holds Profile's uncommitted goal until the sheet closes.
     ///
     /// Opening Profile starts a new draft from the currently applied goal.
-    @State private var profileDraftGoal = AppSettings.defaults().dailyHydrationGoal
+    @State private var profileDraft = ProfileGoalDraft(AppSettings.defaults().dailyHydrationGoal)
     
     /// Presents feedback when Profile's final goal could not be saved.
     @State private var isShowingGoalSaveError = false
@@ -309,7 +309,7 @@ struct WateredTabView: View {
                 #if DEBUG
                 ProfileView(
                     displayUnit: profileDisplayUnit,
-                    dailyHydrationGoal: $profileDraftGoal,
+                    dailyHydrationGoal: $profileDraft.goal,
                     catalogueResult: catalogueResult,
                     analytics: analytics,
                     onDeleteAllDrinks: {
@@ -322,7 +322,7 @@ struct WateredTabView: View {
                 #else
                 ProfileView(
                     displayUnit: profileDisplayUnit,
-                    dailyHydrationGoal: $profileDraftGoal,
+                    dailyHydrationGoal: $profileDraft.goal,
                     catalogueResult: catalogueResult,
                     analytics: analytics
                 )
@@ -387,9 +387,10 @@ struct WateredTabView: View {
     /// unchanged and the failure is logged.
     private func loadPersistedAppSettings(_ trigger: HistoryDiagnostics.Trigger) {
         do {
+            let context = ModelContext(modelContext.container)
             let persistentSettings = try AppSettingsPersistence.loadOrCreate(
                 defaults: AppSettings.defaults(),
-                in: modelContext
+                in: context
             )
             
             guard let appSettings = persistentSettings.appSettings() else {
@@ -405,30 +406,15 @@ struct WateredTabView: View {
         }
     }
     
-    /// Commits Profile's final goal when its sheet closes.
-    ///
-    /// Persistence skips unchanged goals. Today receives the draft only after the operation succeeds; a failure leaves the
-    /// applied goal unchanged.
+    /// Compare intentional edits with committed settings in a fresh context, as for imports.
     private func commitProfileGoal() {
         do {
-            let settings = try AppSettingsPersistence.loadOrCreate(
-                defaults: AppSettings.defaults(),
-                in: modelContext
-            )
-            
-            let didChange = try publishingCommittedChange {
-                try AppSettingsPersistence.saveGoal(
-                    profileDraftGoal,
-                    source: .manual,
-                    settings: settings,
-                    in: modelContext
-                )
-            }
-            
-            dailyHydrationGoal = profileDraftGoal
-            
-            if !didChange {
-                wateredLog("Profile closed without a goal change.")
+            dailyHydrationGoal = try profileDraft.dismissed(applied: dailyHydrationGoal) { goal in
+                let context = ModelContext(modelContext.container)
+                let settings = try AppSettingsPersistence.loadOrCreate(defaults: .defaults(), in: context)
+                _ = try publishingCommittedChange {
+                    try AppSettingsPersistence.saveGoal(goal, source: .manual, settings: settings, in: context)
+                }
             }
         } catch {
             wateredLog("Profile goal save failed: \(error.localizedDescription)")
@@ -596,7 +582,7 @@ struct WateredTabView: View {
 
     /// Starts a goal-editing session and presents the shared Profile sheet.
     private func openProfile() {
-        profileDraftGoal = dailyHydrationGoal
+        profileDraft = ProfileGoalDraft(dailyHydrationGoal)
         wateredLog("Profile opened with a new goal draft.")
         navigation.isShowingProfileSheet = true
     }
@@ -610,16 +596,17 @@ struct WateredTabView: View {
     /// - Parameter unit: The display unit selected in Profile.
     private func commitDisplayUnit(_ unit: LiquidUnit) {
         do {
+            let context = ModelContext(modelContext.container)
             let settings = try AppSettingsPersistence.loadOrCreate(
                 defaults: AppSettings.defaults(),
-                in: modelContext
+                in: context
             )
             
             let didChange = try publishingCommittedChange {
                 try AppSettingsPersistence.saveDisplayUnit(
                     unit,
                     settings: settings,
-                    in: modelContext,
+                    in: context,
                     beforeSave: beforeDisplayUnitSave
                 )
             }

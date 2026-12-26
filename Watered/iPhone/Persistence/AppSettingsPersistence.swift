@@ -8,6 +8,32 @@
 import Foundation
 import SwiftData
 
+/// Tracks the opening value independently of settings imported while Profile is visible.
+struct ProfileGoalDraft {
+    private let opening: HydrationGoal
+    var goal: HydrationGoal
+
+    init(_ opening: HydrationGoal) {
+        self.opening = opening
+        goal = opening
+    }
+
+    /// Returns Today's goal after dismissal. Only a net edit invokes the save action.
+    ///
+    /// - Parameters:
+    ///   - applied: The latest applied goal, including any import.
+    ///   - save: Commits the final edit unless it already matches storage.
+    /// - Returns: The applied goal for an unchanged draft, otherwise the successfully submitted goal.
+    /// - Throws: Any save error, leaving the caller's applied goal unchanged.
+    func dismissed(applied: HydrationGoal, save: (HydrationGoal) throws -> Void) rethrows -> HydrationGoal {
+        guard goal.amount.value != opening.amount.value || goal.amount.unit != opening.amount.unit else {
+            return applied
+        }
+        try save(goal)
+        return goal
+    }
+}
+
 /// Coordinates persistence operations for app settings and hydration goal history.
 @MainActor
 enum AppSettingsPersistence {
