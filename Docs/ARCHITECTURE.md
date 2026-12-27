@@ -15,7 +15,7 @@ All five source and test folders are synchronised with disk. When adding a file,
 
 | Folder | Default membership and exceptions |
 | --- | --- |
-| `iPhone/` | Watered. Keep Health consent and export code here. |
+| `iPhone/` | Watered. Owns the current Health preference, export jobs and worker. |
 | `Watch/` | WateredWatch. Include individual files in the iPhone app or Watch complication only when needed. |
 | `Shared/` | Both apps. Select each widget that needs the file and deselect any app that does not. |
 | `Widgets/` | Select the appropriate extension for new source files. Each extension uses its own Info.plist through build settings. |
@@ -231,13 +231,43 @@ non-alcoholic fraction where offered. Calculation version 5 resolves the selecte
 preparation before saving water; no historical amounts are recalculated.
 
 
-`iPhone/HealthExport/AlcoholExportQuantity.swift` is the pure saved-volume/ABV conversion
+`Shared/HealthExport/AlcoholExportQuantity.swift` is the pure saved-volume/ABV conversion
 for the approved 14 g standard-drink convention (`alcohol-14g-v1`). It returns
 positive, known-zero, unknown or invalid results without catalogue lookup, HealthKit
 calls or changes to saved entries. Sample dates, permissions and durable export
 policy/version context remain integration responsibilities. See the mapping decision.
 
 ## HealthKit authorization boundary
+
+Both apps compile the client and permission controller in `Shared/HealthKit/` and
+the mapping and deletion identity in `Shared/HealthExport/`. Only iPhone connects
+these to a live Health store. Watch logging still writes only to drink history.
+
+**Planned ownership under [#264](https://github.com/franksedivy/watered-ios/issues/264).**
+Each device will export only drinks created on that device. The two sync paths
+operate independently. Importing a drink through iCloud never creates a Health job.
+
+```mermaid
+flowchart TB
+    subgraph Phone["iPhone"]
+        P[Log drink] --> PH[Drink history]
+        P -->|Eligible types| PJ[Local export jobs]
+        PJ --> PK[iPhone HealthKit]
+    end
+    subgraph Watch["Apple Watch · planned export"]
+        W[Log drink] --> WH[Drink history]
+        W -. Eligible types .-> WJ[Local export jobs]
+        WJ -.-> WK[Watch HealthKit]
+    end
+    PH <--> C[(Watered iCloud history)]
+    WH <--> C
+    PK <--> H[Apple Health sync]
+    WK <--> H
+```
+
+For example, deleting a Watch drink on iPhone will send a deletion marker through
+iCloud. When the Watch receives it, the Watch will cancel pending work or request
+cleanup of its own samples. Cleanup can therefore lag behind the visible deletion.
 
 `WateredApp` retains `HealthAuthorizationController` and one injected `HealthKitClient`.
 `AppleHealthKitClient` owns a long-lived system store, checks availability before access,
@@ -263,7 +293,7 @@ Local saving remains independent. Isolated tests and app previews use
 
 ## Frozen HealthKit sample mapping (#108)
 
-`iPhone/HealthExport/HealthSampleMapping.swift` maps saved water ml, caffeine mg and the
+`Shared/HealthExport/HealthSampleMapping.swift` maps saved water ml, caffeine mg and the
 reviewed fractional alcohol count independently. The caller must supply the types
 eligible at entry creation; the mapper never consults authorization or infers consent
 from timestamps. Unknown, known zero, ineligible and invalid outcomes are distinct.
@@ -277,7 +307,7 @@ representation is persisted by #109's pending-work storage.
 Retries must reuse that payload instead of mapping again. Policy versions are separate
 from HealthKit sync version, which must not increase on retry.
 
-`iPhone/HealthKit/HealthSampleFactory.swift` validates the frozen specification and constructs
+`Shared/HealthKit/HealthSampleFactory.swift` validates the frozen specification and constructs
 an HKQuantitySample with equal loggedAt start/end dates, the reviewed units, manual
 metadata and sync identity/version. It rejects unsupported policies rather than
 reinterpreting them. It does not open a Health store or perform writes. #109 owns
@@ -293,6 +323,34 @@ per-type grants synchronously in the new drink transaction. Both form and Recent
 use that boundary. Existing entries, disabled gaps and newly granted types are
 never scanned into the queue. Unknown/zero quantities omit work; invalid quantities
 persist independent invalid records. Backdated new entries keep `loggedAt`.
+
+**Current iPhone save across separate stores.** The app stages eligible work
+before saving history. Only a confirmed drink can release that work for upload.
+
+```mermaid
+sequenceDiagram
+    participant App as iPhone app
+    participant Jobs as Local export worker and store
+    participant History as Drink history
+    participant HK as HealthKit
+    opt Health sync enabled
+        App->>HK: Check write grants per type
+        App->>Jobs: Stage eligible samples with original logged time
+    end
+    App->>History: Save drink locally
+    alt Save succeeds
+        History-->>App: Confirm commit
+        App->>Jobs: Activate any staged work
+        Note over App,History: Logging can finish before Health responds
+        opt Eligible work is ready
+            Jobs->>HK: Recheck grant and write sample
+            HK-->>Jobs: Return result
+            Jobs->>Jobs: Record outcome for this type
+        end
+    else Save fails
+        Note over App,Jobs: Keep draft and leave staged work blocked
+    end
+```
 
 `PersistentHealthExport` stores a frozen Codable specification, stable per-type
 identity, policy/sync versions, desired operation, status, attempt count, retry date,
