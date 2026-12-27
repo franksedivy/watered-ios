@@ -104,6 +104,18 @@ final class HealthSyncUITests: XCTestCase {
         XCTAssertEqual(app.switches["healthSyncToggle"].value as? String, "1")
     }
 
+    /// Navigate from the history-backed Profile to the local Health acknowledgement without retrying.
+    @MainActor
+    func testFirstOpenShowsOnlyAcknowledgedWater() {
+        let app = openHealth("waterSent")
+        openExportStatus(in: app)
+        for type in ["water", "caffeine", "alcohol"] {
+            let row = app.descendants(matching: .any)["healthExportStatus-\(type)"].firstMatch
+            reveal(row, in: app)
+            assertEventually(row, "label CONTAINS %@", type == "water" ? "Sent to Apple Health: 1" : "No eligible exports")
+        }
+    }
+
     // GIVEN retryable water, acknowledged caffeine and invalid alcohol in an isolated fixture,
     // THEN Retry now refreshes water to sent while the caffeine acknowledgement remains intact.
     @MainActor

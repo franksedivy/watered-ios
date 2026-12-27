@@ -1,11 +1,9 @@
 import SwiftUI
-import SwiftData
 
 /// Presents independent per-type outcomes away from the primary sync controls.
 /// Fresh value snapshots describe acknowledged work, never inferred Health contents.
 struct HealthExportStatusView: View {
     let coordinator: HealthExportCoordinator
-    @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     /// The committed preference determines whether pending upload wording is paused.
     @State private var enabled = false
@@ -55,13 +53,9 @@ struct HealthExportStatusView: View {
     /// Failure disables retry and offers reload without altering the underlying records.
     private func refresh() {
         do {
-            let context = ModelContext(modelContext.container)
-            let preference = try HealthExportPersistence.isEnabled(in: context)
-            let records = try context.fetch(FetchDescriptor<PersistentHealthExport>())
-            statuses = Dictionary(uniqueKeysWithValues: HealthWriteType.allCases.map {
-                ($0, HealthExportStatus(records: records, type: $0))
-            })
-            enabled = preference
+            let snapshot = try coordinator.exportStatus()
+            statuses = snapshot.statuses
+            enabled = snapshot.enabled
             loaded = true
             errorMessage = nil
         } catch {
