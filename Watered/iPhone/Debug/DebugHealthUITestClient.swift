@@ -19,7 +19,7 @@ final class DebugHealthUITestClient: HealthExportClient {
         let initial: HealthWriteAuthorization = switch scenario {
         case "denied": .denied
         case "restricted", "cleanup": .notDetermined
-        case "retry", "paused", "saveFailure": .authorized
+        case "retry", "paused", "saveFailure", "waterSent": .authorized
         default: .unavailable
         }
         statuses = Dictionary(uniqueKeysWithValues: HealthWriteType.allCases.map { ($0, initial) })
@@ -64,8 +64,8 @@ final class DebugHealthUITestClient: HealthExportClient {
     func seed(in context: ModelContext) throws {
         guard !hasSeeded else { return }
         hasSeeded = true
-        guard ["retry", "paused", "cleanup"].contains(scenario) else { return }
-        try HealthExportPersistence.setEnabled(scenario == "retry", in: context, at: Date())
+        guard ["retry", "paused", "cleanup", "waterSent"].contains(scenario) else { return }
+        try HealthExportPersistence.setEnabled(scenario == "retry" || scenario == "waterSent", in: context, at: Date())
         let entry = DrinkEntry(amount: .init(value: 200, unit: .milliliters), date: Date(),
             catalogueSnapshot: .init(drinkID: "ui-fixture", drinkName: "UI fixture", caffeineVariant: .regular,
                 shotCount: nil, hydrationContribution: 200, caffeineAmount: 40,
@@ -76,7 +76,11 @@ final class DebugHealthUITestClient: HealthExportClient {
         for type in HealthWriteType.allCases {
             guard case .sample(let sample) = HealthSampleMapping.resolve(entry, eligibleTypes: Set(HealthWriteType.allCases))[type] else { continue }
             let record = PersistentHealthExport(entryID: entry.id, type: type, payload: try JSONEncoder().encode(sample))
-            if scenario == "cleanup" {
+            if scenario == "waterSent" {
+                guard type == .water else { continue }
+                record.status = "succeeded"
+                record.mayHaveWritten = true
+            } else if scenario == "cleanup" {
                 guard type == .water else { continue }
                 stored.deletedAt = Date()
                 record.operation = "delete"

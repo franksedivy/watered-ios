@@ -159,6 +159,22 @@ final class HealthExportCoordinator {
             beforeCommit: { _ in try self.beforeSave() })
     }
 
+    // MARK: - Export Status
+
+    /// Reads committed outcomes from the worker’s local store, independent of the navigation stack.
+    /// - Returns: The sync preference and per-type upload counts without retaining managed records.
+    /// - Throws: A missing attachment or a persistence read failure.
+    func exportStatus() throws -> (enabled: Bool, statuses: [HealthWriteType: HealthExportStatus]) {
+        guard let context else { throw PersistenceError.notAttached }
+        let snapshot = ModelContext(context.container)
+        let enabled = try HealthExportPersistence.isEnabled(in: snapshot)
+        let records = try snapshot.fetch(FetchDescriptor<PersistentHealthExport>())
+        let statuses = Dictionary(uniqueKeysWithValues: HealthWriteType.allCases.map {
+            ($0, HealthExportStatus(records: records, type: $0))
+        })
+        return (enabled, statuses)
+    }
+
     // MARK: - Worker Controls
 
     /// Controls foreground wake-ups and scheduled retries; activation requests a processing pass.

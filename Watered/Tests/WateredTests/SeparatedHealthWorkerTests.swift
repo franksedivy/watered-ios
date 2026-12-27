@@ -565,6 +565,39 @@ struct SeparatedHealthWorkerTests {
 
     // MARK: - Upload and Cleanup Acknowledgements
 
+    /// The first status read and a new worker reopening the same files see one committed Water write.
+    @Test func waterStatusSurvivesReopeningWithoutRetry() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let client = Client()
+
+        func checkStatus(_ worker: HealthExportCoordinator) throws {
+            let snapshot = try worker.exportStatus()
+            #expect(snapshot.enabled)
+            #expect(snapshot.statuses[.water]?.message(enabled: snapshot.enabled) == "Sent to Apple Health: 1")
+            #expect(snapshot.statuses[.caffeine]?.message(enabled: snapshot.enabled) == "No eligible exports")
+            #expect(snapshot.statuses[.alcohol]?.message(enabled: snapshot.enabled) == "No eligible exports")
+        }
+
+        do {
+            let (history, health) = try stores(folder: folder)
+            try HealthExportPersistence.setEnabled(true, in: ModelContext(health))
+            _ = try SeparatedDrinkSave.save(entry(), history: history, health: health, client: client)
+            let worker = HealthExportCoordinator(client: client)
+            worker.attach(history: history, health: health)
+            await worker.process()
+            try checkStatus(worker)
+        }
+
+        let (history, health) = try stores(folder: folder)
+        let reopened = HealthExportCoordinator(client: client)
+        reopened.attach(history: history, health: health)
+        try checkStatus(reopened)
+        #expect(client.writes.count == 1)
+        #expect(client.deletions.isEmpty)
+    }
+
     /// Late success or failure after deletion cannot revive history or overlap cleanup with upload.
     /// - Parameter failUpload: Whether the outstanding upload reports an uncertain failure.
     @Test(arguments: [false, true])
