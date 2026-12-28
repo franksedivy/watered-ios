@@ -71,6 +71,8 @@ final class WatchHealthSession {
     private var active = false
     private let open: () throws -> ModelContainer
     let client: any HealthExportClient
+    let authorization: HealthAuthorizationController
+    private var localHealth: ModelContainer?
 
     var failed: Bool {
         openingFailed || writes?.refreshFailed == true || writes?.worker.persistenceFailed == true
@@ -86,6 +88,7 @@ final class WatchHealthSession {
 
     init(client: any HealthExportClient, open: @escaping () throws -> ModelContainer) {
         self.client = client
+        authorization = HealthAuthorizationController(client: client)
         self.open = open
     }
 
@@ -116,7 +119,9 @@ final class WatchHealthSession {
         guard active else { return }
         if writes == nil {
             do {
-                writes = try SharedHistoryWrites(history: history, health: open(), client: client)
+                let local = try open()
+                writes = SharedHistoryWrites(history: history, health: local, client: client)
+                localHealth = local
                 openingFailed = false
             } catch {
                 openingFailed = true
@@ -125,6 +130,29 @@ final class WatchHealthSession {
             }
         }
         writes?.setActive(true)
+    }
+
+    // MARK: - Quick Log and Health Controls
+
+    /// A failed store open permits history-only logging. Never replay that entry on recovery
+    /// or attempt a second insert after an error from the shared transaction.
+    func save(_ entry: DrinkEntry, history: ModelContainer) throws {
+        if let writes {
+            _ = try writes.create(entry)
+        } else {
+            try WatchLocalStore(container: history).save(entry)
+        }
+    }
+
+    /// Read only the Watch queue, independent of the history environment in SwiftUI.
+    func refreshIssues(_ issues: HealthIssueRecords) throws {
+        guard let localHealth else { throw HealthExportCoordinator.PersistenceError.notAttached }
+        try issues.refresh(in: ModelContext(localHealth))
+    }
+
+    func dismiss(_ item: HealthIssueRecords.Item, from issues: HealthIssueRecords) throws {
+        guard let localHealth else { throw HealthExportCoordinator.PersistenceError.notAttached }
+        try issues.dismiss([item], in: localHealth)
     }
 
     /// Today already observes completed imports. Inactive changes are read on next activation.

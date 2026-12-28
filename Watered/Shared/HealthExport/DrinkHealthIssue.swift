@@ -84,6 +84,7 @@ final class HealthIssueRecords {
     }
 
     private(set) var records: [Item] = []
+    private(set) var pendingRemovals = 0
     var affectedCount: Int { Set(records.map(\.entryID)).count }
     var unreadCount: Int { Set(records.filter(\.unread).map(\.entryID)).count }
 
@@ -114,6 +115,9 @@ final class HealthIssueRecords {
                  canRetry: canRetry, canDismiss: !canRetry || job.attemptCount >= 2,
                  message: message(for: job, enabled: enabled))
         }
+        pendingRemovals = deletions.filter {
+            !$0.cleanupFinished && !DrinkHealthIssue.requiresReview($0)
+        }.count
         if snapshot != records { records = snapshot }
     }
 
@@ -148,10 +152,37 @@ final class HealthIssueRecords {
                 ? "Watered couldn’t remove this drink from Apple Health. It will try again automatically."
                 : "Watered can’t confirm removal from Apple Health."
         }
+        if job.failureCategory == "outsideQueryWindow" {
+            return "This estimate is too old to sync from this Watch."
+        }
         if job.status == "invalid" { return DrinkHealthIssue.failed.message }
         if !enabled { return DrinkHealthIssue.paused.message }
         return job.attemptCount >= 2
             ? "Watered still couldn’t save this drink to Apple Health. It will keep trying even if you dismiss this issue."
             : "Watered couldn’t save this drink to Apple Health. It will try again automatically."
+    }
+}
+
+// MARK: - Health Labels
+
+extension HealthWriteType {
+    /// User-facing quantity label; persisted type identifiers remain unchanged.
+    var displayName: String {
+        switch self {
+        case .water: "Water"
+        case .caffeine: "Caffeine"
+        case .alcohol: "Alcoholic beverages"
+        }
+    }
+}
+
+
+extension HealthSampleSpecification.Unit {
+    var label: String {
+        switch self {
+        case .milliliters: "ml"
+        case .milligrams: "mg"
+        case .count: "drinks"
+        }
     }
 }

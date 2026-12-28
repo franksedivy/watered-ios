@@ -11,6 +11,17 @@ final class HealthAuthorizationController {
 
     init(client: any HealthKitClient) { self.client = client }
 
+    static func statusLabel(for status: HealthWriteAuthorization?) -> String {
+        switch status {
+        case .authorized: return "Allowed"
+        case .denied: return "Not allowed"
+        case .notDetermined: return "Not requested"
+        case .unavailable: return "Unavailable"
+        case .unknown: return "Unknown"
+        case nil: return "Checking…"
+        }
+    }
+
     /// Refresh on foreground entry; this can never display a permission sheet.
     func refreshAuthorization() {
         statuses = Dictionary(uniqueKeysWithValues: HealthWriteType.allCases.map {

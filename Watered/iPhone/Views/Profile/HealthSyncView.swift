@@ -34,6 +34,7 @@ struct HealthSyncView: View {
                     .accessibilityIdentifier("healthSyncToggle")
                     .accessibilityHint("Sends new eligible drink estimates for the types you allow. Does not request permission.")
             } footer: {
+                Text("This switch and sync status cover drinks logged on this iPhone. Turn on sync separately on your Apple Watch.")
                 if loaded {
                     if let lastSyncAt, let lastSyncSucceeded {
                         let result = lastSyncSucceeded ? "Successful" : "Unsuccessful"
@@ -146,18 +147,6 @@ struct HealthSyncView: View {
         }
     }
 }
-
-extension HealthWriteType {
-    /// User-facing quantity label; persisted type identifiers remain unchanged.
-    var displayName: String {
-        switch self {
-        case .water: "Water"
-        case .caffeine: "Caffeine"
-        case .alcohol: "Alcoholic beverages"
-        }
-    }
-}
-
 
 /// Only the Syncing issues row retains a muted count after the list is visited.
 struct HealthIssueBadge: View {

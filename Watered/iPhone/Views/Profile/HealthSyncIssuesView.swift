@@ -177,13 +177,3 @@ private struct HealthIssueRow<Details: View, Actions: View>: View {
         }
     }
 }
-
-private extension HealthSampleSpecification.Unit {
-    var label: String {
-        switch self {
-        case .milliliters: "ml"
-        case .milligrams: "mg"
-        case .count: "drinks"
-        }
-    }
-}

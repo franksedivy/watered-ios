@@ -1096,6 +1096,103 @@ struct SeparatedHealthWorkerTests {
         #expect(!worker.persistenceFailed)
     }
 
+    // MARK: - Watch Quick Log
+
+    // GIVEN a Watch with its own switch and current write grants
+    // WHEN Quick Log commits a catalogue drink and receives a second submission
+    // THEN each eligible sample uses the original time and frozen quantity once
+    @Test(arguments: ["still-water", "latte", "beer"])
+    func watchQuickLogExportsCapturedTypes(id: String) async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        client.caffeineAuthorized = true
+        client.alcoholAuthorized = true
+        let session = WatchHealthSession(client: client) { health }
+        session.setActive(true, history: history)
+        defer { session.setActive(false, history: history) }
+        let writes = try #require(session.writes)
+        try writes.worker.setEnabled(true)
+        let draft = WatchQuickLog(unit: .milliliters, enabledDrinkIDs: [id])
+        draft.selectedDrinkID = id
+        let catalogue = try DrinkCatalogueLoader().load()
+        let saved = try draft.save(catalogue: { catalogue }, persist: {
+            try session.save($0, history: history)
+        }, now: { date })
+        #expect(saved)
+        let duplicate = try draft.save(catalogue: { catalogue }, persist: { _ in
+            Issue.record("A completed draft cannot commit again")
+        })
+        #expect(!duplicate)
+        let drink = try #require(draft.savedEntry)
+        try await waitForPass(writes.worker, after: 0)
+        let expected: Set<HealthWriteType> = id == "latte" ? [.water, .caffeine]
+            : id == "beer" ? [.water, .alcohol] : [.water]
+        #expect(Set(client.writes.map(\.type)) == expected)
+        #expect(client.writes.count == expected.count)
+        for sample in client.writes {
+            #expect(sample.entryID == drink.id && sample.loggedAt == date)
+            #expect(sample.quantity > 0)
+            let mapped = HealthSampleMapping.resolve(drink, eligibleTypes: expected)
+            #expect(mapped[sample.type] == .sample(sample))
+        }
+    }
+
+    // GIVEN the iPhone is enabled and Watch caffeine access is denied
+    // WHEN Watch consent changes and caffeine is granted after creation
+    // THEN only the eligible Watch water resumes and neither gap is backfilled
+    @Test func watchConsentAndGrantsRemainLocalAtCreation() async throws {
+        let (history, health) = try stores()
+        let (_, phone) = try stores()
+        try HealthExportPersistence.setEnabled(true, in: ModelContext(phone))
+        let client = Client()
+        let session = WatchHealthSession(client: client) { health }
+        session.setActive(true, history: history)
+        defer { session.setActive(false, history: history) }
+        let writes = try #require(session.writes)
+        try session.save(entry(), history: history)
+        try writes.worker.setEnabled(true)
+        let eligible = entry()
+        try session.save(eligible, history: history)
+        try writes.worker.setEnabled(false)
+        client.caffeineAuthorized = true
+        try session.save(entry(), history: history)
+        try await waitForPass(writes.worker, after: 0)
+        #expect(client.writes.isEmpty)
+        let revision = writes.worker.progressRevision
+        try writes.worker.setEnabled(true)
+        try await waitForPass(writes.worker, after: revision)
+        #expect(client.writes.map(\.entryID) == [eligible.id])
+        #expect(client.writes.map(\.type) == [.water])
+        #expect(try writes.visibleDrinks().count == 3)
+        #expect(try rows(phone).isEmpty)
+    }
+
+    // GIVEN no Watch write grants and a Health store that initially cannot open
+    // WHEN logging before and after storage recovery and later granting access
+    // THEN both drinks are durable and no upload is inferred
+    @Test func watchUnavailableStorageAndPermissionsKeepLoggingAvailable() async throws {
+        let (history, health) = try stores()
+        try HealthExportPersistence.setEnabled(true, in: ModelContext(health))
+        let client = FakeHealthKitClient()
+        var unavailable = true
+        let session = WatchHealthSession(client: client) {
+            if unavailable { throw Failure.injected }
+            return health
+        }
+        session.setActive(true, history: history)
+        defer { session.setActive(false, history: history) }
+        try session.save(entry(), history: history)
+        unavailable = false
+        session.retry(history: history)
+        let writes = try #require(session.writes)
+        try session.save(entry(), history: history)
+        client.statuses[.water] = .authorized
+        try await waitForPass(writes.worker, after: 0)
+        #expect(try writes.visibleDrinks().count == 2)
+        #expect(try rows(health).isEmpty)
+        #expect(client.requestCount == 0)
+    }
+
     // MARK: - Combined Store Compatibility
 
     /// Existing production attachment still uploads and cleans up atomically in its combined store.
@@ -1183,6 +1280,7 @@ struct SeparatedHealthWorkerTests {
         var writes: [HealthSampleSpecification] = []
         var deletions: [HealthDeletionTarget] = []
         var caffeineAuthorized = false
+        var alcoholAuthorized = false
         var pauseUpload = false
         var failUpload = false
         var earliestCleanupDate: Date?
@@ -1192,7 +1290,9 @@ struct SeparatedHealthWorkerTests {
         private var continuation: CheckedContinuation<Void, Never>?
         private var observer: CheckedContinuation<Void, Never>?
         func authorization(for type: HealthWriteType) -> HealthWriteAuthorization {
-            type == .water || (type == .caffeine && caffeineAuthorized) ? .authorized : .denied
+            let allowed = type == .water || (type == .caffeine && caffeineAuthorized)
+                || (type == .alcohol && alcoholAuthorized)
+            return allowed ? .authorized : .denied
         }
         func requestWriteAuthorization() async throws { Issue.record("Unexpected permission request") }
         func save(_ specification: HealthSampleSpecification) async throws {

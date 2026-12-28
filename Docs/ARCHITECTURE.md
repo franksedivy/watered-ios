@@ -15,8 +15,8 @@ All five source and test folders are synchronised with disk. When adding a file,
 
 | Folder | Default membership and exceptions |
 | --- | --- |
-| `iPhone/` | Watered. Owns the current Health preference, export jobs and worker. |
-| `Watch/` | WateredWatch. Include individual files in the iPhone app or Watch complication only when needed. |
+| `iPhone/` | Watered. Owns the iPhone Health preference, export jobs and worker. |
+| `Watch/` | WateredWatch. Owns the Watch Health preference, export jobs and worker. Include individual files in the iPhone app or Watch complication only when needed. |
 | `Shared/` | Both apps. Select each widget that needs the file and deselect any app that does not. |
 | `Widgets/` | Select the appropriate extension for new source files. Each extension uses its own Info.plist through build settings. |
 | `Tests/` | WateredTests. For new UI tests, deselect WateredTests and select WateredUITests. |
@@ -150,11 +150,12 @@ the build environment. The simulator instead seeds an in-memory container.
 An opening error shows an unavailable state and leaves existing data intact.
 Storage tests can supply an isolated local URL to `WatchLocalStore`.
 
-The Watch save boundary uses a fresh context, rejects duplicate IDs and rolls back
-failed insertions. It preserves resolved snapshots without catalogue lookup or Health
-work. Watch quick logging supplies
-the already-open Today replica to this same save boundary, so local commits become
-available to its configured cloud transport. The complication reads a separate Watch-local summary cache.
+Watch Quick Log passes its resolved snapshot to `WatchHealthSession.save`.
+The shared transaction rejects duplicate IDs and rolls back failed insertions.
+If the Health store could not open, `WatchLocalStore` commits history alone.
+Recovery never creates work for that drink. A failed shared transaction leaves the
+draft available for retry without attempting a second history-only insertion.
+The complication reads a separate Watch-local summary cache.
 
 ### CloudKit history (#176)
 
@@ -240,13 +241,13 @@ policy/version context remain integration responsibilities. See the mapping deci
 ## HealthKit authorization boundary
 
 Both apps compile the client and permission controller in `Shared/HealthKit/` and
-the mapping and deletion identity in `Shared/HealthExport/`. Only iPhone exports
-logged drinks. The [Watch Debug check](TESTING.md#watch-healthkit-check-288)
+the mapping and deletion identity in `Shared/HealthExport/`. Each device exports only
+its own eligible new drinks. The [Watch Debug check](TESTING.md#watch-healthkit-check-288)
 uses synthetic samples and a separate local file for cleanup identities. It never
 queues a drink or processes imported history.
 
-**Planned ownership under [#264](https://github.com/franksedivy/watered-ios/issues/264).**
-Each device will export only drinks created on that device. The two sync paths
+**Device ownership under [#264](https://github.com/franksedivy/watered-ios/issues/264).**
+The two sync paths
 operate independently. Importing a drink through iCloud never creates a Health job.
 
 ```mermaid
@@ -258,7 +259,7 @@ flowchart TB
     end
     subgraph Watch["Apple Watch"]
         W[Log drink] --> WH[Drink history]
-        W -. Eligible types in #292 .-> WJ[Watch-local Health store]
+        W -->|Eligible types| WJ[Watch-local Health store]
         WH -->|History evidence| WW[Watch worker]
         WW <--> WJ
         WW --> WK[Watch HealthKit]
@@ -279,7 +280,7 @@ The [#288 Debug checks](https://github.com/franksedivy/watered-ios/issues/288)
 established feasibility. Both apps compile the same local Health models, worker,
 status projection and split-store recovery helpers. #289 adds the cleanup states
 and iPhone review controls. #291 attaches the Watch worker. Quick Log and
-consent controls follow in #292 and verified-source cleanup in #293.
+consent controls use that worker in #292. Verified-source cleanup follows in #293.
 
 On a physical Watch, a sample carried the companion app's bundle ID while
 `HKSource.default()` identified the Watch app. The default source filter found
@@ -541,9 +542,9 @@ arrive, the screen shows that it is waiting for iCloud history.
 Add keeps Today mounted. The Crown steps through shared serving presets in the saved unit. Touch selects an enabled drink beneath the amount when more than one is available. `WatchQuickLog` resolves the bundled
 catalogue through the shared loader/resolver and retains the entry identity,
 timestamps and captured facts on failure. Changing the amount creates a new draft
-entry. `WatchLocalStore(container:)` commits to the same replica before the draft
+entry. `WatchHealthSession` commits to the same replica before the draft
 reports success, Today reloads, or Add closes with a success haptic.
-A completed draft ignores repeated submissions. No Health work is created.
+A completed draft ignores repeated submissions. HealthKit I/O runs after commit.
 Logging needs the initial synced preferences, but no network for subsequent local
 saves. Cloud delivery and physical offline/reconnect acceptance remain #216 checks.
 
@@ -613,8 +614,13 @@ tracked separately in #222 for 0.9.
 
 ### Shared-history write boundary (#176)
 
-The iPhone and Watch targets share the replica transaction code. Watch Quick Log
-currently uses only the history insert in `DrinkEntryPersistence` until #292.
+The iPhone and Watch targets share the replica transaction code. On Watch,
+**Today’s Drinks → Apple Health** controls local consent. The switch never
+prompts. **Review permissions** requests write access only on user action.
+The worker checks current grants when staging and again before upload.
+Watch status, retries and dismissal read the same local issue model as iPhone.
+A missing device leaves pending work on that device. Manual recovery guidance
+appears on Watch and under **Privacy & information** on iPhone.
 
 `WatchHealthSession` opens a separate SwiftData store on activation. Debug uses
 `WatchDevelopmentHealth` and Release uses `WatchProductionHealth`. Both use

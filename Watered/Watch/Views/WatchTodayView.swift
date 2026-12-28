@@ -32,6 +32,7 @@ struct WatchSyncedTodayView: View {
                 )
             }
         }
+        .environment(health)
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.NSCalendarDayChanged)) { _ in
             reload(.dayChange)
         }
@@ -107,6 +108,7 @@ struct WatchTodayView: View {
     private let displayUnit: LiquidUnit
     private let enabledDrinkIDs: Set<String>
     private let drinks: [DrinkEntry]
+    @Environment(WatchHealthSession.self) private var health
     private let historyContainer: ModelContainer
     private let onRefresh: (WatchTodayRefresh.Trigger) -> Void
 
@@ -222,7 +224,7 @@ struct WatchTodayView: View {
             todayContent.tag(Page.overview)
             if !isAdding {
                 WatchTodayDrinksView(drinks: drinks, displayUnit: displayUnit,
-                                     catalogue: try? Self.catalogueResult.get())
+                                     history: historyContainer, catalogue: try? Self.catalogueResult.get())
                     .tag(Page.drinks)
             }
         }
@@ -363,9 +365,8 @@ struct WatchTodayView: View {
     private func saveDrink() {
         guard isAdding else { return }
         do {
-            let store = WatchLocalStore(container: historyContainer)
             guard try draft.save(catalogue: { try Self.catalogueResult.get() },
-                                 persist: { try store.save($0) }) else { return }
+                                 persist: { try health.save($0, history: historyContainer) }) else { return }
             isAdding = false
             onRefresh(.localSave)
             WKInterfaceDevice.current().play(.success)
@@ -480,6 +481,7 @@ private struct WatchTodayDrinksView: View {
     @ScaledMetric(relativeTo: .caption2) private var footerSize: CGFloat = 10
     let drinks: [DrinkEntry]
     let displayUnit: LiquidUnit
+    let history: ModelContainer
     /// Only the icon uses current catalogue data. Saved names and amounts survive a missing definition.
     let catalogue: DrinkCatalogue?
 
@@ -489,6 +491,12 @@ private struct WatchTodayDrinksView: View {
                 Text("Today’s Drinks")
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
+                NavigationLink {
+                    WatchHealthView(history: history)
+                } label: {
+                    Label("Apple Health", systemImage: "heart.fill")
+                }
+                .buttonStyle(.bordered)
                 #if DEBUG
                 NavigationLink("Health test") {
                     WatchHealthProbeView()

@@ -43,7 +43,7 @@ The shared **WateredWatch** scheme defaults to Release. Temporarily select
 **Edit Scheme → Run → Info → Build Configuration → Debug**. Restore Release after the check
 and keep the scheme change out of the commit. Wait for Today to load, scroll to Drinks
 and tap **Health test** directly below **Today’s Drinks**. The tool is absent from
-Release. Normal Watch logging still creates no Health jobs.
+Release. The probe is independent of the Watch sync switch and Quick Log queue.
 
 **Simulator first.** Look for **Simulator Health store**. Request write access,
 refresh permissions, then save one Water sample and verify it locally. Relaunch
@@ -1061,6 +1061,33 @@ goal/display units, reopening, Today/widget agreement and display-unit independe
 The installed build/device was not independently identified. This is user-reported
 local acceptance, not duplicate-restoration or cross-device sync verification.
 
+### Watch Quick Log and Apple Health (#292)
+
+Use **Today’s Drinks → Apple Health** for normal Watch logging. The simulator
+uses an isolated fake client. **Health test** is a separate Debug probe.
+`SeparatedHealthWorkerTests` exercises Quick Log with water, latte and beer,
+per-device consent, delayed grants and a failed store open.
+
+For the signed review in #294, record the revision, both build numbers, OS
+versions, iCloud environment and per-type grants. Use synthetic drinks.
+
+1. With iPhone sync on and Watch sync off, log on Watch. Verify no Health
+   sample appears after import. Turn Watch sync on without a permission prompt.
+   Use Review permissions for undecided grants. Existing grants may already
+   appear on Watch. Refresh after changing a permission on iPhone.
+2. With iPhone sync off and Watch sync on, log water, latte and beer offline.
+   Reconnect and verify quantities, original timestamps and one sample per
+   eligible type in Health. Revoking caffeine must leave water independent.
+   Restore access and check that denied and disabled gaps stay empty.
+3. Exercise temporary failures, permission blocks and unresolved removal.
+   Check targeted retry and dismissal. Verify the removal independently
+   in Health after #293, including the companion-source case.
+4. On iPhone, check the device scope, last result below the toggle, Stats icon
+   and detail, badge counts before and after viewing issues, and empty state.
+   Check Review permissions, Try again, Dismiss and Reduce Motion. Verify the
+   original drink or labelled fallback quantity, owner-loss instructions and
+   Release absence of Export status.
+
 ### Watch Health storage and lifecycle (#291)
 
 `SeparatedHealthWorkerTests` exercises the Watch session with an injected
@@ -1075,7 +1102,7 @@ an upgrade and relaunch. Check that activation does not prompt for permission.
 Confirm the Release provisioning profile supports HealthKit. With an injected
 Health store opening failure, check that Today remains usable and Try again
 opens the original store. Never delete a development store to provoke failure.
-Once #292 connects Quick Log, verify a pending eligible sample resumes once
+With Watch sync enabled, verify a pending eligible sample resumes once
 after suspension and that an imported drink produces no new work.
 
 ### Replica save and deletion recovery (#290)

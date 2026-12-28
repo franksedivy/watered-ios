@@ -50,7 +50,7 @@ struct HealthPermissionsSection: View {
 
     private func permissionRow(_ title: String, type: HealthWriteType) -> some View {
         LabeledContent {
-            Text(statusLabel(for: authorization.statuses[type]))
+            Text(HealthAuthorizationController.statusLabel(for: authorization.statuses[type]))
                 .foregroundStyle(statusColor(for: authorization.statuses[type]))
                 .multilineTextAlignment(.trailing)
         } label: {
@@ -58,7 +58,7 @@ struct HealthPermissionsSection: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityValue(statusLabel(for: authorization.statuses[type]))
+        .accessibilityValue(HealthAuthorizationController.statusLabel(for: authorization.statuses[type]))
         .accessibilityIdentifier("healthPermission-\(type.rawValue)")
     }
 
@@ -75,17 +75,6 @@ struct HealthPermissionsSection: View {
                 : Color(red: 0.54, green: 0.34, blue: 0)
         default:
             return .secondary
-        }
-    }
-
-    private func statusLabel(for status: HealthWriteAuthorization?) -> String {
-        switch status {
-        case .authorized: return "Allowed"
-        case .denied: return "Not allowed"
-        case .notDetermined: return "Not requested"
-        case .unavailable: return "Unavailable"
-        case .unknown: return "Unknown"
-        case nil: return "Checking…"
         }
     }
 
