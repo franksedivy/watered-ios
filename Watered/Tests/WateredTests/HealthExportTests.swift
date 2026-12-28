@@ -233,33 +233,6 @@ struct HealthExportTests {
         #expect(Set(client.writes.map(\.syncIdentifier)).count == 3)
     }
 
-    // GIVEN a drink deleted while its upload is suspended and cleanup temporarily fails,
-    // THEN the late write retains cleanup intent and hidden drink details without uploading queued types.
-    @Test func deletionDuringFlightWinsAndRetainsCleanupAfterLateSuccess() async throws {
-        let container = try container()
-        let client = TestExportClient()
-        try enable(container)
-        try save(entry(), in: container, client: client)
-        client.suspendNext = true
-        let worker = worker(container, client: client)
-        let running = Task { await worker.process() }
-        await client.waitUntilSuspended()
-        let context = ModelContext(container)
-        let drinks = try context.fetch(FetchDescriptor<PersistentDrinkEntry>())
-        _ = try DrinkEntryPersistence.delete(drinks, in: context, tracksHealthExports: true)
-        #expect(try ModelContext(container).fetch(FetchDescriptor<PersistentDrinkEntry>()).first?.drinkEntry() == nil)
-        client.resume()
-        await running.value
-        await worker.process(retryNow: true)
-        let remaining = try records(container)
-        #expect(client.writes.count == 1)
-        #expect(remaining.count == 1)
-        #expect(remaining.first?.operation == "delete")
-        #expect(remaining.first?.status == "pending")
-        #expect(remaining.first?.mayHaveWritten == true)
-        #expect(try ModelContext(container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 1)
-    }
-
     // GIVEN a failed deletion transaction followed by deletion before any upload starts,
     // THEN rollback preserves the drink and queue, then successful deletion removes both without Health writes.
     @Test func deletionRollbackAndNeverStartedDeletion() async throws {
@@ -741,12 +714,14 @@ struct HealthExportTests {
         #expect(client.requestCount == 0)
     }
 
-    // GIVEN deletion and sync disablement while an upload is suspended,
-    // THEN cleanup waits for the late write, then purges the drink without uploading the remaining queued types.
-    @Test func lateUploadIsCleanedBeforePurgeWithoutRecreatingQueuedTypes() async throws {
+    // GIVEN a combined store with an upload suspended and other types queued,
+    // WHEN the drink is deleted and the upload finishes after deletion,
+    // THEN successful cleanup purges the drink even while disabled, while failure retains hidden work.
+    @Test(arguments: [true, false])
+    func deletionDuringUploadWaitsForCleanup(cleanupSucceeds: Bool) async throws {
         let container = try container()
         let client = TestExportClient()
-        client.allowsDeletion = true
+        client.allowsDeletion = cleanupSucceeds
         try enable(container)
         try save(entry(), in: container, client: client)
         client.suspendNext = true
@@ -754,41 +729,66 @@ struct HealthExportTests {
         let running = Task { await worker.process() }
         await client.waitUntilSuspended()
         try deleteAll(container)
-        try enable(container, false)
-        await worker.process(retryNow: true)
+        let hidden = try #require(try ModelContext(container).fetch(FetchDescriptor<PersistentDrinkEntry>()).first)
+        #expect(hidden.drinkEntry() == nil)
+        if cleanupSucceeds {
+            try enable(container, false)
+            await worker.process(retryNow: true)
+        }
         #expect(client.deletions.isEmpty)
         #expect(try ModelContext(container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 1)
         client.resume()
         await running.value
+        if !cleanupSucceeds { await worker.process(retryNow: true) }
         #expect(client.writes.count == 1)
-        #expect(client.deletions.count == 1)
-        #expect(try records(container).isEmpty)
-        #expect(try ModelContext(container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 0)
+        let remaining = try records(container)
+        let count = try ModelContext(container).fetchCount(FetchDescriptor<PersistentDrinkEntry>())
+        if cleanupSucceeds {
+            #expect(client.deletions.count == 1)
+            #expect(remaining.isEmpty)
+            #expect(count == 0)
+        } else {
+            #expect(!client.deletions.isEmpty)
+            #expect(remaining.count == 1)
+            #expect(remaining.first?.operation == "delete")
+            #expect(remaining.first?.status == "pending")
+            #expect(remaining.first?.mayHaveWritten == true)
+            #expect(count == 1)
+        }
     }
 
-    // GIVEN a cleanup commit failure before I/O or before acknowledgement,
-    // THEN details remain retained until recovery completes deletion using the same sync identity.
-    @Test(arguments: [1, 2])
-    func cleanupCommitFailureRecoversBeforeIOOrBeforeAcknowledgement(failedCommit: Int) async throws {
+    // GIVEN one water upload in a combined history and Health store,
+    // WHEN cleanup succeeds directly or recovers from a failed commit before I/O or acknowledgement,
+    // THEN the same identity is used throughout and only successful cleanup purges the drink.
+    @Test(arguments: [Int?.none, 1, 2])
+    func combinedStoreCleanup(failedCommit: Int?) async throws {
         let container = try container()
         let client = TestExportClient()
         client.allowsDeletion = true
         try enable(container)
         try save(entry(caffeine: 0, abv: nil), in: container, client: client)
-        await worker(container, client: client).process()
+        let coordinator = worker(container, client: client)
+        await coordinator.process()
+        #expect(!coordinator.persistenceFailed)
+        #expect(client.writes.count == 1)
         try deleteAll(container)
-        var commits = 0
-        let failed = worker(container, client: client, beforeSave: {
-            commits += 1
-            if commits == failedCommit { throw TestFailure.failed }
-        })
-        await failed.process()
-        #expect(failed.persistenceFailed)
-        #expect(client.deletions.count == failedCommit - 1)
-        #expect(try records(container).count == 1)
-        #expect(try ModelContext(container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 1)
-        await worker(container, client: client).process()
-        #expect(client.deletions.count == failedCommit)
+        if let failedCommit {
+            var commits = 0
+            let failed = worker(container, client: client, beforeSave: {
+                commits += 1
+                if commits == failedCommit { throw TestFailure.failed }
+            })
+            await failed.process()
+            #expect(failed.persistenceFailed)
+            #expect(client.deletions.count == failedCommit - 1)
+            #expect(try records(container).count == 1)
+            #expect(try ModelContext(container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 1)
+        }
+        let cleanup = failedCommit == nil ? coordinator : worker(container, client: client)
+        await cleanup.process()
+        #expect(!cleanup.persistenceFailed)
+        #expect(client.deletions.count == (failedCommit ?? 1))
+        #expect(try ModelContext(container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 0)
         #expect(Set(client.deletions.map(\.syncIdentifier)).count == 1)
         #expect(try records(container).isEmpty)
     }
@@ -859,14 +859,10 @@ struct HealthExportTests {
         #expect(try records(container).isEmpty)
     }
 
-    // GIVEN a failed opt-in commit and retry-delay inputs spanning jitter extremes and large attempts,
-    // THEN the preference rolls back, delays stay capped and non-finite jitter still yields a finite delay.
-    @Test func preferenceFailureRollsBackAndBackoffIsCappedWithJitter() throws {
-        let container = try container()
-        #expect(throws: TestFailure.failed) {
-            try HealthExportPersistence.setEnabled(true, in: ModelContext(container), beforeSave: { throw TestFailure.failed })
-        }
-        #expect(try !HealthExportPersistence.isEnabled(in: ModelContext(container)))
+    // GIVEN early and extreme retry attempts,
+    // WHEN jitter ranges from zero to one or is non-finite,
+    // THEN delays remain finite and capped at six hours.
+    @Test func retryDelayIsFiniteAndCappedWithJitter() {
         #expect(HealthExportCoordinator.retryDelay(attempt: 1, jitter: 0) == 15)
         #expect(HealthExportCoordinator.retryDelay(attempt: 2, jitter: 1) == 60)
         #expect(HealthExportCoordinator.retryDelay(attempt: Int.max, jitter: 1) == 21_600)

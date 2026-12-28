@@ -676,29 +676,6 @@ struct SeparatedHealthWorkerTests {
         #expect(try rows(health).isEmpty)
     }
 
-    // MARK: - Combined Store Compatibility
-
-    /// Existing production attachment still uploads and cleans up atomically in its combined store.
-    @Test func combinedStoreAttachmentRemainsSupported() async throws {
-        let schema = Schema([PersistentDrinkEntry.self, PersistentHealthExport.self, PersistentHealthSyncPreference.self])
-        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(
-            schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none))
-        let client = Client()
-        try HealthExportPersistence.setEnabled(true, in: ModelContext(container))
-        try DrinkEntryPersistence.save(entry(), in: ModelContext(container), healthClient: client)
-        let worker = HealthExportCoordinator(client: client)
-        worker.attach(to: container)
-        await worker.process()
-        #expect(!worker.persistenceFailed && client.writes.count == 1)
-        let context = ModelContext(container)
-        let entries = try context.fetch(FetchDescriptor<PersistentDrinkEntry>())
-        _ = try DrinkEntryPersistence.delete(entries, in: context, tracksHealthExports: true)
-        await worker.process()
-        #expect(!worker.persistenceFailed && client.deletions.count == 1)
-        #expect(try rows(container).isEmpty)
-        #expect(try ModelContext(container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 0)
-    }
-
     // MARK: - Store Fixtures
 
     /// Releases the first worker/containers before the caller reopens the same fixture files.
