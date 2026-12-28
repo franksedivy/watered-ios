@@ -11,7 +11,8 @@ import Testing
 
 @MainActor
 struct DrinkEntryPersistenceTests {
-    // GIVEN Mineral water saved before its removal, when history is loaded with the new catalogue,
+    // GIVEN Mineral water saved before its removal,
+    // WHEN history is loaded with the new catalogue,
     // THEN its captured facts survive while it cannot appear in new-drink shortcuts.
     @Test func removedMineralWaterRemainsInSavedHistoryButNotRecents() throws {
         let container = try ModelContainer(
@@ -54,52 +55,10 @@ struct DrinkEntryPersistenceTests {
         #expect(store.recentDrinkOptions(in: catalogue).isEmpty)
     }
     
-    // GIVEN an empty store, when a drink is saved,
-    // THEN a separate context reads one record with its identity, amount, dates, and source
-    // preserved.
-    @Test func savingDrinkPersistsItsValues() throws {
-        let container = try ModelContainer(
-           for: PersistentDrinkEntry.self,
-           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        )
-        let context = ModelContext(container)
-        context.autosaveEnabled = false
-
-        let entry = DrinkEntryFixture.make(
-           drinkID: "still-water",
-           drinkName: "Water",
-           hydrationRule: .ratio(1),
-           amount: DrinkAmount(value: 330, unit: .milliliters),
-           date: Date(timeIntervalSince1970: 1000),
-           createdAt: Date(timeIntervalSince1970: 2000),
-           updatedAt: Date(timeIntervalSince1970: 3000),
-           source: .manual
-        )
-
-        try DrinkEntryPersistence.save(entry, in: context)
-
-        let verificationContext = ModelContext(container)
-        let records = try verificationContext.fetch(
-           FetchDescriptor<PersistentDrinkEntry>()
-        )
-
-        #expect(records.count == 1)
-
-        let savedEntry = try #require(records.first)
-        #expect(savedEntry.id == entry.id)
-        #expect(savedEntry.catalogueDrinkID == "still-water")
-        #expect(savedEntry.volumeValue == 330)
-        #expect(savedEntry.unitID == "milliliters")
-        #expect(savedEntry.loggedAt == entry.loggedAt)
-        #expect(savedEntry.createdAt == entry.createdAt)
-        #expect(savedEntry.updatedAt == entry.updatedAt)
-        #expect(savedEntry.source == "manual")
-        #expect(context.hasChanges == false)
-    }
-    
-    // GIVEN an existing saved drink, when another submission fails before saving,
-    // THEN rollback removes the new insertion and preserves the saved drink.
-    @Test func failedSavePreservesPreviouslySavedDrink() throws {
+    // GIVEN an existing drink and a new decaf coffee with captured estimates,
+    // WHEN the first coffee save rolls back and the same entry is retried,
+    // THEN a fresh context reads the original drink and one intact coffee.
+    @Test func failedSaveRollsBackAndRetryPreservesCapturedFacts() throws {
         let container = try ModelContainer(
             for: PersistentDrinkEntry.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
@@ -116,12 +75,23 @@ struct DrinkEntryPersistenceTests {
         )
         try DrinkEntryPersistence.save(existingEntry, in: context)
 
-        let newEntry = DrinkEntryFixture.make(
-            drinkID: "test-tea",
-            drinkName: "Tea",
-            hydrationRule: .ratio(0.99),
-            amount: DrinkAmount(value: 500, unit: .milliliters),
-            date: Date(timeIntervalSince1970: 2000)
+        let snapshot = DrinkCatalogueSnapshot(
+            drinkID: "test-coffee",
+            drinkName: "Test coffee",
+            caffeineVariant: .decaf,
+            shotCount: 2,
+            hydrationContribution: 226.5,
+            caffeineAmount: nil,
+            catalogueVersion: "test-1",
+            calculationVersion: "1",
+            catalogueSchemaVersion: 1
+        )
+        let newEntry = DrinkEntry(
+            amount: DrinkAmount(value: 250, unit: .milliliters),
+            date: Date(timeIntervalSince1970: 2000),
+            createdAt: Date(timeIntervalSince1970: 3000),
+            updatedAt: Date(timeIntervalSince1970: 4000),
+            catalogueSnapshot: snapshot
         )
 
         #expect(throws: CocoaError.self) {
@@ -147,10 +117,31 @@ struct DrinkEntryPersistenceTests {
         )
         #expect(savedRecords.count == 1)
         #expect(savedRecords.first?.id == existingEntry.id)
+
+        try DrinkEntryPersistence.save(newEntry, in: context)
+        #expect(!context.hasChanges)
+        let reader = ModelContext(container)
+        let rows = try reader.fetch(FetchDescriptor<PersistentDrinkEntry>())
+        #expect(rows.count == 2)
+        #expect(rows.contains { $0.id == existingEntry.id })
+        let coffee = try #require(rows.first { $0.id == newEntry.id })
+        #expect(coffee.catalogueDrinkID == "test-coffee")
+        #expect(coffee.volumeValue == 250)
+        #expect(coffee.unitID == "milliliters")
+        #expect(coffee.loggedAt == newEntry.loggedAt)
+        #expect(coffee.createdAt == newEntry.createdAt)
+        #expect(coffee.updatedAt == newEntry.updatedAt)
+        #expect(coffee.source == "manual")
+        let restored = try #require(coffee.drinkEntry())
+        #expect(restored.id == newEntry.id)
+        #expect(restored.catalogueSnapshot == snapshot)
     }
-    
-    // Given two saved drinks with identical values, when one is deleted,
-    // then only its identifier is returned and the other drink remains saved.
+
+    // MARK: - Deletion
+
+    // GIVEN two saved drinks with identical values,
+    // WHEN one is deleted,
+    // THEN only its identifier is returned and the other drink remains saved.
     @Test func deletingOneDrinkPreservesIdenticalDrink() throws {
         let container = try ModelContainer(
             for: PersistentDrinkEntry.self,
@@ -202,7 +193,8 @@ struct DrinkEntryPersistenceTests {
         #expect(remainingRecords.first?.id == secondEntry.id)
     }
     
-    // GIVEN saved drinks and an unsaved unit preference, when all drinks are deleted,
+    // GIVEN saved drinks and an unsaved unit preference,
+    // WHEN all drinks are deleted,
     // THEN the drinks are removed and the settings change is saved.
     @Test func deletingAllDrinksPreservesPendingSettingsChange() throws {
         let container = try ModelContainer(
@@ -266,7 +258,8 @@ struct DrinkEntryPersistenceTests {
         )
     }
     
-    // GIVEN a saved drink and an unsaved unit preference, when deletion fails,
+    // GIVEN a saved drink and an unsaved unit preference,
+    // WHEN deletion fails,
     // THEN the drink remains and the settings change is preserved.
     @Test func failedDeletionPreservesDrinkAndPendingSettingsChange() throws {
         let container = try ModelContainer(
@@ -336,7 +329,8 @@ struct DrinkEntryPersistenceTests {
         )
     }
     
-    // GIVEN an unsaved unit preference and no drinks to delete, when deletion is requested,
+    // GIVEN an unsaved unit preference and no drinks to delete,
+    // WHEN deletion is requested,
     // THEN no IDs are returned and the pending edit remains unsaved.
     @Test func deletingNoDrinksLeavesPendingChangesUntouched() throws {
         let container = try ModelContainer(
@@ -387,46 +381,4 @@ struct DrinkEntryPersistenceTests {
             LiquidUnit.milliliters.persistenceIdentifier
         )
     }
-    
-    // GIVEN a drink with captured catalogue facts, when it is saved and read
-    // from a separate context, then the same snapshot is restored.
-    @Test func savingDrinkPreservesCatalogueSnapshot() throws {
-        let container = try ModelContainer(
-            for: PersistentDrinkEntry.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        )
-        let context = ModelContext(container)
-        context.autosaveEnabled = false
-
-        let snapshot = DrinkCatalogueSnapshot(
-            drinkID: "test-coffee",
-            drinkName: "Test coffee",
-            caffeineVariant: .decaf,
-            shotCount: 2,
-            hydrationContribution: 226.5,
-            caffeineAmount: nil,
-            catalogueVersion: "test-1",
-            calculationVersion: "1",
-            catalogueSchemaVersion: 1
-        )
-        let entry = DrinkEntry(
-            amount: DrinkAmount(value: 250, unit: .milliliters),
-            date: Date(timeIntervalSince1970: 1000),
-            catalogueSnapshot: snapshot
-        )
-
-        try DrinkEntryPersistence.save(entry, in: context)
-
-        let verificationContext = ModelContext(container)
-        let records = try verificationContext.fetch(
-            FetchDescriptor<PersistentDrinkEntry>()
-        )
-        let record = try #require(records.first)
-        let restoredEntry = try #require(record.drinkEntry())
-
-        #expect(records.count == 1)
-        #expect(restoredEntry.id == entry.id)
-        #expect(restoredEntry.catalogueSnapshot == snapshot)
-    }
 }
-

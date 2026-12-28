@@ -13,9 +13,10 @@ import Testing
 struct WateredTests {
 
     // MARK: - Hydration Goal History
-    //
-    // GIVEN a committed goal change, when it is mapped into a persistent record and back,
-    // THEN its identitiy, amount, unit, timestamp, and source are preserved.
+
+    // GIVEN a committed goal change,
+    // WHEN it is mapped into a persistent record and back,
+    // THEN its identity, amount, unit, timestamp, and source are preserved.
     @MainActor
     @Test func persistentHydrationGoalChangePreservesRecordedValues() throws {
         let id = UUID()
@@ -46,7 +47,8 @@ struct WateredTests {
         #expect(restoredChange.source == .manual)
     }
     
-    // GIVEN a stored goal change with an unknown unit identifier, when it is reconstructed,
+    // GIVEN a stored goal change with an unknown unit identifier,
+    // WHEN the change is reconstructed,
     // THEN the mapper returns nil rather than interpreting the amount using a guessed unit.
     @MainActor
     @Test func persistentHydrationGoalChangesRejectsUnknownUnit() {
@@ -63,7 +65,8 @@ struct WateredTests {
         #expect(storedChange.hydrationGoalChange() == nil)
     }
     
-    // GIVEN a stored goal change with an unknown source identifier, when it is reconstrcuted,
+    // GIVEN a stored goal change with an unknown source identifier,
+    // WHEN the change is reconstructed,
     // THEN the mapper returns nil rather than incorrectly attributing the change.
     @MainActor
     @Test func persistentHydrationGoalChangeRejectsUnknownSource() {
@@ -80,42 +83,24 @@ struct WateredTests {
         #expect(storedChange.hydrationGoalChange() == nil)
     }
     
-    // MARK: - AppSettings
-    //
-    // Given a US locale, when Watered creates first-run app settings, then the
-    // display unit defaults to US fluid ounces.
-    @Test func appSettingsDefaultsToUSFluidOuncesForUSLocale() {
-        let settings = AppSettings.defaults(for: Locale(identifier: "en_US"))
-        
-        #expect(settings.displayUnit == .usFluidOunces)
+    // MARK: - App settings
+
+    // GIVEN US, UK and metric locales,
+    // WHEN first-run settings are created,
+    // THEN only the US defaults to fluid ounces and all goals remain 2,700 ml.
+    @Test(arguments: [("en_US", LiquidUnit.usFluidOunces), ("en_GB", .milliliters), ("es_ES", .milliliters)])
+    func firstRunUnitsPreserveMetricGoal(localeID: String, expected: LiquidUnit) {
+        let settings = AppSettings.defaults(for: Locale(identifier: localeID))
+        #expect(settings.displayUnit == expected)
         #expect(settings.dailyHydrationGoal.amount.value == 2700)
         #expect(settings.dailyHydrationGoal.amount.unit == .milliliters)
     }
-    
-    // Given a UK locale, when Watered creates first-run app settings, then the
-    // display unit still defaults to milliliters rather than imperial fluid ounces.
-    @Test func appSettingsDefaultsToMillilitersForUKLocale() {
-        let settings = AppSettings.defaults(for: Locale(identifier: "en_GB"))
-        
-        #expect(settings.displayUnit == .milliliters)
-        #expect(settings.dailyHydrationGoal.amount.value == 2700)
-        #expect(settings.dailyHydrationGoal.amount.unit == .milliliters)
-    }
-    
-    // Given a metric locale, when Watered creates first-run app settings, then the
-    // display unit defaults to milliliters.
-    @Test func appSettingsDefaultsToMillilitersForMetricLocale() {
-        let settings = AppSettings.defaults(for: Locale(identifier: "es_ES"))
-        
-        #expect(settings.displayUnit == .milliliters)
-        #expect(settings.dailyHydrationGoal.amount.value == 2700)
-        #expect(settings.dailyHydrationGoal.amount.unit == .milliliters)
-    }
-    
-    // MARK: - PersistentAppSettings
-    //
-    // Given app settings with a display unit and hydration goal, when persistent
-    // settings are created, then SwiftData stores stable identifiers and values.
+
+    // MARK: - Persistent settings
+
+    // GIVEN a display unit and hydration goal in US fluid ounces,
+    // WHEN a persistent settings row is created,
+    // THEN it stores stable identifiers, the goal value and timestamps.
     @MainActor
     @Test func persistentAppSettingsStoresAppSettingsValues() {
         let appSettings = AppSettings(
@@ -135,8 +120,9 @@ struct WateredTests {
         #expect(persistentSettings.updatedAt <= Date())
     }
     
-    // Given persistent settings with known stored identifiers, when they are
-    // converted back to the app model, then Watered recreates matching settings.
+    // GIVEN a saved goal and display unit in millilitres,
+    // WHEN the row is restored,
+    // THEN the app receives the original goal and display unit.
     @MainActor
     @Test func persistentAppSettingsCreatesAppSettingsFromStoredValues() throws {
         let persistentSettings = PersistentAppSettings(
@@ -154,30 +140,15 @@ struct WateredTests {
         #expect(appSettings.dailyHydrationGoal.amount.unit == .milliliters)
     }
     
-    // Given persistent settings with an unknown display unit identifier, when they
-    // are converted back to the app model, then Watered refuses to guess settings.
+    // GIVEN an unknown unit in either the display or goal field,
+    // WHEN stored settings are read,
+    // THEN restoration fails without substituting a default unit.
     @MainActor
-    @Test func persistentAppSettingsReturnsNilForUnknownDisplayUnitID() {
-        let persistentSettings = PersistentAppSettings(
-            displayUnitID: "cups",
-            dailyGoalValue: 2700,
-            dailyGoalUnitID: "milliliters"
+    @Test(arguments: [("cups", "milliliters"), ("milliliters", "cups")])
+    func unknownUnitPreventsRestoration(displayID: String, goalID: String) {
+        let settings = PersistentAppSettings(
+            displayUnitID: displayID, dailyGoalValue: 2700, dailyGoalUnitID: goalID
         )
-        
-        #expect(persistentSettings.appSettings() == nil)
-    }
-    
-    // Given persistent settings with an unknown daily goal unit identifier, when
-    // they are converted back to the app model, then Watered refuses to guess
-    // settings.
-    @MainActor
-    @Test func persistentAppSettingsReturnsNilForUnknownDailyGoalUnitID() {
-        let persistentSettings = PersistentAppSettings(
-            displayUnitID: "milliliters",
-            dailyGoalValue: 2700,
-            dailyGoalUnitID: "cups"
-        )
-        
-        #expect(persistentSettings.appSettings() == nil)
+        #expect(settings.appSettings() == nil)
     }
 }

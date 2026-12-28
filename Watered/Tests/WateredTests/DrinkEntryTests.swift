@@ -4,69 +4,32 @@ import Testing
 
 @MainActor
 struct DrinkEntryTests {
-    // Given captured identity, amount, and date values, when a drink entry is created,
-    // then the entry stores those values unchanged.
-    @Test func drinkEntryStoresIdentityAmountAndDate() {
-        let date = Date()
+    // GIVEN two manual drinks with the same amount, time and captured facts,
+    // WHEN they are logged without explicit metadata,
+    // THEN each receives a distinct identity and retains its original name, amount and date.
+    @Test func identicalDrinksReceiveDistinctManualIdentities() {
+        let date = Date(timeIntervalSince1970: 1000)
         let amount = DrinkAmount(value: 250, unit: .milliliters)
+        let snapshot = DrinkEntryFixture.make(
+            drinkID: "still-water", drinkName: "Water", hydrationRule: .ratio(1),
+            amount: amount, date: date
+        ).catalogueSnapshot
+        let first = DrinkEntry(amount: amount, date: date, catalogueSnapshot: snapshot)
+        let second = DrinkEntry(amount: amount, date: date, catalogueSnapshot: snapshot)
 
-        let entry = DrinkEntryFixture.make(
-            drinkID: "still-water",
-            drinkName: "Water",
-            hydrationRule: .ratio(1),
-            amount: amount,
-            date: date
-        )
-
-        #expect(entry.drinkID == "still-water")
-        #expect(entry.amount.formatted == "250 ml")
-        #expect(entry.date == date)
+        #expect(first.id != second.id)
+        #expect(first.id != UUID(uuidString: "00000000-0000-0000-0000-000000000000"))
+        #expect(first.drinkID == "still-water")
+        #expect(first.loggedAt == date)
+        #expect(first.source == .manual)
+        #expect(first.createdAt <= Date())
+        #expect(first.updatedAt <= Date())
+        #expect(first.description == "Water, 250 ml")
     }
 
-    // Given a drink entry created without explicit persistence metadata,
-    // when the entry is initialised, then it receives default metadata ready
-    // for persistence.
-    @Test func drinkEntryCreatesManualMetadataByDefault() {
-        let loggedDate = Date()
-        let entry = DrinkEntryFixture.make(
-            drinkID: "still-water",
-            drinkName: "Water",
-            hydrationRule: .ratio(1),
-            amount: DrinkAmount(value: 250, unit: .milliliters),
-            date: loggedDate
-        )
-
-        #expect(entry.id != UUID(uuidString: "00000000-0000-0000-0000-000000000000"))
-        #expect(entry.loggedAt == loggedDate)
-        #expect(entry.source == .manual)
-        #expect(entry.createdAt <= Date())
-        #expect(entry.updatedAt <= Date())
-    }
-
-    // Given two drink entries created without explicit identifiers, when their
-    // IDs are compared, then each entry has a distinct identifier for persistence.
-    @Test func drinkEntryCreatesDifferentIdentifiersByDefault() {
-        let firstEntry = DrinkEntryFixture.make(
-            drinkID: "still-water",
-            drinkName: "Water",
-            hydrationRule: .ratio(1),
-            amount: DrinkAmount(value: 250, unit: .milliliters),
-            date: Date()
-        )
-
-        let secondEntry = DrinkEntryFixture.make(
-            drinkID: "still-water",
-            drinkName: "Water",
-            hydrationRule: .ratio(1),
-            amount: DrinkAmount(value: 250, unit: .milliliters),
-            date: Date()
-        )
-
-        #expect(firstEntry.id != secondEntry.id)
-    }
-
-    // Given explicit metadata values from persistence, when a drink entry is
-    // recreated, then the model preserves the metadata exactly.
+    // GIVEN explicit identity and timestamps from storage,
+    // WHEN an entry is recreated,
+    // THEN it preserves the logged date, metadata and source.
     @Test func drinkEntryAcceptsExplicitPersistenceMetadata() {
         let id = UUID()
         let loggedDate = Date(timeIntervalSince1970: 1000)
@@ -91,20 +54,6 @@ struct DrinkEntryTests {
         #expect(entry.createdAt == createdAt)
         #expect(entry.updatedAt == updatedAt)
         #expect(entry.source == .manual)
-    }
-
-    // Given a drink entry, when its description is read, then it includes the
-    // captured drink name and formatted amount.
-    @Test func drinkEntryDescriptionIncludesCapturedNameAndAmount() {
-        let entry = DrinkEntryFixture.make(
-            drinkID: "still-water",
-            drinkName: "Water",
-            hydrationRule: .ratio(1),
-            amount: DrinkAmount(value: 250, unit: .milliliters),
-            date: Date()
-        )
-
-        #expect(entry.description == "Water, 250 ml")
     }
 
     // GIVEN saved drinks with full, reduced, unknown, zero or negative hydration credit,

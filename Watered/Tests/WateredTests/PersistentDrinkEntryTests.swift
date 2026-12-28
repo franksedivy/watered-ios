@@ -4,9 +4,10 @@ import Testing
 
 @MainActor
 struct PersistentDrinkEntryTests {
-    // GIVEN an entry with captured facts and timestamps, when a storage row is created,
-    // THEN the original values are stored without changing units or provenance.
-    @Test func persistentEntryStoresCapturedValues() {
+    // GIVEN a drink missing from the current catalogue,
+    // WHEN it is mapped to a storage row and restored,
+    // THEN its identity, units, provenance and captured facts survive without a lookup.
+    @Test func unavailableDrinkRoundTripsWithCapturedFacts() throws {
         let entry = makeEntry()
         let record = PersistentDrinkEntry(drinkEntry: entry)
 
@@ -19,13 +20,6 @@ struct PersistentDrinkEntryTests {
         #expect(record.createdAt == entry.createdAt)
         #expect(record.updatedAt == entry.updatedAt)
         #expect(record.source == "manual")
-    }
-
-    // GIVEN a complete saved drink absent from the current catalogue, when it is restored,
-    // THEN its identity, metadata and captured facts remain readable without a lookup.
-    @Test func persistentEntryRestoresUnavailableDrinkFromStoredFacts() throws {
-        let entry = makeEntry()
-        let record = PersistentDrinkEntry(drinkEntry: entry)
 
         let restored = try #require(record.drinkEntry())
 
@@ -42,7 +36,8 @@ struct PersistentDrinkEntryTests {
         #expect(restored.catalogueSnapshot.catalogueSchemaVersion == nil)
     }
 
-    // GIVEN incomplete or invalid saved metadata, when restoration is attempted,
+    // GIVEN incomplete or invalid saved metadata,
+    // WHEN restoration is attempted,
     // THEN it fails rather than guessing identity, preparation, versions or units.
     @Test(arguments: ["id", "name", "variant", "catalogueVersion", "calculationVersion", "unit", "source"])
     func persistentEntryRejectsIncompleteMetadata(field: String) {
@@ -61,7 +56,8 @@ struct PersistentDrinkEntryTests {
         #expect(record.drinkEntry() == nil)
     }
 
-    // GIVEN zero or unknown saved estimates, when a row is restored,
+    // GIVEN zero or unknown saved estimates,
+    // WHEN a row is restored,
     // THEN zero remains a known value and unknown remains nil.
     @Test func persistentEntryPreservesZeroAndUnknownEstimates() throws {
         let record = PersistentDrinkEntry(drinkEntry: makeEntry())
@@ -74,7 +70,8 @@ struct PersistentDrinkEntryTests {
         #expect(restored.catalogueSnapshot.caffeineAmount == 0)
     }
 
-    // GIVEN stored shot counts of zero and then a negative value,
+    // GIVEN a saved shot count of zero,
+    // WHEN it is restored and then changed to a negative value,
     // THEN restoration preserves zero but rejects the invalid negative count.
     @Test func persistentEntryPreservesZeroShotsAndRejectsNegativeShots() throws {
         let record = PersistentDrinkEntry(drinkEntry: makeEntry())
