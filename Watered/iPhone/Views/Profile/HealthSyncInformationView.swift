@@ -17,10 +17,9 @@ struct HealthSyncInformationView: View {
                     Text("Only drinks added while sync and the relevant permission are enabled are eligible, including newly added backdated drinks. Existing history and gaps are not filled in later.")
                 }
 
-                informationSection("Export status and retries") {
-                    Text("Sent to Apple Health means Health acknowledged the write. It does not mean the sample is still there. Watered does not check for or replace acknowledged samples you delete in Health.")
-                    Text("Retry sends eligible pending work when sync and permission allow it. Cleanup retries even with sync off. Keep Watered open to let work finish.")
-                    Text("If permission is needed, use Review permissions. Estimates that could not be sent cannot be repaired by retrying; your drink remains saved in Watered.")
+                informationSection("Syncing issues") {
+                    Text("If a drink doesn’t sync, open Syncing issues to see which estimates were affected. Your drink stays saved in Watered.")
+                    Text("Watered can still remove samples for deleted drinks when sync is off. If removal can’t be confirmed, check Apple Health.")
                 }
 
                 informationSection("Turning sync off and deleting drinks") {

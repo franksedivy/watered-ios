@@ -16,6 +16,10 @@ final class PersistentHealthExport {
     var syncVersion: Int = 1
     /// Current work: `upload`, or `delete` when a possibly written sample needs cleanup.
     var operation: String = "upload"
+    /// Local badge state. Retries reuse this operation, but cleanup after upload is a new issue.
+    var seenIssueOperation: String?
+    /// Presentation only. Never cancels work or acknowledges a HealthKit removal.
+    var dismissedIssueKey: String?
     /// State of the current operation, not of the drink or permission preference.
     /// The separate-store save boundary uses `awaitingDrink`/`awaitingDrinkInvalid` to
     /// block newly captured work until the local history commit is verified. The worker
@@ -28,6 +32,9 @@ final class PersistentHealthExport {
     var failureCategory: String?
     /// Set durably before I/O; failure or missing acknowledgement never proves absence.
     var mayHaveWritten: Bool = false
+    /// Retained only with cleanup work when local history may be purged first.
+    var cleanupDrinkName: String?
+    var cleanupVolumeML: Double?
 
     /// Copies every stored field for the one-time store split, without remapping or saving.
     /// - Parameter record: The original persisted row, including incomplete or hidden facts.
@@ -39,11 +46,15 @@ final class PersistentHealthExport {
         self.policyVersion = record.policyVersion
         self.syncVersion = record.syncVersion
         self.operation = record.operation
+        self.seenIssueOperation = record.seenIssueOperation
+        self.dismissedIssueKey = record.dismissedIssueKey
         self.status = record.status
         self.attemptCount = record.attemptCount
         self.nextAttemptAt = record.nextAttemptAt
         self.failureCategory = record.failureCategory
         self.mayHaveWritten = record.mayHaveWritten
+        self.cleanupDrinkName = record.cleanupDrinkName
+        self.cleanupVolumeML = record.cleanupVolumeML
     }
 
     /// Creates an upload record with stable identity and the current mapping policy version.
@@ -73,6 +84,9 @@ final class PersistentHealthSyncPreference {
     @Attribute(.unique) var id: String = "healthSync"
     var isEnabled: Bool = false
     var enabledAt: Date?
+    /// Nil for existing installations until a local Health request has an acknowledged result.
+    var lastSyncAt: Date?
+    var lastSyncSucceeded: Bool?
 
     /// Copies every stored field for the one-time store split, without remapping or saving.
     /// - Parameter record: The original persisted row, including incomplete or hidden facts.
@@ -80,6 +94,8 @@ final class PersistentHealthSyncPreference {
         self.id = record.id
         self.isEnabled = record.isEnabled
         self.enabledAt = record.enabledAt
+        self.lastSyncAt = record.lastSyncAt
+        self.lastSyncSucceeded = record.lastSyncSucceeded
     }
 
     init() {}
@@ -108,6 +124,16 @@ extension PersistentHealthExport {
               sample.entryID == entryID, sample.type.rawValue == typeID,
               sample.syncIdentifier == identity else { return nil }
         return sample
+    }
+
+    /// Preserve the original drink volume separately from its exported water estimate.
+    func captureCleanupDetails(from row: PersistentDrinkEntry?) {
+        guard cleanupDrinkName == nil, let row, row.id == entryID,
+              let name = row.catalogueDrinkName, !name.isEmpty,
+              let unit = LiquidUnit(persistenceIdentifier: row.unitID),
+              row.volumeValue.isFinite, row.volumeValue > 0 else { return }
+        cleanupDrinkName = name
+        cleanupVolumeML = DrinkAmount(value: row.volumeValue, unit: unit).volume.converted(to: .milliliters).value
     }
 
     func stopCleanup(reason: String) {

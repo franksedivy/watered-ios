@@ -76,6 +76,7 @@ enum HealthExportPersistence {
         for record in records {
             if record.mayHaveWritten {
                 needsCleanup = true
+                record.captureCleanupDetails(from: entry)
                 record.operation = "delete"
                 record.attemptCount = 0
                 record.failureCategory = nil

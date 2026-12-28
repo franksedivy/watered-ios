@@ -1,0 +1,157 @@
+import Foundation
+import SwiftData
+import Observation
+
+/// Only previously eligible uploads can signal a problem on a visible drink.
+enum DrinkHealthIssue: Equatable {
+    case permission, failed, retrying, paused
+
+    var message: String {
+        switch self {
+        case .permission: "Allow Watered to write this data in Apple Health."
+        case .failed: "Watered couldn’t send this estimate to Apple Health."
+        case .retrying: "Couldn’t send this estimate. Watered will try again."
+        case .paused: "Turn on Sync with Apple Health to resume retries."
+        }
+    }
+
+    typealias ByDrink = [UUID: [HealthWriteType: DrinkHealthIssue]]
+
+    /// Read committed local work once for the list and its open detail page.
+    @MainActor static func read(from container: ModelContainer) throws -> ByDrink {
+        let context = ModelContext(container)
+        let enabled = try HealthExportPersistence.isEnabled(in: context)
+        let jobs = try context.fetch(FetchDescriptor<PersistentHealthExport>(predicate: uploadIssuePredicate))
+        var issues = ByDrink()
+        for job in jobs where job.dismissedIssueKey != issueKey(job) {
+            guard let type = HealthWriteType(rawValue: job.typeID),
+                  let issue = uploadIssue(job, enabled: enabled) else { continue }
+            issues[job.entryID, default: [:]][type] = issue
+        }
+        return issues
+    }
+
+    static let uploadIssuePredicate = #Predicate<PersistentHealthExport> {
+        $0.operation == "upload" && ($0.status == "invalid" || $0.status == "authorizationBlocked" ||
+            ($0.status == "pending" && $0.failureCategory != nil))
+    }
+
+    /// Repeated attempts for the same problem stay hidden. Permission changes and
+    /// a subsequent deletion can still require different action for the same type.
+    static func issueKey(_ job: PersistentHealthExport) -> String {
+        switch job.status {
+        case "authorizationBlocked", "invalid": return job.operation + "." + job.status
+        default: return job.operation
+        }
+    }
+
+    static func requiresReview(_ job: PersistentHealthExport) -> Bool {
+        guard job.operation == "delete", !job.cleanupFinished else { return false }
+        switch job.status {
+        case "authorizationBlocked", "invalid", "removalUnconfirmed": return true
+        case "pending": return job.failureCategory != nil
+        default: return false
+        }
+    }
+
+    static func uploadIssue(_ job: PersistentHealthExport, enabled: Bool) -> DrinkHealthIssue? {
+        guard job.operation == "upload" else { return nil }
+        switch job.status {
+        case "authorizationBlocked": return .permission
+        case "invalid": return .failed
+        case "pending" where job.failureCategory != nil: return enabled ? .retrying : .paused
+        default: return nil
+        }
+    }
+}
+
+/// One value snapshot for the badge and list. Never observe live SwiftData rows during navigation.
+@MainActor @Observable
+final class HealthIssueRecords {
+    struct Item: Equatable {
+        let identity: String
+        let entryID: UUID
+        let typeID: String
+        let sample: HealthSampleSpecification?
+        let drinkName: String?
+        let volumeML: Double?
+        let unread: Bool
+        let key: String
+        let needsPermission: Bool
+        let canRetry: Bool
+        let canDismiss: Bool
+        let message: String
+    }
+
+    private(set) var records: [Item] = []
+    var affectedCount: Int { Set(records.map(\.entryID)).count }
+    var unreadCount: Int { Set(records.filter(\.unread).map(\.entryID)).count }
+
+    /// Only entering the issues list marks its snapshot as seen. Use a fresh local context
+    /// so recording a visit cannot commit unrelated edits or change retry eligibility.
+    func refresh(in context: ModelContext, markSeen: Bool = false) throws {
+        let enabled = try HealthExportPersistence.isEnabled(in: context)
+        let uploads = try context.fetch(FetchDescriptor<PersistentHealthExport>(
+            predicate: DrinkHealthIssue.uploadIssuePredicate, sortBy: [SortDescriptor(\.identity)]))
+        let deletions = try context.fetch(FetchDescriptor<PersistentHealthExport>(
+            predicate: #Predicate { $0.operation == "delete" }, sortBy: [SortDescriptor(\.identity)]))
+        let jobs = (uploads + deletions.filter { DrinkHealthIssue.requiresReview($0) })
+            .filter { $0.dismissedIssueKey != DrinkHealthIssue.issueKey($0) }
+        if markSeen {
+            for job in jobs where job.seenIssueOperation != DrinkHealthIssue.issueKey(job) {
+                job.seenIssueOperation = DrinkHealthIssue.issueKey(job)
+            }
+            if context.hasChanges { try context.save() }
+        }
+        let snapshot = jobs.map { job in
+            let canRetry = job.status == "pending" && (job.operation == "delete" || enabled)
+            return Item(identity: job.identity, entryID: job.entryID, typeID: job.typeID,
+                 sample: job.cleanupSample,
+                 drinkName: job.cleanupDrinkName, volumeML: job.cleanupVolumeML,
+                 unread: job.seenIssueOperation != DrinkHealthIssue.issueKey(job),
+                 key: DrinkHealthIssue.issueKey(job),
+                 needsPermission: job.status == "authorizationBlocked",
+                 canRetry: canRetry, canDismiss: !canRetry || job.attemptCount >= 2,
+                 message: message(for: job, enabled: enabled))
+        }
+        if snapshot != records { records = snapshot }
+    }
+
+    /// Hide only the displayed problems. A stale row cannot dismiss newly arrived
+    /// types, a later cleanup or a permission problem that replaced a temporary error.
+    func dismiss(_ items: [Item], in container: ModelContainer) throws {
+        let context = ModelContext(container)
+        context.autosaveEnabled = false
+        let ids = items.map(\.identity)
+        let jobs = try context.fetch(FetchDescriptor<PersistentHealthExport>(
+            predicate: #Predicate { ids.contains($0.identity) }))
+        for job in jobs {
+            let key = DrinkHealthIssue.issueKey(job)
+            guard items.contains(where: { $0.identity == job.identity && $0.key == key }),
+                  DrinkHealthIssue.requiresReview(job) ||
+                    DrinkHealthIssue.uploadIssue(job, enabled: true) != nil else { continue }
+            job.dismissedIssueKey = key
+        }
+        try context.save()
+        try refresh(in: ModelContext(container))
+    }
+
+    private func message(for job: PersistentHealthExport, enabled: Bool) -> String {
+        let type = HealthWriteType(rawValue: job.typeID)?.displayName.lowercased() ?? "this estimate"
+        if job.status == "authorizationBlocked" {
+            return job.operation == "delete"
+                ? "Watered needs permission to remove \(type) from Apple Health."
+                : "Watered needs permission to save \(type) to Apple Health."
+        }
+        if job.operation == "delete" {
+            return job.status == "pending"
+                ? "Watered couldn’t remove this drink from Apple Health. It will try again automatically."
+                : "Watered can’t confirm removal from Apple Health."
+        }
+        if job.status == "invalid" { return DrinkHealthIssue.failed.message }
+        if !enabled { return DrinkHealthIssue.paused.message }
+        return job.attemptCount >= 2
+            ? "Watered still couldn’t save this drink to Apple Health. It will keep trying even if you dismiss this issue."
+            : "Watered couldn’t save this drink to Apple Health. It will try again automatically."
+    }
+}

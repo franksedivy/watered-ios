@@ -47,7 +47,7 @@ In one local transaction, mark the drink deleted, cancel uploads that have never
 
 A never-started upload needs no Health cleanup. A possible in-flight write must settle and then be cleaned up; serialize this race so a late successful write cannot escape deletion. Recovery after a crash conservatively cleans possibly-written types.
 
-Delete only Watered-owned samples matching the entry/type sync identity. Do not delete all Watered samples or other apps' data. Under [#289’s cleanup policy](../ARCHITECTURE.md#agreed-cleanup-fallback-for-264), zero results never confirm removal. Bound retries, then offer manual review. User resolution and HealthKit confirmation are separate outcomes. Track partial cleanup independently per type.
+Delete only Watered-owned samples matching the entry/type sync identity. Do not delete all Watered samples or other apps' data. Under [#289’s cleanup policy](../ARCHITECTURE.md#agreed-cleanup-fallback-for-264), zero results never confirm removal. Bound automatic rechecks for zero matches, then allow the user to dismiss the notice without confirming removal. Preserve previously recorded user resolutions. Track partial cleanup independently per type.
 
 Disabling sync does not cancel requested deletion cleanup. If permission is revoked or cleanup fails, keep the drink hidden, retain its details and durable cleanup intent, and retry when possible. There is no automatic expiry or repeated permission prompt. Explain: “Deleted from Watered. To remove its Apple Health data, restore permission or delete it in Health.” Manual deletion in Health alone cannot be assumed to resolve a permission-blocked local job without successful cleanup confirmation.
 

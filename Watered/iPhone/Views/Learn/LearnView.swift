@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import SwiftData
 
 // MARK: - Learn View
 
@@ -24,6 +25,21 @@ struct LearnView: View {
     /// Requests deletion by entry UUID; errors are presented by the detail screen.
     let onDeleteDrink: (UUID) throws -> Void
     var needsHealthCleanupNotice: (UUID) throws -> Bool = { _ in false }
+
+    @Environment(\.modelContext) private var modelContext
+    @Environment(AppStores.self) private var appStores: AppStores?
+    @Environment(HealthExportCoordinator.self) private var healthExport: HealthExportCoordinator?
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var issues = DrinkHealthIssue.ByDrink()
+
+    private func refreshIssues() {
+        guard healthExport != nil else { return }
+        do {
+            issues = try DrinkHealthIssue.read(from: appStores?.health ?? modelContext.container)
+        } catch {
+            wateredLog("Stats could not refresh Health export issues.")
+        }
+    }
 
     /// Newest-first calendar-day groups, with each group's entries also newest first.
     private var entriesByCalendarDay: [(day: Date, entries: [DrinkEntry])] {
@@ -70,15 +86,24 @@ struct LearnView: View {
                                         entry: entry,
                                         displayUnit: displayUnit,
                                         onDeleteDrink: onDeleteDrink,
-                                        needsHealthCleanupNotice: { try needsHealthCleanupNotice(entry.id) }
+                                        needsHealthCleanupNotice: { try needsHealthCleanupNotice(entry.id) },
+                                        healthIssues: { issues[entry.id] ?? [:] }
                                     )
                                 } label: {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text("\(entry.displayName) · \(amountText(for: entry))")
-                                            .font(.headline)
-                                        Text(entry.loggedAt.formatted(date: .abbreviated, time: .shortened))
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text("\(entry.displayName) · \(amountText(for: entry))")
+                                                .font(.headline)
+                                            Text(entry.loggedAt.formatted(date: .abbreviated, time: .shortened))
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        if issues[entry.id] != nil {
+                                            Image(systemName: "heart.slash.fill")
+                                                .foregroundStyle(.secondary)
+                                                .accessibilityLabel("Apple Health sync issue")
+                                        }
                                     }
                                 }
                                 .accessibilityIdentifier("statsDrinkEntryLink")
@@ -90,6 +115,11 @@ struct LearnView: View {
             .accessibilityIdentifier("statsDrinkHistoryList")
         }
         .navigationTitle("Stats")
+        .onAppear { refreshIssues() }
+        .onChange(of: healthExport?.progressRevision) { refreshIssues() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { refreshIssues() }
+        }
     }
 }
 

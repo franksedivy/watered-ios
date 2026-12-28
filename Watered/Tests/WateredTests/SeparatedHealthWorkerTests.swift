@@ -676,7 +676,162 @@ struct SeparatedHealthWorkerTests {
         #expect(try rows(health).isEmpty)
     }
 
+    @Test func syncResultPersistsAcrossReopenAndOnlyChangesAfterRequests() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let client = Client()
+        let drink = entry()
+        func preference(_ health: ModelContainer) throws -> PersistentHealthSyncPreference {
+            try #require(ModelContext(health).fetch(FetchDescriptor<PersistentHealthSyncPreference>()).first)
+        }
+        do {
+            let (history, health) = try stores(folder: folder)
+            let worker = HealthExportCoordinator(client: client, now: { self.date })
+            worker.attach(history: history, health: health)
+            try worker.setEnabled(true)
+            #expect(try preference(health).lastSyncAt == nil)
+            _ = try SeparatedDrinkSave.save(drink, history: history, health: health, client: client)
+            client.failUpload = true
+            await worker.process()
+            #expect(try preference(health).lastSyncSucceeded == false)
+        }
+        let (history, health) = try stores(folder: folder)
+        let retry = date.addingTimeInterval(1)
+        let worker = HealthExportCoordinator(client: client, now: { retry })
+        worker.attach(history: history, health: health)
+        await worker.process()
+        #expect(try preference(health).lastSyncAt == date)
+        #expect(try preference(health).lastSyncSucceeded == false)
+        client.failUpload = false
+        await worker.process(retryNow: true)
+        #expect(try preference(health).lastSyncAt == retry)
+        #expect(try preference(health).lastSyncSucceeded == true)
+        _ = try worker.delete(entryIDs: [drink.id])
+        client.deletionFailure = .unconfirmedRemoval
+        await worker.process()
+        #expect(try preference(health).lastSyncSucceeded == false)
+        client.deletionFailure = nil
+        await worker.process(retryNow: true)
+        #expect(try rows(health).isEmpty)
+        #expect(try preference(health).lastSyncSucceeded == true)
+    }
+
     // MARK: - Unconfirmed Removal
+
+    @Test func readingIssuesSurvivesReopeningAndRetriesButNewIssuesNotify() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let id = UUID()
+        do {
+            let (_, health) = try stores(folder: folder)
+            let context = ModelContext(health)
+            let job = PersistentHealthExport(entryID: id, type: .water, payload: nil)
+            job.failureCategory = "temporary"
+            job.nextAttemptAt = .distantFuture
+            context.insert(job)
+            try context.save()
+            let issues = HealthIssueRecords()
+            try issues.refresh(in: ModelContext(health))
+            #expect(issues.unreadCount == 1)
+            try issues.refresh(in: ModelContext(health), markSeen: true)
+            #expect(issues.unreadCount == 0 && issues.records.count == 1)
+        }
+        let (_, health) = try stores(folder: folder)
+        let context = ModelContext(health)
+        let job = try #require(context.fetch(FetchDescriptor<PersistentHealthExport>()).first)
+        #expect(job.nextAttemptAt == Date.distantFuture)
+        job.attemptCount += 1
+        try context.save()
+        let issues = HealthIssueRecords()
+        try issues.refresh(in: ModelContext(health))
+        #expect(issues.unreadCount == 0 && issues.records.count == 1)
+        context.insert(PersistentHealthExport(entryID: id, type: .caffeine, payload: nil, invalid: true))
+        try context.save()
+        try issues.refresh(in: ModelContext(health))
+        #expect(issues.unreadCount == 1 && issues.records.count == 2)
+        try issues.refresh(in: ModelContext(health), markSeen: true)
+        #expect(issues.unreadCount == 0 && issues.affectedCount == 1)
+        job.operation = "delete"
+        job.status = "removalUnconfirmed"
+        try context.save()
+        try issues.refresh(in: ModelContext(health))
+        #expect(issues.unreadCount == 1)
+    }
+
+    @Test func dismissalSurvivesReopeningWithoutCancellingRetriesOrLaterCleanup() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let client = Client()
+        let drink = entry()
+        client.failUpload = true
+        do {
+            let (history, health) = try stores(folder: folder)
+            let worker = HealthExportCoordinator(client: client, now: { self.date }, jitter: { 0 })
+            worker.attach(history: history, health: health)
+            try worker.setEnabled(true)
+            _ = try SeparatedDrinkSave.save(drink, history: history, health: health, client: client)
+            await worker.process()
+            let issues = HealthIssueRecords()
+            try issues.refresh(in: ModelContext(health))
+            #expect(issues.records.first?.canDismiss == false)
+            try worker.retryIssues(Set(issues.records.map(\.identity)))
+            await worker.process()
+            try issues.refresh(in: ModelContext(health))
+            #expect(issues.records.first?.canDismiss == true)
+            try issues.dismiss(issues.records, in: health)
+            #expect(issues.records.isEmpty)
+            #expect(try DrinkHealthIssue.read(from: health).isEmpty)
+            #expect(try rows(health).first?.nextAttemptAt == date.addingTimeInterval(30))
+        }
+        let (history, health) = try stores(folder: folder)
+        let worker = HealthExportCoordinator(client: client, now: { self.date.addingTimeInterval(60) })
+        worker.attach(history: history, health: health)
+        await worker.process()
+        #expect(client.writes.count == 3)
+        let issues = HealthIssueRecords()
+        try issues.refresh(in: ModelContext(health))
+        #expect(issues.records.isEmpty)
+        client.failUpload = false
+        await worker.process(retryNow: true)
+        #expect(try rows(health).first?.status == "succeeded")
+        client.deletionFailure = .unconfirmedRemoval
+        _ = try worker.delete(entryIDs: [drink.id])
+        for _ in 0..<3 { await worker.process(retryNow: true) }
+        try issues.refresh(in: ModelContext(health))
+        #expect(issues.unreadCount == 1)
+        #expect(issues.records.first?.canRetry == false)
+        try issues.dismiss(issues.records, in: health)
+        #expect(issues.records.isEmpty)
+        #expect(try rows(health).first?.cleanupOutcome == .unconfirmed)
+    }
+
+    @Test func explicitRetryPreservesOtherDrinkDeadlines() async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        let worker = HealthExportCoordinator(client: client)
+        worker.attach(history: history, health: health)
+        let context = ModelContext(health)
+        let ids = [UUID(), UUID()]
+        for id in ids {
+            let job = PersistentHealthExport(entryID: id, type: .water, payload: nil)
+            job.operation = "delete"
+            job.mayHaveWritten = true
+            job.failureCategory = "temporary"
+            job.nextAttemptAt = .distantFuture
+            context.insert(job)
+        }
+        try context.save()
+        let selected = HealthSampleSpecification.syncIdentifier(entryID: ids[0], type: .water)
+        try worker.retryIssues([selected])
+        await worker.process()
+        #expect(client.deletions.map(\.syncIdentifier) == [selected])
+        let remaining = try rows(health)
+        #expect(remaining.map(\.entryID) == [ids[1]])
+        #expect(remaining.first?.nextAttemptAt == Date.distantFuture)
+    }
 
     @Test func zeroResultsStopAcrossReopensAndRequireIndividualReview() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -720,14 +875,17 @@ struct SeparatedHealthWorkerTests {
         #expect(client.deletions.count == 3)
         let job = try #require(rows(health).first)
         let identity = job.identity
-        try worker.reviewCleanup(identity: identity, decision: .retry)
+        try worker.retryIssues([identity])
         await worker.process()
         #expect(client.deletions.count == 4)
-        try worker.reviewCleanup(identity: identity, decision: .checkedInHealth)
-        #expect(try rows(health).first?.cleanupOutcome == .userResolved)
+        #expect(try rows(health).first?.cleanupOutcome == .unconfirmed)
+        #expect(try rows(health).first?.cleanupDrinkName == drink.displayName)
+        #expect(try rows(health).first?.cleanupVolumeML == 200)
+        client.deletionFailure = nil
+        try worker.retryIssues([identity])
         await worker.process()
         #expect(try rows(health).isEmpty)
-        #expect(client.deletions.count == 4)
+        #expect(client.deletions.count == 5)
         #expect(client.writes.count == 1)
     }
 
@@ -751,7 +909,7 @@ struct SeparatedHealthWorkerTests {
         client.earliestCleanupDate = date
         await worker.process(retryNow: true)
         #expect(client.deletions.isEmpty)
-        try worker.reviewCleanup(identity: job.identity, decision: .retry)
+        try worker.retryIssues([job.identity])
         await worker.process()
         #expect(client.deletions.count == 1)
         #expect(try rows(health).isEmpty)

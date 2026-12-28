@@ -6,6 +6,52 @@ import Testing
 /// Verifies presentation boundaries using synthetic records and an isolated store.
 @MainActor
 struct HealthExportStatusTests {
+    @Test func statsShowsOnlyAffectedDrinksAndUploadTypes() throws {
+        let schema = Schema([PersistentHealthExport.self, PersistentHealthSyncPreference.self])
+        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(
+            schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let context = ModelContext(container)
+        let coffee = UUID()
+        let water = UUID()
+        func insert(_ id: UUID, _ type: HealthWriteType, _ status: String,
+                    failure: String? = nil, operation: String = "upload") {
+            let job = PersistentHealthExport(entryID: id, type: type, payload: nil)
+            job.status = status
+            job.failureCategory = failure
+            job.operation = operation
+            context.insert(job)
+        }
+        insert(coffee, .water, "succeeded")
+        insert(coffee, .caffeine, "authorizationBlocked")
+        insert(water, .water, "pending", failure: "temporary")
+        insert(water, .alcohol, "invalid")
+        insert(UUID(), .water, "pending")
+        insert(UUID(), .water, "inFlight")
+        insert(UUID(), .water, "authorizationBlocked", operation: "delete")
+        try context.save()
+        let issues = HealthIssueRecords()
+        try issues.refresh(in: ModelContext(container))
+        #expect(issues.unreadCount == 3)
+        let initial = issues.records
+        try issues.refresh(in: ModelContext(container))
+        #expect(issues.records == initial)
+        let paused = try DrinkHealthIssue.read(from: container)
+        #expect(paused.count == 2)
+        #expect(paused[coffee] == [.caffeine: .permission])
+        #expect(paused[water] == [.water: .paused, .alcohol: .failed])
+        try HealthExportPersistence.setEnabled(true, in: context)
+        let enabled = try DrinkHealthIssue.read(from: container)
+        #expect(enabled[water]?[.water] == .retrying)
+        let jobs = try context.fetch(FetchDescriptor<PersistentHealthExport>())
+        for job in jobs where job.entryID == coffee { job.status = "succeeded" }
+        try context.save()
+        let resolved = try DrinkHealthIssue.read(from: container)
+        #expect(resolved[coffee] == nil)
+        try issues.refresh(in: ModelContext(container))
+        #expect(issues.unreadCount == 2)
+        #expect(!issues.records.contains { $0.entryID == coffee })
+    }
+
     // GIVEN mixed upload and deletion records with sync enabled or disabled,
     // THEN per-type upload counts exclude cleanup and paused wording preserves sent acknowledgements.
     @Test func independentOutcomesExcludeCleanupAndPreserveSentWhileDisabled() {
@@ -31,6 +77,22 @@ struct HealthExportStatusTests {
         #expect(water.message(enabled: false).contains("Retry paused: 1"))
         #expect(water.message(enabled: true).contains("Waiting to retry: 1"))
         #expect(HealthExportStatus(records: records, type: .alcohol).message(enabled: true) == "No eligible exports")
+    }
+
+    @Test func ordinaryDeletionsStayOutOfSyncIssues() {
+        let job = PersistentHealthExport(entryID: UUID(), type: .water, payload: nil)
+        job.operation = "delete"
+        #expect(!DrinkHealthIssue.requiresReview(job))
+        job.failureCategory = "temporary"
+        #expect(DrinkHealthIssue.requiresReview(job))
+        for status in ["inFlight", "succeeded", "userResolved"] {
+            job.status = status
+            #expect(!DrinkHealthIssue.requiresReview(job))
+        }
+        for status in ["invalid", "authorizationBlocked", "removalUnconfirmed"] {
+            job.status = status
+            #expect(DrinkHealthIssue.requiresReview(job))
+        }
     }
 
     // GIVEN failed opt-in and opt-out transactions,

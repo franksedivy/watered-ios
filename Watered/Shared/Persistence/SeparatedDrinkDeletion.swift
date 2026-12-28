@@ -100,10 +100,13 @@ enum SeparatedDrinkDeletion {
             let visible = Set(drinks.filter { $0.deletedAt == nil }.map(\.id))
             let hidden = drinks.filter { $0.deletedAt != nil }
             let jobs = try local.fetch(FetchDescriptor<PersistentHealthExport>())
-            let deleted = Set(hidden.map(\.id))
+            let markers = Dictionary(hidden.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for job in jobs where historyPolicy == .authoritativeLocal
                 ? !visible.contains(job.entryID)
-                : (job.operation == "delete" || deleted.contains(job.entryID)) {
+                : (job.operation == "delete" || markers[job.entryID] != nil) {
+                if job.mayHaveWritten && !job.cleanupFinished {
+                    job.captureCleanupDetails(from: markers[job.entryID])
+                }
                 if job.operation == "delete" {
                     if job.cleanupFinished { local.delete(job) }
                     // Never reset a previously prepared cleanup retry or acknowledgement.

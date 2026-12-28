@@ -106,7 +106,7 @@ with a controllable earliest date and fake Health store. Check dates before, at
 and after the boundary. An older sample skips automatic attempts. Within the
 window, exhaust bounded retries for missing results and zero deletions across
 restart. Ambiguous matches must never trigger deletion. Verify permission
-recovery, transient retries, explicit retry, and user resolution independently
+recovery, transient retries and explicit retry independently
 of confirmed removal. No genuinely aged-out sample was available in #288.
 
 ### Health import and deletion-cleanup boundary (#176, #215, #177)
@@ -492,10 +492,14 @@ first establish that the entire selected visible history is disposable.
    does not itself acknowledge cleanup.
 5. Remove an acknowledged test sample directly in Health, then delete its Watered
    drink. Confirm the drink stays hidden and the sample is never recreated.
-   After three zero results, check **Check Apple Health** displays the original
-   facts. Relaunch and verify general retry leaves the item alone. Select **Try
-   again** for that item, then **I've checked Apple Health** after manual review.
-   Confirm the item disappears without reporting a HealthKit deletion.
+   Check the footer shows an unsuccessful local sync after zero removals.
+   After three zero results, open **Profile → Apple Health → Syncing issues**.
+   Verify the original drink name and volume appear inline. Both badges should
+   count the drink once, even with multiple affected types. Tap **Dismiss**.
+   Confirm the notice slides out, or fades with Reduce Motion. On relaunch it
+   stays hidden without a HealthKit removal acknowledgement. For a temporary
+   upload failure, verify **Try again** retries the selected drink and a second
+   failure offers **Dismiss** without cancelling automatic retries.
 6. Exercise injected cleanup failure, retry, and stop/relaunch after successful cleanup
    but before acknowledgement. Verify no false purge before acknowledgement and safe
    repeated cleanup afterward, with unrelated controls unchanged.
@@ -524,7 +528,7 @@ Final-screen review still required on a controlled device:
 
 - Profile → Sync with Apple Health: off by default, showing the switch and bottom Privacy & information
   row. Privacy & information contains the explanation/privacy text. Enabling reveals
-  permissions and the Export status link; disabling hides those controls. Opening and toggling must not request authorization. Review permissions
+  permissions and the Debug-only Export status link; disabling hides those controls. Opening and toggling must not request authorization. Review permissions
   alone may request undecided types; completion never implies all types allowed.
 - Decline, enable with mixed grants, disable, reopen and change permissions externally.
   Verify preference and permissions remain independent and local logging still works.
@@ -662,8 +666,8 @@ adoption reporting or a count of unique people without a separately approved pro
 
 ### Simplified Apple Health layout — 24 November 2026
 
-The main screen shows the sync toggle and a final Privacy & information navigation
-row. Enabling reveals write permissions and an Export status link; that subpage owns
+The main screen shows the sync toggle, Syncing issues only for affected drinks and a final Privacy & information navigation
+row. Enabling reveals write permissions and a Debug-only Export status link; that subpage owns
 Water/Caffeine/Alcohol outcomes and Retry now. Allowed is green and Not allowed is
 amber, with explicit text/accessibility values and light/dark colour variants.
 

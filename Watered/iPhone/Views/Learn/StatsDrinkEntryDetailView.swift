@@ -21,6 +21,7 @@ struct StatsDrinkEntryDetailView: View {
     /// Requests deletion by entry ID. A thrown error keeps the view open and presents an alert.
     let onDeleteDrink: (UUID) throws -> Void
     var needsHealthCleanupNotice: () throws -> Bool = { false }
+    var healthIssues: () -> [HealthWriteType: DrinkHealthIssue] = { [:] }
     @State private var showsHealthCleanupNotice = false
     
     /// Returns to Stats after a successful deletion.
@@ -91,6 +92,22 @@ struct StatsDrinkEntryDetailView: View {
                 LabeledContent("Amount", value: amountText)
                     .accessibilityIdentifier("statsDrinkAmount")
                 LabeledContent("Source", value: entry.source.rawValue)
+            }
+
+            let issues = healthIssues()
+            if !issues.isEmpty {
+                Section("Apple Health") {
+                    ForEach(HealthWriteType.allCases, id: \.self) { type in
+                        if let issue = issues[type] {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(type.displayName).font(.headline)
+                                Text(issue.message).foregroundStyle(.secondary)
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("statsHealthIssue-\(type.rawValue)")
+                        }
+                    }
+                }
             }
 
             Section("Hydration") {

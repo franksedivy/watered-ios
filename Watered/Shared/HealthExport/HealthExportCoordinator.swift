@@ -36,6 +36,7 @@ final class HealthExportCoordinator {
     @ObservationIgnored private var rerunRequested = false
     @ObservationIgnored private var retryRequested = false
     @ObservationIgnored private var active = false
+    @ObservationIgnored private var syncFailed = false
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let jitter: () -> Double
     @ObservationIgnored private let beforeSave: () throws -> Void
@@ -249,6 +250,7 @@ final class HealthExportCoordinator {
         #endif
         let startedActive = active
         isProcessing = true
+        syncFailed = false
         persistenceFailed = false
         defer {
             isProcessing = false
@@ -325,6 +327,7 @@ final class HealthExportCoordinator {
         guard let entry, entry.deletedAt == nil else {
             // Conservative recovery if an older caller removed the drink without a tombstone.
             if record.mayHaveWritten {
+                record.captureCleanupDetails(from: entry)
                 record.operation = "delete"
                 record.attemptCount = 0
                 rerunRequested = true
@@ -382,6 +385,7 @@ final class HealthExportCoordinator {
         }
         let currentEntry = try historyEntry(id: entryID, for: acknowledgement)
         if current.operation == "delete" || currentEntry?.deletedAt != nil || (currentEntry == nil && historyPolicy == .authoritativeLocal) {
+            current.captureCleanupDetails(from: currentEntry)
             current.operation = "delete"
             current.attemptCount = 0
             rerunRequested = true
@@ -391,7 +395,7 @@ final class HealthExportCoordinator {
         } else {
             apply(failure, to: current)
         }
-        try commit(acknowledgement)
+        try commitSyncResult(failure, in: acknowledgement)
         if historyContainer != nil {
             if current.operation == "delete" {
                 reportOutcome(.lateCleanup)
@@ -405,24 +409,24 @@ final class HealthExportCoordinator {
 
     // MARK: - Cleanup
 
-    enum CleanupDecision { case retry, checkedInHealth }
-
-    /// Applies an explicit decision without resetting the automatic attempt budget.
-    /// - Parameters:
-    ///   - identity: Stable local entry/type identity displayed for review.
-    ///   - decision: Retry this item or dismiss it without claiming HealthKit removal.
-    /// - Throws: A missing attachment, stale review identity or persistence failure.
-    func reviewCleanup(identity: String, decision: CleanupDecision) throws {
+    /// Bypass backoff only for the selected drink’s unresolved types. Leave the
+    /// automatic attempt budget, permission checks and unrelated deadlines intact.
+    /// - Parameter identities: Local upload or cleanup identities shown on one issue row.
+    /// - Throws: A missing attachment or local storage failure.
+    func retryIssues(_ identities: Set<String>) throws {
         guard let context else { throw PersistenceError.notAttached }
         let local = ModelContext(context.container)
         local.autosaveEnabled = false
-        guard let job = try local.fetch(FetchDescriptor<PersistentHealthExport>(
-            predicate: #Predicate { $0.identity == identity })).first,
-              job.cleanupOutcome == .unconfirmed else { throw PersistenceError.missingIntent }
-        job.status = decision == .retry ? "pending" : PersistentHealthExport.CleanupOutcome.userResolved.rawValue
-        job.failureCategory = nil
-        job.nextAttemptAt = nil
-        try commit(local)
+        let enabled = try HealthExportPersistence.isEnabled(in: local)
+        let selected = Array(identities)
+        let jobs = try local.fetch(FetchDescriptor<PersistentHealthExport>(
+            predicate: #Predicate { selected.contains($0.identity) }))
+        for job in jobs {
+            guard job.operation == "delete" || (job.operation == "upload" && enabled) else { continue }
+            if job.cleanupOutcome == .unconfirmed { job.status = "pending" }
+            if job.status == "pending" { job.nextAttemptAt = nil }
+        }
+        if local.hasChanges { try commit(local) }
         wake()
     }
 
@@ -484,7 +488,7 @@ final class HealthExportCoordinator {
                 if entry == nil { acknowledgement.delete(current) }
             }
         }
-        try commit(acknowledgement)
+        try commitSyncResult(failure, in: acknowledgement)
         if historyContainer != nil {
             reportOutcome(failure == nil ? .cleanedUp : .cleanupQueued)
         }
@@ -543,6 +547,18 @@ final class HealthExportCoordinator {
             let delay = Self.retryDelay(attempt: current.attemptCount, jitter: jitter())
             current.nextAttemptAt = now().addingTimeInterval(delay)
         }
+    }
+
+    /// Save the device-local result atomically with the job acknowledgement, even for
+    /// deletions that retire the job. A later success cannot hide a failure in this pass.
+    private func commitSyncResult(_ failure: HealthExportFailure?, in context: ModelContext) throws {
+        let preference = try context.fetch(FetchDescriptor<PersistentHealthSyncPreference>()).first
+            ?? PersistentHealthSyncPreference()
+        if preference.modelContext == nil { context.insert(preference) }
+        syncFailed = syncFailed || failure != nil
+        preference.lastSyncAt = now()
+        preference.lastSyncSucceeded = !syncFailed
+        try commit(context)
     }
 
     /// Saves a worker transaction and rolls it back on failure.

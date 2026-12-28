@@ -16,6 +16,10 @@ final class HealthSyncUITests: XCTestCase {
         profile.tap()
         let link = app.buttons.matching(NSPredicate(format: "label IN %@", ["Apple Health", "Sync with Apple Health"])).firstMatch
         XCTAssertTrue(link.waitForExistence(timeout: 3))
+        if scenario == "cleanup" {
+            XCTAssertEqual(link.value as? String, "1 affected drink")
+            XCTAssertFalse(app.buttons["healthCleanupRetry"].exists)
+        }
         link.tap()
         XCTAssertTrue(app.switches["healthSyncToggle"].waitForExistence(timeout: 3))
         return app
@@ -108,6 +112,7 @@ final class HealthSyncUITests: XCTestCase {
     @MainActor
     func testFirstOpenShowsOnlyAcknowledgedWater() {
         let app = openHealth("waterSent")
+        XCTAssertFalse(app.buttons["healthSyncIssuesLink"].exists)
         openExportStatus(in: app)
         for type in ["water", "caffeine", "alcohol"] {
             let row = app.descendants(matching: .any)["healthExportStatus-\(type)"].firstMatch
@@ -121,6 +126,9 @@ final class HealthSyncUITests: XCTestCase {
     @MainActor
     func testRetryUpdatesFailedTypeWithoutChangingOtherOutcomes() {
         let app = openHealth("retry")
+        let issues = app.buttons["healthSyncIssuesLink"]
+        reveal(issues, in: app)
+        XCTAssertEqual(issues.value as? String, "1 affected drink")
         openExportStatus(in: app)
         let water = app.descendants(matching: .any)["healthExportStatus-water"].firstMatch
         reveal(water, in: app)
@@ -162,16 +170,37 @@ final class HealthSyncUITests: XCTestCase {
     }
 
     // GIVEN blocked cleanup in an isolated fixture with sync disabled,
-    // THEN cleanup feedback and retry stay accessible while the information destination contains no duplicate controls.
+    // THEN cleanup feedback and permission review stay accessible while the information destination contains no duplicate controls.
     @MainActor
     func testBlockedCleanupRemainsReachableWhileSyncIsOff() {
         let app = openHealth("cleanup")
-        let blocked = app.staticTexts["Deleted from Watered. To remove its Apple Health data, restore permission or delete it in Health."]
+        let issues = app.buttons["healthSyncIssuesLink"]
+        reveal(issues, in: app)
+        XCTAssertTrue(issues.exists)
+        issues.tap()
+        let title = app.navigationBars["Syncing issues"]
+        XCTAssertTrue(title.waitForExistence(timeout: 3))
+        title.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(issues.waitForExistence(timeout: 3))
+        XCTAssertEqual(issues.value as? String, "1 unresolved drink")
+        app.navigationBars["Apple Health"].buttons.element(boundBy: 0).tap()
+        let health = app.buttons["Apple Health"]
+        XCTAssertTrue(health.waitForExistence(timeout: 3))
+        XCTAssertFalse((health.value as? String ?? "").contains("affected drink"))
+        health.tap()
+        XCTAssertTrue(issues.waitForExistence(timeout: 3))
+        issues.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 3))
+        let drink = app.descendants(matching: .any)["healthIssueDrink"].firstMatch
+        XCTAssertTrue(drink.waitForExistence(timeout: 3))
+        let blocked = app.staticTexts["Watered needs permission to remove water from Apple Health."]
         reveal(blocked, in: app)
         XCTAssertTrue(blocked.exists)
-        let retry = app.buttons["healthCleanupRetry"]
-        reveal(retry, in: app)
-        retry.tap()
+        let review = app.buttons["healthReviewPermissions"]
+        reveal(review, in: app)
+        review.tap()
+        XCTAssertTrue(drink.waitForNonExistence(timeout: 5))
+        app.navigationBars["Syncing issues"].buttons.element(boundBy: 0).tap()
         reveal(app.switches["healthSyncToggle"], in: app, upwards: false)
         XCTAssertEqual(app.switches["healthSyncToggle"].value as? String, "0")
         reveal(app.buttons["healthSyncInformation"], in: app)

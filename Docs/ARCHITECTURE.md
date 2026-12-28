@@ -298,8 +298,7 @@ flowchart TD
     E -->|Zero removed| H
     H -->|Still unresolved| G
     H -->|Retry available| D
-    G -->|Try again| D
-    G -->|User checked Health| I[Record user resolution]
+    G -->|Dismiss| I[Hide notice locally]
 ```
 
 After committing the deletion, let logging continue. Retry temporary failures
@@ -309,9 +308,10 @@ identity, original time, quantity, unit and retry state across restarts. Stop
 automatic attempts once removal is unconfirmed. Never hand off another device's
 jobs or request broader Health access.
 
-Show **Check Apple Health** with the type, quantity and original date and time.
-Offer **Try again** and **I've checked Apple Health**. The second action dismisses
-the item as user-resolved, separately from a HealthKit acknowledgement. If the
+Show unresolved deletions in **Syncing issues** with the type, quantity and original date and time.
+The local job keeps the original drink name and volume when available before purge.
+Older jobs without those details show the Health quantity only. **Dismiss**
+hides the notice locally without confirming or retrying removal. If the
 owner is permanently lost, provide general manual removal guidance where
 possible. Another device cannot reconstruct its queue from synced history.
 
@@ -434,21 +434,32 @@ automatic Watch cleanup. See the [agreed fallback](#agreed-cleanup-fallback-for-
 
 The existing local status field preserves earlier `succeeded` acknowledgements.
 `removalUnconfirmed` waits for an individual decision even during a general retry.
-An explicit retry preserves the attempt count. `userResolved` allows retirement
+An explicit retry preserves the attempt count. Legacy `userResolved` allows retirement
 without reporting HealthKit success. Neither outcome changes history or consent.
-The store schema, model names and configuration are unchanged.
+The local preference has two optional fields for the last sync time and result.
+Each write or removal result commits with its job acknowledgement. A failed
+request keeps the whole processing pass unsuccessful. Idle checks, permission
+checks and manual dismissal leave the timestamp alone. Existing stores start
+without a timestamp. This records local HealthKit activity only.
 
-Each type persists its own deletion acknowledgement. The split-store worker can retire completed local jobs independently of the history marker. The legacy combined-store path uses `purgeCompletedDeletions` to remove both together. Profile displays
-pending/blocked cleanup feedback. Individual/reset confirmations mention Health only
+Each type persists its own deletion acknowledgement. The split-store worker can retire completed local jobs independently of the history marker. The legacy combined-store path uses `purgeCompletedDeletions` to remove both together. Profile → Apple Health → **Syncing issues** appears only for upload problems or failed, blocked or unconfirmed removals. The Apple Health and Syncing issues badges count distinct drinks with unread issues.
+After a visit the Profile badge clears and Syncing issues shows the unresolved drink count in grey. New issues restore the red unread count on both rows.
+Opening Syncing issues marks the displayed entry/type operations as seen in the local
+Health store. **Review permissions** uses the existing permission flow. **Try again**
+bypasses backoff for the selected drink. Repeated temporary failures offer **Dismiss**
+alongside retry. Dismissal hides only the displayed problems from this device’s
+badges, list and Stats. It leaves the worker, permission, retry deadlines and
+acknowledgements unchanged. A new permission problem, different quantity or later
+removal can flag the same drink again. Stats marks affected visible drinks with `heart.slash.fill` and lists the affected types in drink detail. Individual/reset confirmations mention Health only
 when the selected drinks have eligible or possibly-written records, independently of
 the current switch. Queued work is included because it can finish while confirmation
 is open. Physical ownership and lifecycle checks remain required.
 
 `HealthSyncView` shows the persisted switch and final Privacy & information row
-while disabled. Enabling reveals per-type permissions and an Export status link. `HealthExportStatusView` owns the
+while disabled. Enabling reveals per-type permissions and, in Debug only, an Export status link. `HealthExportStatusView` owns the
 per-type summaries and Retry now on that subpage. The main view’s bottom
 Privacy & information row always opens `HealthSyncInformationView`, which presents explanatory/privacy prose without duplicate controls.
-Pending cleanup stays actionable on the main screen even while uploads are off. Permission labels
+Cleanup issues stay actionable in **Syncing issues** even while uploads are off. Permission labels
 retain their text and accessibility values alongside green Allowed and amber Not allowed.
 Fresh contexts refresh the preference and value summaries after worker activity and
 foreground entry; failed reads disable preference edits, and failed writes preserve
