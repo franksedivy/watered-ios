@@ -33,24 +33,6 @@ struct HealthExportStatusTests {
         #expect(HealthExportStatus(records: records, type: .alcohol).message(enabled: true) == "No eligible exports")
     }
 
-    // GIVEN failed opt-in and opt-out transactions,
-    // THEN the last committed preference survives and neither action requests system permission.
-    @Test func failedPreferenceCommitPreservesOptInAndDoesNotRequestPermission() throws {
-        enum Failure: Error { case save }
-        let schema = Schema([PersistentDrinkEntry.self, PersistentHealthExport.self, PersistentHealthSyncPreference.self])
-        let container = try ModelContainer(for: schema,
-            configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none))
-        let client = FakeHealthKitClient(statuses: [.water: .authorized])
-        let coordinator = HealthExportCoordinator(client: client, beforeSave: { throw Failure.save })
-        coordinator.attach(to: container)
-        #expect(throws: Failure.self) { try coordinator.setEnabled(true) }
-        #expect(try !HealthExportPersistence.isEnabled(in: ModelContext(container)))
-        try HealthExportPersistence.setEnabled(true, in: ModelContext(container), at: Date())
-        #expect(throws: Failure.self) { try coordinator.setEnabled(false) }
-        #expect(try HealthExportPersistence.isEnabled(in: ModelContext(container)))
-        #expect(client.requestCount == 0)
-    }
-
     // GIVEN repeated on/off preference actions with unavailable Health types,
     // THEN only committed off-to-on transitions emit an event, after the enabled preference is readable.
     @Test func enablementAnalyticsFollowCommittedTransitionsOnly() throws {
@@ -74,15 +56,17 @@ struct HealthExportStatusTests {
         #expect(savedPreferences == [true, true])
     }
 
-    // GIVEN an enablement transaction that fails before a successful retry,
-    // THEN failure preserves disabled state without analytics and the retry emits one enablement event.
-    @Test func failedEnablementEmitsNothingAndSuccessfulRetryEmitsOnce() throws {
+    // GIVEN a disabled preference and a failing save,
+    // WHEN enablement fails, succeeds on retry and is followed by a failed opt-out,
+    // THEN only the committed change emits an event and no action requests permission.
+    @Test func preferenceFailuresPreserveCommittedStateAndRetryEmitsOnce() throws {
         enum Failure: Error { case save }
         let schema = Schema([PersistentDrinkEntry.self, PersistentHealthExport.self, PersistentHealthSyncPreference.self])
         let container = try ModelContainer(for: schema,
             configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none))
         var shouldFail = true
-        let coordinator = HealthExportCoordinator(client: FakeHealthKitClient(), beforeSave: {
+        let client = FakeHealthKitClient(statuses: [.water: .authorized])
+        let coordinator = HealthExportCoordinator(client: client, beforeSave: {
             if shouldFail { throw Failure.save }
         })
         coordinator.attach(to: container)
@@ -93,6 +77,13 @@ struct HealthExportStatusTests {
         shouldFail = false
         try coordinator.setEnabled(true, analytics: analytics)
         #expect(analytics.events == [.appleHealthSyncEnabled])
+        #expect(try HealthExportPersistence.isEnabled(in: ModelContext(container)))
+
+        shouldFail = true
+        #expect(throws: Failure.self) { try coordinator.setEnabled(false, analytics: analytics) }
+        #expect(try HealthExportPersistence.isEnabled(in: ModelContext(container)))
+        #expect(analytics.events == [.appleHealthSyncEnabled])
+        #expect(client.requestCount == 0)
     }
 
     // GIVEN a coordinator attached to an empty isolated store,
