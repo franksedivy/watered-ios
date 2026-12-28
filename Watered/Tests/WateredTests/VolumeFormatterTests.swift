@@ -4,31 +4,25 @@ import Testing
 
 @MainActor
 struct VolumeFormatterTests {
-    // Given a volume and milliliter display unit, when it is formatted, then the
-    // string shows the whole-number milliliter value.
-    @Test func volumeFormatterFormatsWholeMilliliters() {
-        let formatter = VolumeFormatter(locale: Locale(identifier: "en_GB"))
-        let volume = Measurement(value: 1000, unit: UnitVolume.milliliters)
+    // MARK: - Volume conversion
 
-        #expect(formatter.wholeNumberString(from: volume, displayedAs: .milliliters) == "1000 ml")
+    @Test func fluidOuncesUseDistinctMillilitreConversions() {
+        let us = DrinkAmount(value: 1, unit: .usFluidOunces)
+        let imperial = DrinkAmount(value: 1, unit: .imperialFluidOunces)
+        #expect(abs(VolumeCalculation.baseValue(from: us.volume) - 29.5735) < 0.0001)
+        #expect(abs(VolumeCalculation.baseValue(from: imperial.volume) - 28.4131) < 0.0001)
+        let litre = Measurement(value: 1, unit: UnitVolume.liters)
+        #expect(VolumeCalculation.baseValue(from: litre) == 1000)
     }
 
-    // Given a milliliter volume and US fluid ounce display unit, when it is
-    // formatted, then the string shows the rounded US fluid ounce value.
-    @Test func volumeFormatterFormatsWholeUSFluidOunces() {
+    // MARK: - Display precision
+
+    @Test func wholeVolumeUsesTheSelectedUnit() {
         let formatter = VolumeFormatter(locale: Locale(identifier: "en_GB"))
-        let volume = Measurement(value: 1000, unit: UnitVolume.milliliters)
-
-        #expect(formatter.wholeNumberString(from: volume, displayedAs: .usFluidOunces) == "34 US fl oz")
-    }
-
-    // Given a milliliter volume and imperial fluid ounce display unit, when it is
-    // formatted, then the string shows the rounded imperial fluid ounce value.
-    @Test func volumeFormatterFormatsWholeImperialFluidOunces() {
-        let formatter = VolumeFormatter(locale: Locale(identifier: "en_GB"))
-        let volume = Measurement(value: 1000, unit: UnitVolume.milliliters)
-
-        #expect(formatter.wholeNumberString(from: volume, displayedAs: .imperialFluidOunces) == "35 fl oz")
+        let litre = Measurement(value: 1000, unit: UnitVolume.milliliters)
+        #expect(formatter.wholeNumberString(from: litre, displayedAs: .milliliters) == "1000 ml")
+        #expect(formatter.wholeNumberString(from: litre, displayedAs: .usFluidOunces) == "34 US fl oz")
+        #expect(formatter.wholeNumberString(from: litre, displayedAs: .imperialFluidOunces) == "35 fl oz")
     }
 
     // GIVEN an amount logged in imperial ounces, when its display unit changes,
@@ -47,21 +41,13 @@ struct VolumeFormatterTests {
         #expect(formatter.string(from: original, displayedAs: unit) == expected)
         #expect(original.value == 8)
         #expect(original.unit == .imperialFluidOunces)
-    }
 
-    // GIVEN a saved contribution in base units, when it is formatted for inspection,
-    // THEN it has the same equivalent value as the matching originally logged volume.
-    @Test(arguments: LiquidUnit.allCases)
-    func savedContributionUsesSameDisplayUnitAsLoggedAmount(unit: LiquidUnit) {
-        let formatter = VolumeFormatter(locale: Locale(identifier: "en_GB"))
-        let original = Measurement(value: 8, unit: UnitVolume.imperialFluidOunces)
-        let savedContribution = VolumeCalculation.baseValue(from: original)
-        let restoredContribution = VolumeCalculation.measurement(fromBaseValue: savedContribution)
-
-        #expect(
-            formatter.string(from: restoredContribution, displayedAs: unit)
-                == formatter.string(from: original, displayedAs: unit)
-        )
+        let saved = VolumeCalculation.baseValue(from: original)
+        #expect(abs(saved - 227.3048) < 0.0001)
+        let restored = VolumeCalculation.measurement(fromBaseValue: saved)
+        #expect(restored.unit == .milliliters)
+        #expect(restored.value == saved)
+        #expect(formatter.string(from: restored, displayedAs: unit) == expected)
     }
 
     // GIVEN small positive and negative contributions, when fluid ounces are displayed,
@@ -86,5 +72,22 @@ struct VolumeFormatterTests {
             formatter.string(from: zero, displayedAs: unit)
                 == formatter.wholeNumberString(from: zero, displayedAs: unit)
         )
+    }
+
+    // MARK: - Percentages
+
+    // GIVEN fractional and negative contribution ratios across locales,
+    // THEN contribution labels round down to one decimal while progress keeps its separate percentage formatting.
+    @Test func contributionDisplayRoundsDownWithoutChangingProgressFormatting() {
+        let formatter = ProgressFormatter()
+        let locale = Locale(identifier: "en_US")
+        for (ratio, expected) in [(0.906, "90.6%"), (0.981, "98.1%"), (0.994, "99.4%"), (0.90699, "90.6%"), (1.0, "100%"), (0.0, "0%"), (-0.3019, "-30.2%")] {
+            #expect(formatter.contributionPercentageString(from: ratio, locale: locale) == expected)
+        }
+        #expect(formatter.contributionPercentageString(from: 0.90699, locale: Locale(identifier: "de_DE")).contains("90,6"))
+        #expect(formatter.percentageString(from: 0.25) == "25%")
+        #expect(formatter.percentageString(from: 0.90499) == "90%")
+        #expect(formatter.percentageString(from: 0.905) == "91%")
+        #expect(formatter.percentageString(from: 0.90699) == "91%")
     }
 }
