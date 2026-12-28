@@ -46,15 +46,26 @@ struct WatchQuickLogTests {
     /// - Parameters:
     ///   - unit: Synced unit used to select the initial serving.
     ///   - drinkID: Enabled catalogue identifier selected before committing.
-    @Test(arguments: LiquidUnit.allCases, ["still-water", "energy-drink", "sports-drink", "electrolyte-drink"])
-    func savesSelectedDrinkAndUpdatesToday(unit: LiquidUnit, drinkID: String) throws {
+    ///   - crownAmount: Optional serving selected on the Crown instead of the initial amount.
+    // GIVEN a synced unit and an enabled drink,
+    // WHEN the default serving or a Crown selection is submitted twice,
+    // THEN one entry with the selected amount and captured facts contributes to Today.
+    @Test(arguments: LiquidUnit.allCases.flatMap { unit in
+        ["still-water", "energy-drink", "sports-drink", "electrolyte-drink"].map { (unit, $0, Double?.none) }
+    } + [(.milliliters, "energy-drink", 330)])
+    func savesSelectedDrinkAndUpdatesToday(unit: LiquidUnit, drinkID: String, crownAmount: Double?) throws {
         let store = try WatchLocalStore(inMemory: true)
         let context = ModelContext(store.container)
         context.insert(PersistentAppSettings(displayUnitID: unit.persistenceIdentifier,
             dailyGoalValue: 2000, dailyGoalUnitID: "milliliters"))
         try context.save()
-        let draft = WatchQuickLog(unit: unit, enabledDrinkIDs: AppSettings.defaultWatchDrinkIDs)
+        let enabled = crownAmount == nil ? AppSettings.defaultWatchDrinkIDs : [drinkID]
+        let draft = WatchQuickLog(unit: unit, enabledDrinkIDs: enabled)
         draft.selectedDrinkID = drinkID
+        if let crownAmount {
+            draft.amountIndex = try #require(draft.amounts.firstIndex(of: crownAmount))
+        }
+        let expectedAmount = crownAmount ?? draft.selectedAmount
         let catalogue = try DrinkCatalogueLoader().load()
         let date = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(try draft.save(catalogue: { catalogue }, persist: { try store.save($0) }, now: { date }))
@@ -69,30 +80,19 @@ struct WatchQuickLogTests {
         #expect(history.snapshot(at: date).totalHydrationVolume?.value == expected.hydrationContribution)
         #expect(history.drinks(on: date).first?.id == saved.id)
         #expect(try !draft.save(catalogue: { catalogue }, persist: { try store.save($0) }))
-        #expect(try context.fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 1)
-    }
-
-    @Test func selectedPillAndCrownAmountPersistOnce() throws {
-        let store = try WatchLocalStore(inMemory: true)
-        let catalogue = try DrinkCatalogueLoader().load()
-        let draft = WatchQuickLog(unit: .milliliters, enabledDrinkIDs: ["energy-drink"])
-        draft.selectedDrinkID = "energy-drink"
-        draft.amountIndex = try #require(draft.amounts.firstIndex(of: 330))
-        for expected in [true, false] {
-            let saved = try draft.save(catalogue: { catalogue }, persist: { try store.save($0) })
-            #expect(saved == expected)
-        }
-        let context = ModelContext(store.container)
-        let rows = try context.fetch(FetchDescriptor<PersistentDrinkEntry>())
+        let rows = try ModelContext(store.container).fetch(FetchDescriptor<PersistentDrinkEntry>())
         #expect(rows.count == 1)
-        let entry = try #require(rows.first?.drinkEntry())
-        #expect(entry.drinkID == "energy-drink")
-        #expect(entry.amount.value == 330)
-        #expect(entry.amount.unit == .milliliters)
+        let restored = try #require(rows.first?.drinkEntry())
+        #expect(restored.drinkID == drinkID)
+        #expect(restored.amount.value == expectedAmount)
+        #expect(restored.amount.unit == unit)
     }
 
     // MARK: - Save Failures and Retry
 
+    // GIVEN a selected serving whose first commit fails,
+    // WHEN the unchanged draft is retried without catalogue access,
+    // THEN one saved entry retains the original identity, timestamp and facts.
     @Test func failedCommitRetainsSelectionAndIdentityThenRetriesOnce() throws {
         let store = try WatchLocalStore(inMemory: true)
         let draft = WatchQuickLog(unit: .milliliters)
@@ -110,26 +110,13 @@ struct WatchQuickLogTests {
         #expect(try ModelContext(store.container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 0)
         // Retry uses captured facts even if the catalogue cannot be loaded again.
         #expect(try draft.save(catalogue: { throw Failure.interrupted }, persist: { try store.save($0) }))
-        #expect(draft.savedEntry?.id == attempted?.id)
-        #expect(draft.savedEntry?.catalogueSnapshot == attempted?.catalogueSnapshot)
+        let original = try #require(attempted)
+        let saved = try #require(draft.savedEntry)
+        #expect(saved.id == original.id)
+        #expect(saved.loggedAt == original.loggedAt)
+        #expect(saved.createdAt == original.createdAt)
+        #expect(saved.catalogueSnapshot == original.catalogueSnapshot)
         #expect(try ModelContext(store.container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 1)
-    }
-
-    @Test func changingFailedSelectionResolvesANewEntry() throws {
-        let draft = WatchQuickLog(unit: .milliliters)
-        var firstID: UUID?
-        #expect(throws: Failure.self) {
-            try draft.save(catalogue: { try DrinkCatalogueLoader().load() }, persist: {
-                firstID = $0.id
-                throw Failure.interrupted
-            })
-        }
-        draft.selectedAmount = 150
-        let store = try WatchLocalStore(inMemory: true)
-        try draft.save(catalogue: { try DrinkCatalogueLoader().load() }, persist: { try store.save($0) })
-        #expect(draft.savedEntry?.id != firstID)
-        #expect(draft.savedEntry?.amount.value == 150)
-        #expect(draft.savedEntry?.catalogueSnapshot.hydrationContribution == 150)
     }
 
     @Test func catalogueFailureDoesNotWriteOrReportSuccess() throws {
@@ -212,10 +199,14 @@ struct WatchQuickLogTests {
         }
     }
 
-    @Test func selectedDrinkRetriesCapturedFactsAndChangingDrinkCreatesFreshEntry() throws {
+    // GIVEN a failed save and an unchanged retry using the same captured facts,
+    // WHEN the user changes just the drink or just the amount,
+    // THEN the next save uses a fresh identity and recalculates the selected serving.
+    @Test(arguments: [("still-water", "still-water", 150.0), ("energy-drink", "sports-drink", 500.0)])
+    func changingFailedSelectionResolvesANewEntry(initialDrink: String, drinkID: String, amount: Double) throws {
         let catalogue = try DrinkCatalogueLoader().load()
         let draft = WatchQuickLog(unit: .milliliters, enabledDrinkIDs: AppSettings.defaultWatchDrinkIDs)
-        draft.selectedDrinkID = "energy-drink"
+        draft.selectedDrinkID = initialDrink
         draft.selectedAmount = 500
         var attempted: DrinkEntry?
         #expect(throws: Failure.self) {
@@ -224,23 +215,32 @@ struct WatchQuickLogTests {
                 throw Failure.interrupted
             })
         }
-        #expect(draft.selectedDrinkID == "energy-drink")
+        let original = try #require(attempted)
+        #expect(draft.selectedDrinkID == initialDrink)
         #expect(draft.selectedAmount == 500)
         #expect(throws: Failure.self) {
-            try draft.save(catalogue: { throw Failure.interrupted }, persist: {
-                #expect($0.id == attempted?.id)
-                #expect($0.catalogueSnapshot == attempted?.catalogueSnapshot)
+            try draft.save(catalogue: {
+                Issue.record("An unchanged retry must reuse the captured entry")
+                throw Failure.interrupted
+            }, persist: {
+                #expect($0.id == original.id)
+                #expect($0.catalogueSnapshot == original.catalogueSnapshot)
                 throw Failure.interrupted
             })
         }
-        draft.selectedDrinkID = "sports-drink"
+        if drinkID == initialDrink {
+            draft.selectedAmount = amount
+        } else {
+            draft.selectedDrinkID = drinkID
+        }
         let store = try WatchLocalStore(inMemory: true)
         try draft.save(catalogue: { catalogue }, persist: { try store.save($0) })
         let saved = try #require(draft.savedEntry)
-        #expect(saved.id != attempted?.id)
-        #expect(saved.amount.value == 500)
+        #expect(saved.id != original.id)
+        #expect(saved.amount.value == amount)
         #expect(saved.catalogueSnapshot == (try DrinkCatalogueSnapshotResolver(catalogue: catalogue)
-            .resolve(drinkID: "sports-drink", amount: saved.amount)))
+            .resolve(drinkID: drinkID, amount: saved.amount)))
+        if drinkID == "still-water" { #expect(saved.catalogueSnapshot.hydrationContribution == 150) }
         #expect(try !draft.save(catalogue: { catalogue }, persist: { try store.save($0) }))
     }
 

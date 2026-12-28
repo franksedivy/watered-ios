@@ -71,35 +71,28 @@ struct WidgetPublicationTests {
 
     // MARK: - Shared History and Settings
 
-    /// Widget publication reads the app's history store without needing local Health model membership.
-    /// - Throws: Container, settings or drink save errors.
-    @Test func publishesFromSeparateAppStores() throws {
+    // GIVEN a drink committed with separate history and Health stores,
+    // WHEN a matching copy arrives and later carries a deletion marker,
+    // THEN the widget counts the drink once and finally hides both copies.
+    @Test func separateStoresPublishOneDrinkUntilImportedDeletion() throws {
         let stores = try AppStores.inMemory()
         let context = ModelContext(stores.history)
         _ = try AppSettingsPersistence.loadOrCreate(defaults: settings, in: context, at: now)
         let client = FakeHealthKitClient(statuses: [.water: .authorized])
         try HealthExportPersistence.setEnabled(true, in: ModelContext(stores.health))
-        _ = try SeparatedDrinkSave.save(entry(), history: stores.history, health: stores.health, client: client)
+        let drink = entry()
+        _ = try SeparatedDrinkSave.save(drink, history: stores.history, health: stores.health, client: client)
         let cache = Cache()
         let publisher = cache.coordinator(now: now, calendar: calendar)
         publisher.reconcile(in: stores.history)
         #expect(cache.value?.hydrationMillilitres == 250)
         #expect(cache.value?.goalMillilitres == 2000)
         #expect(try ModelContext(stores.health).fetchCount(FetchDescriptor<PersistentHealthSyncPreference>()) == 1)
-    }
 
-    @Test func importedCopiesCountOnceAndAnyDeletionMarkerHidesThem() throws {
-        let stores = try AppStores.inMemory()
-        let context = ModelContext(stores.history)
-        _ = try AppSettingsPersistence.loadOrCreate(defaults: settings, in: context, at: now)
-        let drink = entry()
         let copy = PersistentDrinkEntry(drinkEntry: drink)
-        context.insert(PersistentDrinkEntry(drinkEntry: drink))
         context.insert(copy)
         try context.save()
-
-        let cache = Cache()
-        let publisher = cache.coordinator(now: now, calendar: calendar)
+        #expect(try context.fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 2)
         publisher.reconcile(in: stores.history)
         #expect(cache.value?.hydrationMillilitres == 250)
 

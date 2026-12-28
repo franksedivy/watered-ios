@@ -1,3 +1,4 @@
+import Foundation
 import SwiftData
 import Testing
 @testable import Watered
@@ -16,7 +17,13 @@ struct StorageModelOwnershipTests {
     }
 
     /// Classification must not move the existing store or omit its device-local Health work.
-    @Test func primaryStoreRetainsLegacySchemaAndLocation() {
+    // GIVEN the legacy schema and sandbox path,
+    // WHEN the disk configuration is inspected without opening the store,
+    // THEN the same models remain in Application Support outside CloudKit and App Groups.
+    @Test func primaryStoreRetainsLegacySchemaAndLocation() throws {
+        let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                  appropriateFor: nil, create: false)
+        let expectedURL = support.appendingPathComponent("default.store").standardizedFileURL
         let legacySchema = Schema([
             PersistentDrinkEntry.self,
             PersistentAppSettings.self,
@@ -30,6 +37,7 @@ struct StorageModelOwnershipTests {
         #expect(Set(PrimaryStoreConfiguration.schema.entities.map(\.name)) == Set(legacySchema.entities.map(\.name)))
         #expect(current.name == legacy.name)
         #expect(current.url == legacy.url)
+        #expect(current.url.standardizedFileURL == expectedURL)
         #expect(!current.isStoredInMemoryOnly)
         #expect(current.cloudKitContainerIdentifier == nil)
         #expect(current.groupAppContainerIdentifier == nil)
