@@ -448,8 +448,9 @@ harness does not claim a new device route for that #112 scenario.
 `HealthExportTests` exercises deletion before upload and during a suspended upload,
 independent type outcomes, denied cleanup without permission prompts, retry/backoff,
 retention across a disk reopen and years of simulated time, and recovery from commit
-failure before I/O or before acknowledgement. A successful zero-match platform response
-is accepted; the seam verifies quantity type plus app-source and sync-identity predicates.
+failure before I/O or before acknowledgement. A zero deletion count remains unconfirmed. The seam verifies quantity type,
+app source and sync identity. `SeparatedHealthWorkerTests` checks the three-attempt
+limit across disk reopens, individual review and the Watch date boundary.
 These assertions do not establish real HealthKit ownership behavior.
 
 Reset tests combine older failed cleanup, exported entries and never-started entries;
@@ -490,7 +491,11 @@ first establish that the entire selected visible history is disposable.
    verify cleanup/purge without another upload. Manual deletion in Health while blocked
    does not itself acknowledge cleanup.
 5. Remove an acknowledged test sample directly in Health, then delete its Watered
-   drink: successful zero-match cleanup must purge without recreating it.
+   drink. Confirm the drink stays hidden and the sample is never recreated.
+   After three zero results, check **Check Apple Health** displays the original
+   facts. Relaunch and verify general retry leaves the item alone. Select **Try
+   again** for that item, then **I've checked Apple Health** after manual review.
+   Confirm the item disappears without reporting a HealthKit deletion.
 6. Exercise injected cleanup failure, retry, and stop/relaunch after successful cleanup
    but before acknowledgement. Verify no false purge before acknowledgement and safe
    repeated cleanup afterward, with unrelated controls unchanged.

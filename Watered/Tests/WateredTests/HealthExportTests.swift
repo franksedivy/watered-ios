@@ -701,15 +701,18 @@ struct HealthExportTests {
     #endif
 
     // GIVEN cleanup targets for each type sent through a system-store test double,
-    // THEN deletion is scoped by app source and sync identity, accepts zero matches and sanitizes failures without prompting.
-    @Test func platformCleanupScopesOwnershipTypeAndIdentityAndAcceptsZeroMatches() async throws {
+    // THEN deletion is scoped by app source and sync identity, rejects zero matches and sanitizes failures without prompting.
+    @Test func platformCleanupScopesOwnershipTypeAndIdentityAndRejectsZeroMatches() async throws {
         let store = ExportSystemStore()
         let client = AppleHealthKitClient(store: store)
         let id = UUID()
         for type in HealthWriteType.allCases {
             let target = HealthDeletionTarget(entryID: id, type: type,
                 syncIdentifier: HealthSampleSpecification.syncIdentifier(entryID: id, type: type))
-            try await client.delete(target) // store returns zero, still success
+            store.deletedCount = 0
+            await #expect(throws: HealthExportFailure.unconfirmedRemoval) { try await client.delete(target) }
+            store.deletedCount = 1
+            try await client.delete(target)
             let request = try #require(store.deletions.last)
             let compound = try #require(request.1 as? NSCompoundPredicate)
             #expect(compound.compoundPredicateType == .and)
@@ -723,7 +726,7 @@ struct HealthExportTests {
             syncIdentifier: HealthSampleSpecification.syncIdentifier(entryID: id, type: .water))
         store.status = .sharingDenied
         await #expect(throws: HealthExportFailure.authorization) { try await client.delete(target) }
-        #expect(store.deletions.count == 3)
+        #expect(store.deletions.count == 6)
         store.status = .sharingAuthorized
         store.failure = NSError(domain: HKErrorDomain, code: HKError.Code.errorAuthorizationDenied.rawValue)
         await #expect(throws: HealthExportFailure.authorization) { try await client.delete(target) }
@@ -993,12 +996,14 @@ private enum TestFailure: Error { case failed }
 
 @MainActor
 private final class ExportSystemStore: HealthAuthorizationStore, HealthSampleStore, HealthDeletionStore {
+    var earliestCleanupDate: Date?
+    var deletedCount = 0
     let appSourcePredicate = NSPredicate(format: "sourceBundleIdentifier == %@", "synthetic-watered")
     var deletions: [(HKObjectType, NSPredicate)] = []
     func deleteObjects(of type: HKObjectType, predicate: NSPredicate) async throws -> Int {
         if let failure { throw failure }
         deletions.append((type, predicate))
-        return 0
+        return deletedCount
     }
     var isAvailable = true
     var status: HKAuthorizationStatus = .sharingAuthorized

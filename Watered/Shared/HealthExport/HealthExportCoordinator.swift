@@ -2,15 +2,23 @@ import Foundation
 import Observation
 import SwiftData
 
+#if os(watchOS)
+nonisolated let healthWorkerPlatform = "Watch"
+#else
+nonisolated let healthWorkerPlatform = "iPhone"
+#endif
+
 /// One app-lifetime executor. MainActor serialization includes preference/creation commits;
 /// a separate context keeps asynchronous acknowledgements away from unrelated UI edits.
 @MainActor @Observable
 final class HealthExportCoordinator {
-    #if DEBUG
+    #if DEBUG && os(iOS)
     let debugHarness = DebugHealthExportHarness()
+    #endif
+    #if DEBUG
     // Coalesce identical outcomes across types and reruns without retaining job data.
     @ObservationIgnored private var reportedOutcomes: Set<WorkerOutcome> = []
-    @ObservationIgnored var logOutcome: (WorkerOutcome) -> Void = { wateredLog($0.rawValue) }
+    @ObservationIgnored var logOutcome: (WorkerOutcome) -> Void = { wateredLog($0.message) }
     #endif
 
     let client: any HealthExportClient
@@ -62,7 +70,7 @@ final class HealthExportCoordinator {
 
     // MARK: - Debug Recovery
 
-    #if DEBUG
+    #if DEBUG && os(iOS)
     /// Holds normal upload/cleanup work while an explicit developer recovery owns Health I/O.
     /// A busy worker is never interrupted; the recovery caller must wait and try again.
     private var recoveryInProgress = false
@@ -91,7 +99,7 @@ final class HealthExportCoordinator {
         guard context == nil else { return }
         let context = ModelContext(container)
         context.autosaveEnabled = false
-        #if DEBUG
+        #if DEBUG && os(iOS)
         if let fixture = client as? DebugHealthUITestClient {
             do { try fixture.seed(in: context) }
             catch { preconditionFailure("Could not prepare isolated Health UI fixture") }
@@ -188,21 +196,16 @@ final class HealthExportCoordinator {
         if active { wake() } else { timer?.cancel(); timer = nil }
     }
 
-    /// Commits the preference before reporting a user-initiated off-to-on transition.
-    /// Profile supplies its analytics client; harness/operational callers default to no-op.
-    /// Permission grants and export outcomes never enter this property-free interaction event.
-    ///
-    /// - Parameters:
-    ///   - enabled: Whether new uploads may start. Disabling uploads still permits cleanup.
-    ///   - analytics: Optional recipient of a committed off-to-on transition.
-    /// - Throws: An unattached worker or a failure reading or saving the preference.
-    func setEnabled(_ enabled: Bool, analytics: (any AnalyticsClient)? = nil) throws {
+    /// Commits the local preference. Disabling uploads still permits cleanup.
+    /// - Returns: True only for a committed off-to-on transition.
+    @discardableResult
+    func setEnabled(_ enabled: Bool) throws -> Bool {
         guard let context else { throw PersistenceError.notAttached }
         let preferenceContext = ModelContext(context.container)
         let wasEnabled = try HealthExportPersistence.isEnabled(in: preferenceContext)
         try HealthExportPersistence.setEnabled(enabled, in: preferenceContext, at: now(), beforeSave: beforeSave)
-        if enabled && !wasEnabled { analytics?.track(.appleHealthSyncEnabled) }
         wake()
+        return enabled && !wasEnabled
     }
 
     /// Requests a retry without prompting for permissions or resubmitting the local drink.
@@ -236,7 +239,7 @@ final class HealthExportCoordinator {
     ///
     /// - Parameter retryNow: Bypasses pending retry deadlines without overriding other checks.
     func process(retryNow: Bool = false) async {
-        #if DEBUG
+        #if DEBUG && os(iOS)
         guard !recoveryInProgress else { rerunRequested = true; return }
         #endif
         retryRequested = retryRequested || retryNow
@@ -359,11 +362,11 @@ final class HealthExportCoordinator {
 
         let failure: HealthExportFailure?
         do {
-            #if DEBUG
+            #if DEBUG && os(iOS)
             try debugHarness.beforeWrite()
             #endif
             try await client.save(specification)
-            #if DEBUG
+            #if DEBUG && os(iOS)
             await debugHarness.afterSuccessfulWrite(type: specification.type)
             #endif
             failure = nil
@@ -402,6 +405,27 @@ final class HealthExportCoordinator {
 
     // MARK: - Cleanup
 
+    enum CleanupDecision { case retry, checkedInHealth }
+
+    /// Applies an explicit decision without resetting the automatic attempt budget.
+    /// - Parameters:
+    ///   - identity: Stable local entry/type identity displayed for review.
+    ///   - decision: Retry this item or dismiss it without claiming HealthKit removal.
+    /// - Throws: A missing attachment, stale review identity or persistence failure.
+    func reviewCleanup(identity: String, decision: CleanupDecision) throws {
+        guard let context else { throw PersistenceError.notAttached }
+        let local = ModelContext(context.container)
+        local.autosaveEnabled = false
+        guard let job = try local.fetch(FetchDescriptor<PersistentHealthExport>(
+            predicate: #Predicate { $0.identity == identity })).first,
+              job.cleanupOutcome == .unconfirmed else { throw PersistenceError.missingIntent }
+        job.status = decision == .retry ? "pending" : PersistentHealthExport.CleanupOutcome.userResolved.rawValue
+        job.failureCategory = nil
+        job.nextAttemptAt = nil
+        try commit(local)
+        wake()
+    }
+
     /// Attempts cleanup by stable identity, even when new uploads are disabled.
     ///
     /// - Parameters:
@@ -423,6 +447,12 @@ final class HealthExportCoordinator {
             try commit(context)
             return
         }
+        if let earliest = client.earliestCleanupDate,
+           record.cleanupSample.map({ $0.loggedAt >= earliest }) != true {
+            record.stopCleanup(reason: "outsideQueryWindow")
+            try commit(context)
+            return
+        }
         let target = HealthDeletionTarget(entryID: entryID, type: type, syncIdentifier: record.identity)
         record.status = "inFlight"
         record.attemptCount = min(record.attemptCount, 1_000_000) + 1
@@ -430,11 +460,11 @@ final class HealthExportCoordinator {
         try commit(context)
         let failure: HealthExportFailure?
         do {
-            #if DEBUG
+            #if DEBUG && os(iOS)
             try debugHarness.beforeDeletion()
             #endif
             try await client.delete(target)
-            #if DEBUG
+            #if DEBUG && os(iOS)
             await debugHarness.afterSuccessfulDeletion(type: type)
             #endif
             failure = nil
@@ -463,11 +493,18 @@ final class HealthExportCoordinator {
     // MARK: - Outcomes and Persistence
 
     enum WorkerOutcome: String {
-        case stagedWaiting = "iPhone | Storage | staged work waiting for history"
+        var message: String {
+            switch self {
+            case .stagedWaiting, .acknowledged, .failed: "\(healthWorkerPlatform) | \(rawValue)"
+            default: rawValue
+            }
+        }
+
+        case stagedWaiting = "Storage | staged work waiting for history"
         case waiting = "Health upload deferred pending history arrival."
         case lateCleanup = "Separate-store late upload settled into cleanup."
-        case acknowledged = "iPhone | Health worker | upload acknowledged"
-        case failed = "iPhone | Health worker | upload failure recorded"
+        case acknowledged = "Health worker | upload acknowledged"
+        case failed = "Health worker | upload failure recorded"
         case cleanedUp = "Separate-store Health cleanup acknowledged."
         case cleanupQueued = "Separate-store Health cleanup remains queued."
     }
@@ -481,7 +518,7 @@ final class HealthExportCoordinator {
     /// Updates a job after an attempt without committing its context.
     ///
     /// - Parameters:
-    ///   - failure: Nil acknowledges success. Only temporary failures schedule a timed retry.
+    ///   - failure: Nil acknowledges success. Temporary failures and bounded missing results schedule retries.
     ///   - current: The job in the context that will commit the outcome.
     private func apply(_ failure: HealthExportFailure?, to current: PersistentHealthExport) {
         switch failure {
@@ -497,10 +534,14 @@ final class HealthExportCoordinator {
             current.status = "invalid"
             current.failureCategory = "invalidPayload"
             current.nextAttemptAt = nil
-        case .temporary:
+        case .unconfirmedRemoval where current.attemptCount >= 3:
+            // Count durable cleanup attempts across launches, including interrupted requests.
+            current.stopCleanup(reason: "unconfirmedRemoval")
+        case .temporary, .unconfirmedRemoval:
             current.status = "pending"
-            current.failureCategory = "temporary"
-            current.nextAttemptAt = now().addingTimeInterval(Self.retryDelay(attempt: current.attemptCount, jitter: jitter()))
+            current.failureCategory = failure == .temporary ? "temporary" : "unconfirmedRemoval"
+            let delay = Self.retryDelay(attempt: current.attemptCount, jitter: jitter())
+            current.nextAttemptAt = now().addingTimeInterval(delay)
         }
     }
 

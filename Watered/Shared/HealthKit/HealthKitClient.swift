@@ -56,15 +56,21 @@ final class FakeHealthKitClient: HealthKitClient {
 }
 
 nonisolated enum HealthExportFailure: Error, Equatable {
-    case temporary, authorization, invalidPayload
+    case temporary, authorization, invalidPayload, unconfirmedRemoval
 }
 
 @MainActor
 protocol HealthExportClient: HealthKitClient {
     /// Writes one frozen type. Never requests permission; raw platform errors stay private.
     func save(_ specification: HealthSampleSpecification) async throws
-    /// Deletes only this app's samples matching one entry/type identity. Zero matches succeeds.
+    /// A device limit on local sample visibility. Nil means no window check is needed.
+    var earliestCleanupDate: Date? { get }
+    /// Return normally only for confirmed removal. Zero results throw unconfirmedRemoval.
     func delete(_ target: HealthDeletionTarget) async throws
+}
+
+extension HealthExportClient {
+    var earliestCleanupDate: Date? { nil }
 }
 
 extension FakeHealthKitClient: HealthExportClient {

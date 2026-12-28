@@ -11,6 +11,13 @@ protocol HealthAuthorizationStore: AnyObject {
 @MainActor
 private final class AppleHealthAuthorizationStore: HealthAuthorizationStore, HealthSampleStore, HealthDeletionStore {
     private let store = HKHealthStore()
+    var earliestCleanupDate: Date? {
+        #if os(watchOS)
+        store.earliestPermittedSampleDate()
+        #else
+        nil
+        #endif
+    }
     var appSourcePredicate: NSPredicate { HKQuery.predicateForObjects(from: HKSource.default()) }
     func save(_ sample: HKQuantitySample) async throws { try await store.save(sample) }
     func deleteObjects(of type: HKObjectType, predicate: NSPredicate) async throws -> Int {
@@ -36,6 +43,7 @@ protocol HealthSampleStore: AnyObject {
 protocol HealthDeletionStore: AnyObject {
     /// The production store resolves the app source; isolated tests never open that boundary.
     var appSourcePredicate: NSPredicate { get }
+    var earliestCleanupDate: Date? { get }
     func deleteObjects(of type: HKObjectType, predicate: NSPredicate) async throws -> Int
 }
 
@@ -99,10 +107,11 @@ final class AppleHealthKitClient: HealthExportClient {
         catch { throw Self.exportFailure(for: error) }
     }
 
+    var earliestCleanupDate: Date? { (store as? any HealthDeletionStore)?.earliestCleanupDate }
+
     /// Deletes samples of the requested type matching both this app's source and entry/type sync identity.
     /// Validates identity before checking current write permission; never prompts or checks app opt-in.
-    /// A successful zero-match deletion is success. The coordinator must persist acknowledgement
-    /// before treating cleanup as complete and purging retained local records.
+    /// Only a single confirmed removal acknowledges this identity.
     /// - Parameter target: Stable cleanup identity; no upload payload or sample UUID is required.
     /// - Throws: `HealthExportFailure.invalidPayload` for invalid identity or a platform invalid-argument
     ///   error, `.authorization` for missing permission or platform access failures, and `.temporary`
@@ -116,10 +125,12 @@ final class AppleHealthKitClient: HealthExportClient {
             HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier,
                                        allowedValues: [target.syncIdentifier])
         ])
+        let count: Int
         do {
-            // HealthKit also enforces ownership. A successful zero-match request resolves cleanup.
-            _ = try await deletionStore.deleteObjects(of: Self.quantityType(for: target.type), predicate: predicate)
+            count = try await deletionStore.deleteObjects(of: Self.quantityType(for: target.type), predicate: predicate)
         } catch { throw Self.exportFailure(for: error) }
+        guard count > 0 else { throw HealthExportFailure.unconfirmedRemoval }
+        guard count == 1 else { throw HealthExportFailure.invalidPayload }
     }
 
     private static func exportFailure(for error: Error) -> HealthExportFailure {

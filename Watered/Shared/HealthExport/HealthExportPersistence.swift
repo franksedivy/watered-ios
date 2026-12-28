@@ -99,7 +99,7 @@ enum HealthExportPersistence {
         for entry in deleted {
             let id = entry.id
             let records = try context.fetch(FetchDescriptor<PersistentHealthExport>(predicate: #Predicate { $0.entryID == id }))
-            guard records.allSatisfy({ $0.operation == "delete" && $0.status == "succeeded" }) else { continue }
+            guard records.allSatisfy({ $0.cleanupFinished }) else { continue }
             for record in records { context.delete(record) }
             context.delete(entry)
         }

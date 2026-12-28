@@ -274,8 +274,10 @@ cleanup of its own samples. Cleanup can therefore lag behind the visible deletio
 ### Agreed cleanup fallback for #264
 
 The [#288 Debug checks](https://github.com/franksedivy/watered-ios/issues/288)
-established feasibility. The following policy is for the shared worker and UI
-in #289–#294. The current iPhone worker still accepts zero matches as success.
+established feasibility. Both apps compile the same local Health models, worker,
+status projection and split-store recovery helpers. #289 adds the cleanup states
+and iPhone review controls. Watch store attachment, controls and verified-source
+lookup follow in #291–#293. No Watch production worker starts in #289.
 
 On a physical Watch, a sample carried the companion app's bundle ID while
 `HKSource.default()` identified the Watch app. The default source filter found
@@ -423,9 +425,18 @@ worker settles late uploads before cleanup, including when exports are disabled.
 need an intact upload payload, current catalogue or returned sample UUID.
 `AppleHealthKitClient.delete` constrains `deleteObjects` by quantity type, default app
 source and sync identifier. It performs no read query and requests no new permissions.
-In the current iPhone implementation, a successful zero-match result resolves
-cleanup and denial retains blocked work. See the [agreed fallback](#agreed-cleanup-fallback-for-264)
-for the planned change.
+One deletion confirms removal. With zero results the worker retries with backoff
+until the persisted cleanup attempt count reaches three, including interrupted
+requests. Temporary failures still use ordinary backoff. On Watch the worker
+checks the frozen sample time against HealthKit’s current earliest permitted
+date before deletion. An unavailable timestamp or an expired window stops
+automatic Watch cleanup. See the [agreed fallback](#agreed-cleanup-fallback-for-264).
+
+The existing local status field preserves earlier `succeeded` acknowledgements.
+`removalUnconfirmed` waits for an individual decision even during a general retry.
+An explicit retry preserves the attempt count. `userResolved` allows retirement
+without reporting HealthKit success. Neither outcome changes history or consent.
+The store schema, model names and configuration are unchanged.
 
 Each type persists its own deletion acknowledgement. The split-store worker can retire completed local jobs independently of the history marker. The legacy combined-store path uses `purgeCompletedDeletions` to remove both together. Profile displays
 pending/blocked cleanup feedback. Individual/reset confirmations mention Health only

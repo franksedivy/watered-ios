@@ -676,6 +676,87 @@ struct SeparatedHealthWorkerTests {
         #expect(try rows(health).isEmpty)
     }
 
+    // MARK: - Unconfirmed Removal
+
+    @Test func zeroResultsStopAcrossReopensAndRequireIndividualReview() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let client = Client()
+        client.deletionFailure = .unconfirmedRemoval
+        let drink = entry()
+        do {
+            let (history, health) = try stores(folder: folder)
+            let worker = HealthExportCoordinator(client: client)
+            worker.attach(history: history, health: health)
+            try worker.setEnabled(true)
+            _ = try SeparatedDrinkSave.save(drink, history: history, health: health, client: client)
+            await worker.process()
+            try worker.setEnabled(false)
+            _ = try worker.delete(entryIDs: [drink.id])
+        }
+
+        for attempt in 1...3 {
+            let (history, health) = try stores(folder: folder)
+            let worker = HealthExportCoordinator(client: client, now: { self.date }, jitter: { 0 })
+            worker.attach(history: history, health: health)
+            await worker.process(retryNow: true)
+            await worker.process()
+            let job = try #require(rows(health).first)
+            #expect(job.attemptCount == attempt)
+            #expect(client.deletions.count == attempt)
+            if attempt < 3 {
+                #expect(job.nextAttemptAt == date.addingTimeInterval(attempt == 1 ? 15 : 30))
+            } else {
+                #expect(job.cleanupOutcome == .unconfirmed)
+                #expect(job.nextAttemptAt == nil)
+            }
+        }
+
+        let (history, health) = try stores(folder: folder)
+        let worker = HealthExportCoordinator(client: client)
+        worker.attach(history: history, health: health)
+        await worker.process(retryNow: true)
+        #expect(client.deletions.count == 3)
+        let job = try #require(rows(health).first)
+        let identity = job.identity
+        try worker.reviewCleanup(identity: identity, decision: .retry)
+        await worker.process()
+        #expect(client.deletions.count == 4)
+        try worker.reviewCleanup(identity: identity, decision: .checkedInHealth)
+        #expect(try rows(health).first?.cleanupOutcome == .userResolved)
+        await worker.process()
+        #expect(try rows(health).isEmpty)
+        #expect(client.deletions.count == 4)
+        #expect(client.writes.count == 1)
+    }
+
+    @Test func expiredWindowUsesFrozenTimeAndStopsBeforeDeletion() async throws {
+        let (history, health) = try stores()
+        let drink = entry()
+        let client = Client()
+        let worker = HealthExportCoordinator(client: client)
+        worker.attach(history: history, health: health, historyPolicy: .incompleteReplica)
+        try worker.setEnabled(true)
+        _ = try SeparatedDrinkSave.save(drink, history: history, health: health, client: client,
+                                        historyPolicy: .incompleteReplica)
+        await worker.process()
+        _ = try worker.delete(entryIDs: [drink.id])
+        client.earliestCleanupDate = date.addingTimeInterval(1)
+        await worker.process()
+        let job = try #require(rows(health).first)
+        #expect(job.cleanupOutcome == .unconfirmed)
+        #expect(job.attemptCount == 0)
+        #expect(client.deletions.isEmpty)
+        client.earliestCleanupDate = date
+        await worker.process(retryNow: true)
+        #expect(client.deletions.isEmpty)
+        try worker.reviewCleanup(identity: job.identity, decision: .retry)
+        await worker.process()
+        #expect(client.deletions.count == 1)
+        #expect(try rows(health).isEmpty)
+    }
+
     // MARK: - Combined Store Compatibility
 
     /// Existing production attachment still uploads and cleans up atomically in its combined store.
@@ -765,6 +846,7 @@ struct SeparatedHealthWorkerTests {
         var caffeineAuthorized = false
         var pauseUpload = false
         var failUpload = false
+        var earliestCleanupDate: Date?
         var deletionFailure: HealthExportFailure?
         var maximumConcurrent = 0
         private var concurrent = 0

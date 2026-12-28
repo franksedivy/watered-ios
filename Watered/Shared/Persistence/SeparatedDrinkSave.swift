@@ -8,7 +8,7 @@ enum HealthHistoryPolicy {
     case incompleteReplica
 }
 
-/// Recoverable save boundary for iPhone creation across history and device-local Health stores.
+/// Recoverable save boundary for drink creation across history and device-local Health stores.
 ///
 /// Accepts separate containers and performs no Health I/O. Save/recovery runs serially
 /// on the main actor between worker operations. There is no suspension between durable writes.
@@ -71,7 +71,7 @@ enum SeparatedDrinkSave {
             }
             try beforeCommit(.stageHealth)
             try local.save()
-            if !captured.isEmpty { wateredLog("iPhone | Storage | local work staged") }
+            if !captured.isEmpty { wateredLog("\(healthWorkerPlatform) | Storage | local work staged") }
         } catch {
             local.rollback()
             wateredLog("Separate-store Health staging failed.")
@@ -82,7 +82,7 @@ enum SeparatedDrinkSave {
             try DrinkEntryPersistence.save(entry, in: historyContext, beforeSave: {
                 try beforeCommit(.saveDrink)
             })
-            wateredLog("iPhone | Storage | drink committed locally")
+            wateredLog("\(healthWorkerPlatform) | Storage | drink committed locally")
         } catch {
             wateredLog("Separate-store drink save failed; staging awaits recovery.")
             throw error
@@ -113,7 +113,7 @@ enum SeparatedDrinkSave {
     ///   drinks discard never-started work only when deletion is known. Incomplete absence waits.
     static func recover(history: ModelContainer, health: ModelContainer,
                         historyPolicy: HealthHistoryPolicy = .authoritativeLocal,
-                        reportWaiting: () -> Void = { wateredLog("iPhone | Storage | staged work waiting for history") },
+                        reportWaiting: () -> Void = { wateredLog("\(healthWorkerPlatform) | Storage | staged work waiting for history") },
                         beforeSave: () throws -> Void = {}) throws {
         let local = ModelContext(health)
         local.autosaveEnabled = false
@@ -153,8 +153,8 @@ enum SeparatedDrinkSave {
             try beforeSave()
             try local.save()
             #if DEBUG
-            if activated { wateredLog("iPhone | Storage | staged work activation committed") }
-            if settled { wateredLog("iPhone | Storage | staged work resolved without activation") }
+            if activated { wateredLog("\(healthWorkerPlatform) | Storage | staged work activation committed") }
+            if settled { wateredLog("\(healthWorkerPlatform) | Storage | staged work resolved without activation") }
             if waiting { reportWaiting() }
             #endif
         } catch {

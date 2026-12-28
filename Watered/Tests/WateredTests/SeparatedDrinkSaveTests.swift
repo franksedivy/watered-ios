@@ -56,7 +56,7 @@ struct SeparatedDrinkSaveTests {
             // Changed consent cannot erase or create creation-time eligibility during recovery.
             try HealthExportPersistence.setEnabled(false, in: ModelContext(health))
             #expect(throws: Failure.self) {
-                try SeparatedDrinkSave.recover(history: history, health: health) { throw Failure.interrupted }
+                try SeparatedDrinkSave.recover(history: history, health: health, beforeSave: { throw Failure.interrupted })
             }
             #expect(try rows(health).first?.status == "awaitingDrink")
             try SeparatedDrinkSave.recover(history: history, health: health)

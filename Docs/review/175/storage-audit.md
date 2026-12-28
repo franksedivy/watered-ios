@@ -42,7 +42,7 @@ The existing store remains authoritative and untouched. No entitlements, runtime
 | `PersistentHealthExport` | Device-local | Unique `identity`, frozen payloads, eligibility policy, retry/in-flight state and acknowledgements. Must never enter a cloud-backed configuration. |
 | `PersistentHealthSyncPreference` | Device-local | Unique singleton ID, consent and enable date. Absence means disabled. Must never be restored as another device's consent. |
 
-Sources: [primary configuration](../../../Watered/iPhone/App/PrimaryStoreConfiguration.swift), [persistence models](../../../Watered/Shared/Persistence), [Health models](../../../Watered/iPhone/Persistence/PersistentHealthExport.swift).
+Sources: [primary configuration](../../../Watered/iPhone/App/PrimaryStoreConfiguration.swift), [persistence models](../../../Watered/Shared/Persistence), [Health models](../../../Watered/Shared/Persistence/PersistentHealthExport.swift).
 
 Apple documents that CloudKit-backed models cannot use unique constraints and relationships must be optional; CloudKit relationships are not guaranteed to update atomically. Production schemas have additive evolution constraints: record types/fields cannot simply be renamed or deleted. These constraints favour settling the shared model before production initialization. See [SwiftData sync](https://developer.apple.com/documentation/swiftdata/syncing-model-data-across-a-persons-devices) and [Core Data model requirements](https://developer.apple.com/documentation/coredata/creating-a-core-data-model-for-cloudkit).
 
@@ -66,13 +66,13 @@ The phone view and [widget publisher](../../../Watered/iPhone/WidgetSummary/Widg
 
 ### Drink save and Health intent
 
-[DrinkEntryPersistence](../../../Watered/iPhone/Persistence/DrinkEntryPersistence.swift) inserts the drink and its creation-time eligible Health export intents into the same context, then commits once. Failure rolls back; in-memory success and success analytics follow persistence.
+[DrinkEntryPersistence](../../../Watered/Shared/Persistence/DrinkEntryPersistence.swift) inserts the drink and its creation-time eligible Health export intents into the same context, then commits once. Failure rolls back; in-memory success and success analytics follow persistence.
 
 A store split invalidates that atomicity assumption. Before moving data, specify a recoverable save protocol with stable entry/intent identity, frozen creation-time eligibility and payloads, idempotent retry, and an explicit success boundary. A local durable staged operation is one candidate to evaluate, not an implemented decision. Recovery must neither lose an eligible export nor infer new eligibility from current consent or backfill historical drinks. Simulate failure before, between and after each durable write and reopen after each interruption.
 
 ### Deletion and Health cleanup
 
-[HealthExportPersistence](../../../Watered/iPhone/HealthExport/HealthExportPersistence.swift) uses `deletedAt` to hide drinks while potentially written Health samples are deleted. Completed cleanup purges the drink and its jobs. This is currently a local recovery mechanism, not a defined cross-device tombstone protocol.
+[HealthExportPersistence](../../../Watered/Shared/HealthExport/HealthExportPersistence.swift) uses `deletedAt` to hide drinks while potentially written Health samples are deleted. Completed cleanup purges the drink and its jobs. This is currently a local recovery mechanism, not a defined cross-device tombstone protocol.
 
 After a split, local cleanup must survive the shared drink disappearing. Imported deletion must be reconciled with this device's outstanding Health work; another device's acknowledgement must not settle it. Define retained local cleanup identity/payloads and deletion ordering with #215 before enabling sync. Do not reuse the existing purge operation across stores without proving its recovery behaviour.
 

@@ -84,3 +84,35 @@ final class PersistentHealthSyncPreference {
 
     init() {}
 }
+
+extension PersistentHealthExport {
+    /// Existing deletion acknowledgements remain terminal. User review never claims a HealthKit removal.
+    enum CleanupOutcome: String {
+        case confirmed = "succeeded"
+        case unconfirmed = "removalUnconfirmed"
+        case userResolved
+    }
+
+    var cleanupOutcome: CleanupOutcome? {
+        operation == "delete" ? CleanupOutcome(rawValue: status) : nil
+    }
+
+    var cleanupFinished: Bool {
+        cleanupOutcome == .confirmed || cleanupOutcome == .userResolved
+    }
+
+    /// Use only frozen facts belonging to this cleanup identity.
+    var cleanupSample: HealthSampleSpecification? {
+        guard let payload,
+              let sample = try? JSONDecoder().decode(HealthSampleSpecification.self, from: payload),
+              sample.entryID == entryID, sample.type.rawValue == typeID,
+              sample.syncIdentifier == identity else { return nil }
+        return sample
+    }
+
+    func stopCleanup(reason: String) {
+        status = CleanupOutcome.unconfirmed.rawValue
+        failureCategory = reason
+        nextAttemptAt = nil
+    }
+}
