@@ -6,6 +6,9 @@ import Testing
 struct HydrationTrackerTests {
     // MARK: - Totals and progress
 
+    // GIVEN water, beer and wine totalling 980 ml with 620 ml of captured credit,
+    // WHEN the tracker calculates progress towards a 2,000 ml goal,
+    // THEN progress is 31% and 1,380 ml remains.
     @Test func mixedTotalsUseCapturedCreditForProgress() {
         let entries = [
             makeEntry(drinkID: "water", name: "Water", volume: 500, contribution: 500),
@@ -22,6 +25,9 @@ struct HydrationTrackerTests {
         #expect(snapshot.clampedHydrationProgress == 0.31)
     }
 
+    // GIVEN two teas with one unknown contribution,
+    // WHEN the tracker totals the day and groups the teas,
+    // THEN both retain 350 ml of liquid while credit, remaining volume and progress stay unknown.
     @Test func unknownCreditPropagatesWithoutLosingRawTotals() throws {
         let entries = [
             makeEntry(drinkID: "tea", name: "Tea", volume: 250, contribution: 200),
@@ -39,6 +45,9 @@ struct HydrationTrackerTests {
         #expect(tea.totalHydrationVolume == nil)
     }
 
+    // GIVEN a drink with zero credit and a historical contribution of −75 ml,
+    // WHEN the tracker adds the negative contribution to the zero balance,
+    // THEN remaining volume rises to 2,075 ml and only visual progress is clamped to zero.
     @Test func zeroAndNegativeCreditsRemainKnown() {
         let zero = makeEntry(drinkID: "beer", name: "Beer", volume: 330, contribution: 0)
         let baseline = HydrationTracker(entries: [zero], dailyGoal: goal).snapshot
@@ -54,6 +63,9 @@ struct HydrationTrackerTests {
         #expect(snapshot.clampedHydrationProgress == 0)
     }
 
+    // GIVEN 2,500 ml of water against a 2,000 ml goal,
+    // WHEN the tracker calculates progress,
+    // THEN actual progress reaches 125%, visual progress stops at 100% and nothing remains.
     @Test func exceedingGoalClampsOnlyVisualProgressAndRemainingVolume() {
         let water = makeEntry(drinkID: "water", name: "Water", volume: 2500, contribution: 2500)
         let snapshot = HydrationTracker(entries: [water], dailyGoal: goal).snapshot
@@ -62,6 +74,9 @@ struct HydrationTrackerTests {
         #expect(snapshot.remainingHydrationVolume?.value == 0)
     }
 
+    // GIVEN three US fluid ounces and one imperial fluid ounce of water,
+    // WHEN the tracker sums the entries and calculates progress,
+    // THEN it uses 117.1336 ml throughout and rounds only the displayed total to 117 ml.
     @Test func mixedUnitsKeepFullPrecisionUntilDisplay() throws {
         let entries = [LiquidUnit.usFluidOunces, .usFluidOunces, .usFluidOunces, .imperialFluidOunces].map { unit in
             DrinkEntryFixture.make(
@@ -85,8 +100,9 @@ struct HydrationTrackerTests {
 
     // MARK: - Catalogue Snapshots
 
-    // GIVEN coffees with distinct catalogue IDs and captured contributions, when
-    // a breakdown is created, then IDs stay separate and stored estimates are summed.
+    // GIVEN two lattes with signed contributions and an espresso with unknown credit,
+    // WHEN the tracker groups entries by catalogue ID,
+    // THEN the lattes contribute 180 ml and the espresso credit stays unknown.
     @Test func breakdownGroupsCatalogueIdentitiesAndPreservesEstimates() throws {
         let entries = [
             makeEntry(drinkID: "latte", name: "Latte", volume: 250, contribution: 200),
@@ -108,8 +124,9 @@ struct HydrationTrackerTests {
         #expect(VolumeCalculation.baseValue(from: hydration) == 180)
     }
 
-    // GIVEN renamed entries with a tied latest timestamp, when their order changes,
-    // then the breakdown keeps the latest name using UUID to resolve the tie.
+    // GIVEN renamed drinks with two entries tied for the latest timestamp,
+    // WHEN the tracker builds the breakdown in either input order,
+    // THEN the higher UUID breaks the tie and supplies the same display name.
     @Test func breakdownUsesLatestNameRegardlessOfEntryOrder() throws {
         let olderEntry = makeEntry(
             drinkID: "latte", name: "Old name", volume: 250, contribution: 200,

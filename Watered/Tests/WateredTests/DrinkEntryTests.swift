@@ -107,7 +107,9 @@ struct DrinkEntryTests {
         #expect(entry.description == "Water, 250 ml")
     }
 
-    // A captured estimate can differ from today's rule, including for historical alcohol entries.
+    // GIVEN saved drinks with full, reduced, unknown, zero or negative hydration credit,
+    // WHEN the entry exposes its hydration contribution,
+    // THEN it preserves the captured millilitres or leaves the estimate unknown.
     @Test func contributionUsesCapturedMillilitres() {
         let cases: [(id: String, volume: Double, credit: Double?)] = [
             ("water", 250, 250), ("juice", 100, 89), ("other", 250, nil),

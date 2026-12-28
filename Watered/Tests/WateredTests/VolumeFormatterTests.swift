@@ -6,6 +6,9 @@ import Testing
 struct VolumeFormatterTests {
     // MARK: - Volume conversion
 
+    // GIVEN one US fluid ounce, one imperial fluid ounce and one litre,
+    // WHEN each volume is converted to millilitres,
+    // THEN the results are 29.5735, 28.4131 and 1,000 respectively.
     @Test func fluidOuncesUseDistinctMillilitreConversions() {
         let us = DrinkAmount(value: 1, unit: .usFluidOunces)
         let imperial = DrinkAmount(value: 1, unit: .imperialFluidOunces)
@@ -17,6 +20,9 @@ struct VolumeFormatterTests {
 
     // MARK: - Display precision
 
+    // GIVEN one litre of liquid,
+    // WHEN the formatter displays whole numbers in each supported unit,
+    // THEN it shows 1000 ml, 34 US fl oz or 35 fl oz.
     @Test func wholeVolumeUsesTheSelectedUnit() {
         let formatter = VolumeFormatter(locale: Locale(identifier: "en_GB"))
         let litre = Measurement(value: 1000, unit: UnitVolume.milliliters)
@@ -25,8 +31,9 @@ struct VolumeFormatterTests {
         #expect(formatter.wholeNumberString(from: litre, displayedAs: .imperialFluidOunces) == "35 fl oz")
     }
 
-    // GIVEN an amount logged in imperial ounces, when its display unit changes,
-    // THEN the number and unit are converted together without changing the source measurement.
+    // GIVEN eight imperial fluid ounces and their saved millilitre equivalent,
+    // WHEN both are formatted in each supported unit,
+    // THEN the labels match and the original amount retains its precision.
     @Test(arguments: LiquidUnit.allCases)
     func preciseFormattingConvertsOriginalImperialAmount(unit: LiquidUnit) {
         let formatter = VolumeFormatter(locale: Locale(identifier: "en_GB"))
@@ -50,8 +57,9 @@ struct VolumeFormatterTests {
         #expect(formatter.string(from: restored, displayedAs: unit) == expected)
     }
 
-    // GIVEN small positive and negative contributions, when fluid ounces are displayed,
-    // THEN fractional precision preserves their sign and avoids whole-number zero rounding.
+    // GIVEN contributions of 1 ml and −1 ml,
+    // WHEN the formatter displays them in US fluid ounces,
+    // THEN both retain their sign and remain distinguishable from zero.
     @Test func preciseFormattingPreservesSmallContributions() {
         let formatter = VolumeFormatter(locale: Locale(identifier: "en_GB"))
         let positive = Measurement(value: 1, unit: UnitVolume.milliliters)
@@ -61,8 +69,9 @@ struct VolumeFormatterTests {
         #expect(formatter.string(from: negative, displayedAs: .usFluidOunces) == "-0.034 US fl oz")
     }
 
-    // GIVEN a known zero contribution, when any supported display unit is selected,
-    // THEN zero remains a known numeric value rather than becoming unknown.
+    // GIVEN a known zero contribution,
+    // WHEN the formatter displays it in each supported unit,
+    // THEN precise and whole-number labels agree.
     @Test(arguments: LiquidUnit.allCases)
     func preciseFormattingPreservesKnownZero(unit: LiquidUnit) {
         let formatter = VolumeFormatter(locale: Locale(identifier: "en_GB"))
@@ -76,8 +85,9 @@ struct VolumeFormatterTests {
 
     // MARK: - Percentages
 
-    // GIVEN fractional and negative contribution ratios across locales,
-    // THEN contribution labels round down to one decimal while progress keeps its separate percentage formatting.
+    // GIVEN fractional and negative ratios near rounding boundaries,
+    // WHEN the formatter displays contribution and goal progress,
+    // THEN contribution rounds down to one decimal place and progress rounds to the nearest percent.
     @Test func contributionDisplayRoundsDownWithoutChangingProgressFormatting() {
         let formatter = ProgressFormatter()
         let locale = Locale(identifier: "en_US")

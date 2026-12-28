@@ -39,7 +39,9 @@ struct WateredStoreTests {
     
     // MARK: - Daily totals
 
-    // Explicit UTC boundaries keep the expected day independent of the calendar being tested.
+    // GIVEN drinks spanning a 23-, 24- or 25-hour London day with fixed UTC boundaries,
+    // WHEN Today refreshes at local midnight and a new drink is logged at that instant,
+    // THEN totals reset, history survives and the new drink belongs only to the new day.
     @Test(arguments: [
         ("2026-02-01T00:00:00Z", "2026-02-02T00:00:00Z", 24),
         ("2026-03-29T00:00:00Z", "2026-03-29T23:00:00Z", 23),
