@@ -978,6 +978,124 @@ struct SeparatedHealthWorkerTests {
         #expect(try rows(health).isEmpty)
     }
 
+    // MARK: - Watch Health Lifecycle
+
+    // GIVEN simulator history and a fresh local Health store
+    // WHEN the Watch activates
+    // THEN consent defaults off and no real Health adapter is attached
+    #if targetEnvironment(simulator)
+    @Test func watchSimulatorIsolatesFixtureHistory() throws {
+        let (history, _) = try stores()
+        let session = WatchHealthSession()
+        session.setActive(true, history: history)
+        defer { session.setActive(false, history: history) }
+        let writes = try #require(session.writes)
+        #expect(session.client is FakeHealthKitClient)
+        #expect(try !writes.worker.exportStatus().enabled)
+    }
+    #endif
+
+    // GIVEN an existing drink and an unavailable Health store
+    // WHEN retry succeeds and the app reactivates
+    // THEN history survives and the session retains a single worker
+    @Test func watchOpenFailureRetriesWithoutReplacingHistory() throws {
+        let (history, health) = try stores()
+        let drink = entry()
+        try WatchLocalStore(container: history).save(drink)
+        var attempts = 0
+        let session = WatchHealthSession(client: Client()) {
+            attempts += 1
+            if attempts == 1 { throw Failure.injected }
+            return health
+        }
+        session.setActive(true, history: history)
+        #expect(session.failed && session.writes == nil)
+        session.retry(history: history)
+        let writes = try #require(session.writes)
+        session.setActive(false, history: history)
+        session.setActive(true, history: history)
+        defer { session.setActive(false, history: history) }
+        #expect(!session.failed && attempts == 2)
+        #expect(session.writes === writes)
+        #expect(try writes.visibleDrinks().map(\.id) == [drink.id])
+        #expect(try rows(health).isEmpty)
+    }
+
+    // GIVEN a queued wake followed by immediate suspension
+    // WHEN the Watch relaunches and a deletion marker arrives after upload
+    // THEN work resumes once and expired cleanup stays stopped after another activation
+    @Test func watchActivationAndImportRespectCleanupWindow() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let client = Client()
+        let drink = entry()
+        do {
+            let (history, health) = try stores(folder: folder)
+            let session = WatchHealthSession(client: client) { health }
+            session.setActive(true, history: history)
+            let writes = try #require(session.writes)
+            try writes.worker.setEnabled(true)
+            _ = try writes.create(drink)
+            session.setActive(false, history: history)
+            await Task.yield()
+            #expect(client.writes.isEmpty)
+            #expect(try rows(health).first?.status == "pending")
+        }
+        do {
+            let (history, health) = try stores(folder: folder)
+            let session = WatchHealthSession(client: client) { health }
+            client.earliestCleanupDate = date
+            session.setActive(true, history: history)
+            defer { session.setActive(false, history: history) }
+            let worker = try #require(session.writes?.worker)
+            try await waitForPass(worker, after: 0)
+            #expect(client.writes.map(\.entryID) == [drink.id])
+            try SeparatedDrinkDeletion.hide(entryIDs: [drink.id], history: history, at: date)
+            client.earliestCleanupDate = date.addingTimeInterval(1)
+            let revision = worker.progressRevision
+            session.historyChanged(.importEnded)
+            try await waitForPass(worker, after: revision)
+            #expect(try rows(health).first?.cleanupOutcome == .unconfirmed)
+        }
+        let (history, health) = try stores(folder: folder)
+        let session = WatchHealthSession(client: client) { health }
+        client.earliestCleanupDate = date
+        session.setActive(true, history: history)
+        defer { session.setActive(false, history: history) }
+        let worker = try #require(session.writes?.worker)
+        try await waitForPass(worker, after: 0)
+        #expect(try rows(health).first?.cleanupOutcome == .unconfirmed)
+        #expect(client.deletions.isEmpty && client.writes.count == 1)
+    }
+
+    // GIVEN a captured upload that aged out while suspended
+    // WHEN automatic processing resumes repeatedly
+    // THEN the worker retains the issue without writing a sample
+    @Test func expiredWatchUploadRemainsStopped() async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        let writes = SharedHistoryWrites(history: history, health: health, client: client)
+        try writes.worker.setEnabled(true)
+        _ = try writes.create(entry())
+        client.earliestCleanupDate = date.addingTimeInterval(1)
+        #expect(await writes.reconcile())
+        client.earliestCleanupDate = date
+        #expect(await writes.reconcile())
+        #expect(client.writes.isEmpty)
+        #expect(try rows(health).first?.failureCategory == "outsideQueryWindow")
+    }
+
+    /// Wait for the scheduled foreground wake without driving the worker from the test.
+    private func waitForPass(_ worker: HealthExportCoordinator, after revision: Int) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while worker.progressRevision == revision && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(worker.progressRevision > revision)
+        #expect(!worker.persistenceFailed)
+    }
+
     // MARK: - Combined Store Compatibility
 
     /// Existing production attachment still uploads and cleans up atomically in its combined store.

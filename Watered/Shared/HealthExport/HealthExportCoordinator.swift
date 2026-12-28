@@ -223,7 +223,11 @@ final class HealthExportCoordinator {
         timer?.cancel()
         timer = nil
         guard active else { return }
-        Task { await process() }
+        Task { [weak self] in
+            // Suspension can happen between queuing the wake and starting this task.
+            guard let self, active, rerunRequested else { return }
+            await process()
+        }
     }
 
     // MARK: - Processing
@@ -346,6 +350,14 @@ final class HealthExportCoordinator {
               (try? HealthSampleFactory.makeSample(from: specification)) != nil else {
             record.status = "invalid"
             record.failureCategory = "invalidPayload"
+            record.nextAttemptAt = nil
+            try commit(context)
+            return
+        }
+        // Avoid automatic writes that this device can no longer inspect for cleanup.
+        if let earliest = client.earliestCleanupDate, specification.loggedAt < earliest {
+            record.status = "invalid"
+            record.failureCategory = "outsideQueryWindow"
             record.nextAttemptAt = nil
             try commit(context)
             return

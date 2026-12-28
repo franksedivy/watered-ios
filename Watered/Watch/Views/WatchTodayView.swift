@@ -9,6 +9,8 @@ import WatchKit
 struct WatchSyncedTodayView: View {
     let container: ModelContainer
     @Environment(\.scenePhase) private var scenePhase
+    @State private var health = WatchHealthSession()
+    @State private var showStorageError = false
     @State private var today = WatchTodayRefresh()
     @State private var complicationPublisher = WatchComplicationPublisher()
 
@@ -34,7 +36,17 @@ struct WatchSyncedTodayView: View {
             reload(.dayChange)
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
+            health.setActive(phase == .active, history: container)
             if phase == .active { reload(.activation) }
+        }
+        .onChange(of: health.failed, initial: true) { _, failed in
+            showStorageError = failed
+        }
+        .alert("Health storage unavailable", isPresented: $showStorageError) {
+            Button("Try again") { health.retry(history: container) }
+            Button("Close", role: .cancel) {}
+        } message: {
+            Text("Watered can still log drinks. Apple Health syncing needs attention.")
         }
         .onReceive(NotificationCenter.default.publisher(for: NSPersistentCloudKitContainer.eventChangedNotification)
             .receive(on: RunLoop.main)) { notification in
@@ -49,6 +61,8 @@ struct WatchSyncedTodayView: View {
     }
 
     private func reload(_ trigger: WatchTodayRefresh.Trigger) {
+        if trigger == .import { health.historyChanged(.importEnded) }
+        if trigger == .localSave { health.historyChanged(.reconciliation) }
         today.reload(trigger, load: { try WatchTodayHistory.load(from: container) },
                      publish: { complicationPublisher.publish($0) })
     }

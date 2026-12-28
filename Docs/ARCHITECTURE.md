@@ -256,10 +256,12 @@ flowchart TB
         P -->|Eligible types| PJ[Local export jobs]
         PJ --> PK[iPhone HealthKit]
     end
-    subgraph Watch["Apple Watch · planned export"]
+    subgraph Watch["Apple Watch"]
         W[Log drink] --> WH[Drink history]
-        W -. Eligible types .-> WJ[Local export jobs]
-        WJ -.-> WK[Watch HealthKit]
+        W -. Eligible types in #292 .-> WJ[Watch-local Health store]
+        WH -->|History evidence| WW[Watch worker]
+        WW <--> WJ
+        WW --> WK[Watch HealthKit]
     end
     PH <--> C[(Watered iCloud history)]
     WH <--> C
@@ -276,8 +278,8 @@ cleanup of its own samples. Cleanup can therefore lag behind the visible deletio
 The [#288 Debug checks](https://github.com/franksedivy/watered-ios/issues/288)
 established feasibility. Both apps compile the same local Health models, worker,
 status projection and split-store recovery helpers. #289 adds the cleanup states
-and iPhone review controls. Watch store attachment, controls and verified-source
-lookup follow in #291–#293. No Watch production worker starts in #289.
+and iPhone review controls. #291 attaches the Watch worker. Quick Log and
+consent controls follow in #292 and verified-source cleanup in #293.
 
 On a physical Watch, a sample carried the companion app's bundle ID while
 `HKSource.default()` identified the Watch app. The default source filter found
@@ -432,7 +434,10 @@ One deletion confirms removal. With zero results the worker retries with backoff
 until the persisted cleanup attempt count reaches three, including interrupted
 requests. Temporary failures still use ordinary backoff. On Watch the worker
 checks the frozen sample time against HealthKit’s current earliest permitted
-date before deletion. An unavailable timestamp or an expired window stops
+date before upload or deletion. A pending upload older than that date stops
+with `outsideQueryWindow` so it cannot create a sample beyond the local
+cleanup window. A sample exactly at the boundary remains eligible.
+An unavailable timestamp or an expired window stops
 automatic Watch cleanup. See the [agreed fallback](#agreed-cleanup-fallback-for-264).
 
 The existing local status field preserves earlier `succeeded` acknowledgements.
@@ -609,8 +614,20 @@ tracked separately in #222 for 0.9.
 ### Shared-history write boundary (#176)
 
 The iPhone and Watch targets share the replica transaction code. Watch Quick Log
-currently uses only the history insert in `DrinkEntryPersistence`. Connecting its
-local Health store and consent controls follows in #291 and #292.
+currently uses only the history insert in `DrinkEntryPersistence` until #292.
+
+`WatchHealthSession` opens a separate SwiftData store on activation. Debug uses
+`WatchDevelopmentHealth` and Release uses `WatchProductionHealth`. Both use
+`StorageModelOwnership.deviceLocalModels`, no app group and no CloudKit database.
+Missing consent means off. The simulator uses an in-memory store and a fake
+client. The explicit Debug Health test remains separate.
+
+Watch Today forwards completed imports and local saves to the same worker.
+Activation reads fresh history, so a change while inactive needs no retained
+notification. Suspension cancels scheduled retries and prevents queued wakes
+from starting. An outstanding request can still record its result. Reopening
+uses the existing jobs and acknowledgements. A failed open allows retry without
+resetting either store or replacing history with fixtures.
 
 `Shared/Persistence/SharedHistoryWrites.swift` binds an explicitly supplied history/local-Health
 pair to one owned `HealthExportCoordinator` with `.incompleteReplica` semantics. It

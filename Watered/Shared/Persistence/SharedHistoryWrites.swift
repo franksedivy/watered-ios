@@ -10,6 +10,7 @@ import CoreData
 final class SharedHistoryWrites {
     /// Invalidates readers after each refresh attempt, including failures. This is no delivery receipt.
     private(set) var importRevision = 0
+    private(set) var refreshFailed = false
     @ObservationIgnored private(set) var refreshRevisions = HistoryDiagnostics.Revisions()
     #if DEBUG
     @ObservationIgnored private var remoteHints = HistoryDiagnostics.RemoteHints()
@@ -37,7 +38,7 @@ final class SharedHistoryWrites {
                 #if DEBUG
                 if remoteHints.shouldLog() { wateredLog("\(healthWorkerPlatform) | CloudKit | remote change observed") }
                 #endif
-                importArrived(.remoteChange)
+                historyChanged(.remoteChange)
             }
         })
         importTokens.append(center.addObserver(forName: NSPersistentCloudKitContainer.eventChangedNotification, object: nil, queue: nil) { [weak self] notification in
@@ -56,7 +57,7 @@ final class SharedHistoryWrites {
                 #endif
                 if ended {
                     activeImports.remove(id)
-                    importArrived(.importEnded)
+                    historyChanged(.importEnded)
                 } else {
                     activeImports.insert(id)
                 }
@@ -76,7 +77,8 @@ final class SharedHistoryWrites {
         importCenter = nil
     }
 
-    private func importArrived(_ trigger: HistoryDiagnostics.Trigger) {
+    /// Hosts with existing import observers can forward a change without registering another observer.
+    func historyChanged(_ trigger: HistoryDiagnostics.Trigger) {
         refreshArrivals(trigger)
         worker.wake()
     }
@@ -167,8 +169,10 @@ final class SharedHistoryWrites {
         defer { importRevision += 1 }
         do {
             try SeparatedDrinkDeletion.reconcileArrivals(in: history)
+            refreshFailed = false
             return true
         } catch {
+            refreshFailed = true
             wateredLog("Shared-history marker reconciliation failed; retry needed.")
             return false
         }

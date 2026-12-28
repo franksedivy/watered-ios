@@ -1061,6 +1061,23 @@ goal/display units, reopening, Today/widget agreement and display-unit independe
 The installed build/device was not independently identified. This is user-reported
 local acceptance, not duplicate-restoration or cross-device sync verification.
 
+### Watch Health storage and lifecycle (#291)
+
+`SeparatedHealthWorkerTests` exercises the Watch session with an injected
+opening failure, a recording client and separate synthetic disk stores.
+Check immediate suspension, pending work after relaunch, a completed import,
+the moving cleanup window and retention of unresolved removal after reopening.
+The normal simulator session must use a fake client and start with sync off.
+The separate Debug Health test is an explicit exception for synthetic samples.
+
+On a signed Watch, verify existing settings, Today and offline logging survive
+an upgrade and relaunch. Check that activation does not prompt for permission.
+Confirm the Release provisioning profile supports HealthKit. With an injected
+Health store opening failure, check that Today remains usable and Try again
+opens the original store. Never delete a development store to provoke failure.
+Once #292 connects Quick Log, verify a pending eligible sample resumes once
+after suspension and that an imported drink produces no new work.
+
 ### Replica save and deletion recovery (#290)
 
 Use `SeparatedDrinkSaveTests` and `SeparatedHealthWorkerTests` with independent

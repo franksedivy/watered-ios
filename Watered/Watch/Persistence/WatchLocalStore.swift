@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import SwiftData
 
 /// Watch history writes commit locally without Health work or waiting for cloud delivery.
@@ -57,5 +58,78 @@ final class WatchLocalStore {
             wateredLog("Watch | Add Drink | insertion rolled back")
             throw error
         }
+    }
+}
+
+// MARK: - Watch Health Storage
+
+/// Owns one worker for the Watch replica. Health storage failure leaves Today usable.
+@MainActor @Observable
+final class WatchHealthSession {
+    private(set) var writes: SharedHistoryWrites?
+    private var openingFailed = false
+    private var active = false
+    private let open: () throws -> ModelContainer
+    let client: any HealthExportClient
+
+    var failed: Bool {
+        openingFailed || writes?.refreshFailed == true || writes?.worker.persistenceFailed == true
+    }
+
+    convenience init() {
+        #if targetEnvironment(simulator)
+        self.init(client: FakeHealthKitClient(), open: { try Self.makeStore(inMemory: true) })
+        #else
+        self.init(client: AppleHealthKitClient(), open: { try Self.makeStore() })
+        #endif
+    }
+
+    init(client: any HealthExportClient, open: @escaping () throws -> ModelContainer) {
+        self.client = client
+        self.open = open
+    }
+
+    /// Keep the queue paired with its history environment and outside the app group.
+    static func makeStore(inMemory: Bool = false) throws -> ModelContainer {
+        #if DEBUG
+        let name = "WatchDevelopmentHealth"
+        #else
+        let name = "WatchProductionHealth"
+        #endif
+        let schema = Schema(StorageModelOwnership.deviceLocalModels)
+        let configuration = ModelConfiguration(name, schema: schema, isStoredInMemoryOnly: inMemory,
+            groupContainer: .none, cloudKitDatabase: .none)
+        return try ModelContainer(for: schema, configurations: configuration)
+    }
+
+    func setActive(_ active: Bool, history: ModelContainer) {
+        self.active = active
+        if active {
+            retry(history: history)
+        } else {
+            writes?.setActive(false)
+        }
+    }
+
+    /// Reopen only on an opening failure. Reuse an attached worker even during an outstanding request.
+    func retry(history: ModelContainer) {
+        guard active else { return }
+        if writes == nil {
+            do {
+                writes = try SharedHistoryWrites(history: history, health: open(), client: client)
+                openingFailed = false
+            } catch {
+                openingFailed = true
+                wateredLog("Watch | Health | storage unavailable, existing data retained")
+                return
+            }
+        }
+        writes?.setActive(true)
+    }
+
+    /// Today already observes completed imports. Inactive changes are read on next activation.
+    func historyChanged(_ trigger: HistoryDiagnostics.Trigger) {
+        guard active else { return }
+        writes?.historyChanged(trigger)
     }
 }
