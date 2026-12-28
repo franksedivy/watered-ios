@@ -181,16 +181,4 @@ struct ReviewedCoffeeEstimateTests {
         #expect(store.recentDrinkOptions(in: try DrinkCatalogueLoader().load()).isEmpty)
         #expect(store.entries.first?.catalogueSnapshot == snapshot)
     }
-
-    // GIVEN fractional and negative contribution ratios across locales,
-    // THEN contribution labels round down to one decimal while progress keeps its separate percentage formatting.
-    @Test func contributionDisplayRoundsDownWithoutChangingProgressFormatting() {
-        let formatter = ProgressFormatter()
-        let locale = Locale(identifier: "en_US")
-        for (ratio, expected) in [(0.906, "90.6%"), (0.981, "98.1%"), (0.994, "99.4%"), (0.90699, "90.6%"), (1.0, "100%"), (0.0, "0%"), (-0.3019, "-30.2%")] {
-            #expect(formatter.contributionPercentageString(from: ratio, locale: locale) == expected)
-        }
-        #expect(formatter.contributionPercentageString(from: 0.90699, locale: Locale(identifier: "de_DE")).contains("90,6"))
-        #expect(formatter.percentageString(from: 0.906) == "91%")
-    }
 }

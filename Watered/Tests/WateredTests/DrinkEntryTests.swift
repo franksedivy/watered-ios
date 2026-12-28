@@ -107,101 +107,22 @@ struct DrinkEntryTests {
         #expect(entry.description == "Water, 250 ml")
     }
 
-    // Given an entry with a full-volume captured contribution, when it is read,
-    // then the saved estimate equals the consumed amount.
-    @Test func drinkEntryHydrationContributionVolumeKeepsFullWaterAmount() {
-        let entry = DrinkEntryFixture.make(
-            drinkID: "still-water",
-            drinkName: "Water",
-            hydrationRule: .ratio(1),
-            amount: DrinkAmount(value: 250, unit: .milliliters),
-            date: Date()
-        )
-
-        let hydrationContributionVolume = entry.hydrationContributionVolume?.converted(to: .milliliters)
-
-        #expect(hydrationContributionVolume?.value == 250)
+    // GIVEN saved drinks with full, reduced, unknown, zero or negative hydration credit,
+    // WHEN the entry exposes its hydration contribution,
+    // THEN it preserves the captured millilitres or leaves the estimate unknown.
+    @Test func contributionUsesCapturedMillilitres() {
+        let cases: [(id: String, volume: Double, credit: Double?)] = [
+            ("water", 250, 250), ("juice", 100, 89), ("other", 250, nil),
+            ("beer", 330, 165), ("spirits", 25, -75), ("wine", 150, -45), ("zero", 150, 0)
+        ]
+        for item in cases {
+            let entry = DrinkEntryFixture.make(
+                drinkID: item.id, drinkName: item.id, hydrationRule: .unknown,
+                capturedHydrationContribution: item.credit,
+                amount: DrinkAmount(value: item.volume, unit: .milliliters),
+                date: Date(timeIntervalSince1970: 1000)
+            )
+            #expect(entry.hydrationContributionVolume?.converted(to: .milliliters).value == item.credit, "\(item.id)")
+        }
     }
-
-    // Given an entry with a reduced captured contribution, when it is read,
-    // then the original reduced estimate is preserved.
-    @Test func drinkEntryReadsCapturedReducedContribution() {
-        let entry = DrinkEntryFixture.make(
-            drinkID: "test-juice",
-            drinkName: "Juice",
-            hydrationRule: .ratio(0.89),
-            amount: DrinkAmount(value: 100, unit: .milliliters),
-            date: Date()
-        )
-
-        let hydrationContributionVolume = entry.hydrationContributionVolume?.converted(to: .milliliters)
-
-        #expect(hydrationContributionVolume?.value == 89)
-    }
-
-    // Given an other drink entry, when its hydration contribution is requested,
-    // then Watered returns nil because the contribution is unknown.
-    @Test func drinkEntryOtherHydrationContributionVolumeIsUnknown() {
-        let entry = DrinkEntryFixture.make(
-            drinkID: "test-other",
-            drinkName: "Other",
-            hydrationRule: .unknown,
-            amount: DrinkAmount(value: 250, unit: .milliliters),
-            date: Date()
-        )
-
-        #expect(entry.hydrationContributionVolume == nil)
-    }
-
-    // Given a captured positive estimate below consumed volume, when it is read,
-    // then that reduced contribution remains unchanged.
-    @Test func drinkEntryBeerHydrationContributionIsPositiveButReduced() {
-        let entry = DrinkEntryFixture.make(
-            drinkID: "test-beer",
-            drinkName: "Beer",
-            hydrationRule: .alcohol(defaultABV: 0.05),
-            capturedHydrationContribution: 165,
-            amount: DrinkAmount(value: 330, unit: .milliliters),
-            date: Date()
-        )
-
-        let hydrationContributionVolume = entry.hydrationContributionVolume?.converted(to: .milliliters)
-
-        #expect(hydrationContributionVolume?.value == 165)
-    }
-
-    // Given a captured negative estimate, when it is read,
-    // then the negative contribution remains unchanged.
-    @Test func drinkEntrySpiritsHydrationContributionIsNegative() {
-        let entry = DrinkEntryFixture.make(
-            drinkID: "test-spirits",
-            drinkName: "Spirits",
-            hydrationRule: .alcohol(defaultABV: 0.40),
-            capturedHydrationContribution: -75,
-            amount: DrinkAmount(value: 25, unit: .milliliters),
-            date: Date()
-        )
-
-        let hydrationContributionVolume = entry.hydrationContributionVolume?.converted(to: .milliliters)
-
-        #expect(hydrationContributionVolume?.value == -75)
-    }
-
-    // Given another captured negative estimate, when it is read,
-    // then the saved value remains unchanged.
-    @Test func drinkEntryWineHydrationContributionIsNegative() {
-        let entry = DrinkEntryFixture.make(
-            drinkID: "test-wine",
-            drinkName: "Wine",
-            hydrationRule: .alcohol(defaultABV: 0.13),
-            capturedHydrationContribution: -45,
-            amount: DrinkAmount(value: 150, unit: .milliliters),
-            date: Date()
-        )
-
-        let hydrationContributionVolume = entry.hydrationContributionVolume?.converted(to: .milliliters)
-
-        #expect(hydrationContributionVolume?.value == -45)
-    }
-
 }
