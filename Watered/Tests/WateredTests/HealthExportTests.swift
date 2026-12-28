@@ -631,6 +631,75 @@ struct HealthExportTests {
         #expect(try verify.fetch(FetchDescriptor<PersistentHydrationGoalChange>()).first?.id == goalID)
     }
 
+    #if DEBUG
+    @Test func watchProbeRequiresAnExactWateredSourceForCleanup() {
+        for id in ["watch", "phone"] {
+            #expect(HealthProbeSample.permitsDeletion(sourceID: id, appID: "watch", companionID: "phone"))
+        }
+        for id in ["", "other", "phone.widget", "watch.extra"] {
+            #expect(!HealthProbeSample.permitsDeletion(sourceID: id, appID: "watch", companionID: "phone"))
+        }
+        #expect(!HealthProbeSample.permitsDeletion(sourceID: "phone", appID: "watch", companionID: nil))
+        #expect(!HealthProbeSample.permitsDeletion(sourceID: "phone", appID: nil, companionID: "phone"))
+    }
+
+    @Test func watchProbeSeparatesVerificationPredicates() {
+        let sample = HealthProbeSample(type: .water, date: date)
+        let source = ExportSystemStore().appSourcePredicate
+        let identity = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier,
+                                                   allowedValues: [sample.target.syncIdentifier])
+        let window = HKQuery.predicateForSamples(withStart: date.addingTimeInterval(-1),
+            end: date.addingTimeInterval(1), options: [.strictStartDate, .strictEndDate])
+        #expect(sample.predicate(for: .identifier, appSource: source).isEqual(identity))
+        #expect(sample.predicate(for: .sourceAndTime, appSource: source).isEqual(
+            NSCompoundPredicate(andPredicateWithSubpredicates: [source, window])))
+        #expect(sample.predicate(for: .combined, appSource: source).isEqual(
+            NSCompoundPredicate(andPredicateWithSubpredicates: [source, identity])))
+    }
+
+    @Test func previousWatchProbeSamplesRemainAvailableForCleanup() throws {
+        let current = HealthProbeSample(type: .water, date: date)
+        let data = try JSONEncoder().encode(current)
+        let restored = try JSONDecoder().decode(HealthProbeSample.self, from: data)
+        #expect(restored.session == HealthProbeSample.currentSession)
+        var old = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        old.removeValue(forKey: "session")
+        let previous = try JSONDecoder().decode(HealthProbeSample.self,
+            from: JSONSerialization.data(withJSONObject: old))
+        #expect(previous.session == nil)
+        #expect(previous.target == current.target)
+    }
+
+    @Test func watchProbeRetainsOnlyItsOwnCleanupIdentityAcrossRestart() throws {
+        for type in HealthWriteType.allCases {
+            let original = HealthProbeSample(type: type, date: date)
+            let sample = try original.specification()
+            let restored = try JSONDecoder().decode(HealthProbeSample.self, from: JSONEncoder().encode(original))
+            #expect(restored.target.isValid)
+            #expect(restored.target.syncIdentifier == sample.syncIdentifier)
+            #expect(restored.target != HealthProbeSample(type: type, date: date).target)
+            #expect(sample.loggedAt == date)
+            #expect(sample.type == type)
+            let expected: Double = switch type {
+            case .water: 213
+            case .caffeine: 37
+            case .alcohol: 13.0185 / 14
+            }
+            #expect(abs(sample.quantity - expected) < 1e-9)
+            let saved = try HealthSampleFactory.makeSample(from: sample)
+            #expect(try restored.verify([saved]) == .matched)
+            #expect(try restored.verify([]) == .missing)
+            #expect(try restored.verify([saved, saved]) == .multiple)
+            let other = HealthProbeSample(type: type, date: date)
+            #expect(try other.verify([saved]) == .mismatch)
+            let late = HKQuantitySample(type: saved.quantityType, quantity: saved.quantity,
+                                        start: date.addingTimeInterval(60), end: date.addingTimeInterval(60),
+                                        metadata: saved.metadata)
+            #expect(try restored.verify([late]) == .mismatch)
+        }
+    }
+    #endif
+
     // GIVEN cleanup targets for each type sent through a system-store test double,
     // THEN deletion is scoped by app source and sync identity, accepts zero matches and sanitizes failures without prompting.
     @Test func platformCleanupScopesOwnershipTypeAndIdentityAndAcceptsZeroMatches() async throws {

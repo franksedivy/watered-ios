@@ -37,6 +37,78 @@ Cache writes and timeline reload requests do not confirm rendering. Capture exte
 
 Historical synthetic sync results are in the [Development evidence record](review/176/development-cloudkit-evidence.md).
 
+### Watch HealthKit check (#288)
+
+The shared **WateredWatch** scheme defaults to Release. Temporarily select
+**Edit Scheme → Run → Info → Build Configuration → Debug**. Restore Release after the check
+and keep the scheme change out of the commit. Wait for Today to load, scroll to Drinks
+and tap **Health test** directly below **Today’s Drinks**. The tool is absent from
+Release. Normal Watch logging still creates no Health jobs.
+
+**Simulator first.** Look for **Simulator Health store**. Request write access,
+refresh permissions, then save one Water sample and verify it locally. Relaunch
+and verify the same record again. Delete it and check for no visible match.
+The simulator’s seeded drinks are separate from these HealthKit samples. Record
+the runtime and any restricted operations separately from signed results.
+
+**Signed pair.** Use a physical Watch with a HealthKit-enabled provisioning
+profile for the cross-device and offline checks below.
+
+**These are real Apple Health writes.** Use a test account or device suitable
+for synthetic data. The tool bypasses Watered's normal sync preference only for
+the sample you explicitly confirm. It never writes drink history. Leave the app
+installed until cleanup is verified. Local records survive relaunch.
+On physical Watch, **Show previous samples** reveals records from before the
+fresh test session. Starting this session leaves Apple Health data intact.
+
+1. Record the revision, both builds, OS versions and connection state. Tap
+   **Request write access** on Watch. Grant Water only. Refresh permissions and
+   record the states on both devices. A completed prompt alone proves no grant.
+2. Save Water (213 ml). Under **Test samples**, tap **Verify sample** on the
+   existing record before writing another. Record all four results for that type.
+   **Sync ID** uses the stored identifier alone. **Source + time** checks the app
+   source within one second either side of the logged time. **Combined** uses the
+   default source and identifier together. **Actual source + ID**
+   repeats that query with the source returned by the verified Sync ID match.
+   It skips the query unless exactly one sample verifies. These queries request no new
+   permissions. “1 verified” confirms identity, amount and time. “1 differs”
+   means a result failed those checks. “0 visible” cannot prove absence and
+   “2+ visible” is ambiguous. A local match cannot establish iPhone delivery.
+   When **Sync ID** verifies one sample, scroll below the results to compare its
+   HealthKit source with the default source used by the filter. Record source
+   equality and bundle ID equality separately. Matching names alone cannot
+   establish that the source filter will match.
+   If missing or uncertain, keep the record and investigate before continuing.
+   Once confirmed on both devices, save another at a distinct time. In iPhone Health, check the
+   source, amount and original time for each. Delete one by its time and short ID
+   on Watch. Record the local match count and verify the other sample remains.
+   Debug deletion repeats the lookup and requires one verified sample from
+   the Watch app or its configured companion. It uses that actual source,
+   type and sync ID. Repeat deletion of the first to confirm a missing match
+   stops the operation without issuing a second delete.
+3. Allow Caffeine and Alcohol. Check 37 mg and approximately 0.93 drinks
+   (330 ml at 5% ABV). Revoke one grant, refresh, regrant and refresh again.
+   Record where changes propagate. No previous test should be replayed.
+4. Disconnect Watch from iPhone and the network. Save a sample, relaunch the
+   app and delete a different previously synced sample while offline. Reconnect.
+   Verify one new sample at the original time and removal of only the selected
+   sample. Check Health directly, independently of Watered's iPhone status.
+5. Remove remaining test samples, then confirm removal on iPhone. Record the
+   earliest Watch sample date, local counts, observed delays and any untested
+   cases in #288. Keep personal Health data out of screenshots and issue text.
+
+Apple [limits the dates available on Watch](https://developer.apple.com/documentation/healthkit/hkhealthstore/earliestpermittedsampledate%28%29).
+A zero count cannot prove deletion on the phone. If cleanup is uncertain,
+retain the test identity, check the exact sample in Health and remove it manually
+if necessary. Record older samples as unverified unless actually exercised.
+For #293, test the [agreed fallback](ARCHITECTURE.md#agreed-cleanup-fallback-for-264)
+with a controllable earliest date and fake Health store. Check dates before, at
+and after the boundary. An older sample skips automatic attempts. Within the
+window, exhaust bounded retries for missing results and zero deletions across
+restart. Ambiguous matches must never trigger deletion. Verify permission
+recovery, transient retries, explicit retry, and user resolution independently
+of confirmed removal. No genuinely aged-out sample was available in #288.
+
 ### Health import and deletion-cleanup boundary (#176, #215, #177)
 
 `SeparatedHealthWorkerTests` uses cloud-disabled synthetic stores and a fake Health

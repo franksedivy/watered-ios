@@ -475,6 +475,12 @@ private struct WatchTodayDrinksView: View {
                 Text("Today’s Drinks")
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
+                #if DEBUG
+                NavigationLink("Health test") {
+                    WatchHealthProbeView()
+                }
+                .buttonStyle(.bordered)
+                #endif
                 if drinks.isEmpty {
                     Text("No drinks to show")
                         .foregroundStyle(.secondary)

@@ -240,8 +240,10 @@ policy/version context remain integration responsibilities. See the mapping deci
 ## HealthKit authorization boundary
 
 Both apps compile the client and permission controller in `Shared/HealthKit/` and
-the mapping and deletion identity in `Shared/HealthExport/`. Only iPhone connects
-these to a live Health store. Watch logging still writes only to drink history.
+the mapping and deletion identity in `Shared/HealthExport/`. Only iPhone exports
+logged drinks. The [Watch Debug check](TESTING.md#watch-healthkit-check-288)
+uses synthetic samples and a separate local file for cleanup identities. It never
+queues a drink or processes imported history.
 
 **Planned ownership under [#264](https://github.com/franksedivy/watered-ios/issues/264).**
 Each device will export only drinks created on that device. The two sync paths
@@ -268,6 +270,48 @@ flowchart TB
 For example, deleting a Watch drink on iPhone will send a deletion marker through
 iCloud. When the Watch receives it, the Watch will cancel pending work or request
 cleanup of its own samples. Cleanup can therefore lag behind the visible deletion.
+
+### Agreed cleanup fallback for #264
+
+The [#288 Debug checks](https://github.com/franksedivy/watered-ios/issues/288)
+established feasibility. The following policy is for the shared worker and UI
+in #289–#294. The current iPhone worker still accepts zero matches as success.
+
+On a physical Watch, a sample carried the companion app's bundle ID while
+`HKSource.default()` identified the Watch app. The default source filter found
+nothing. Looking up the exact type and sync ID found the sample. Deletion using
+its verified source and sync ID removed just that sample. Validate ownership
+against the app and configured companion, and reject mismatched or multiple
+results. Never delete by time, quantity or display name alone.
+
+```mermaid
+flowchart TD
+    A[Save deletion and hide drink] --> B{Possible Health write?}
+    B -->|No| C[Cancel unsent work]
+    B -->|Yes| D[Owner checks local Health store]
+    D -->|One verified match| E[Delete by type, actual source and sync ID]
+    E -->|One removed| F[Record local removal]
+    D -->|Outside query window or unsafe match| G[Removal unconfirmed]
+    D -->|No visible match| H[Bounded recheck]
+    E -->|Zero removed| H
+    H -->|Still unresolved| G
+    H -->|Retry available| D
+    G -->|Try again| D
+    G -->|User checked Health| I[Record user resolution]
+```
+
+After committing the deletion, let logging continue. Retry temporary failures
+with backoff and pause on revoked access until permission returns. Cleanup
+continues with uploads disabled. For possible writes, retain the minimum local
+identity, original time, quantity, unit and retry state across restarts. Stop
+automatic attempts once removal is unconfirmed. Never hand off another device's
+jobs or request broader Health access.
+
+Show **Check Apple Health** with the type, quantity and original date and time.
+Offer **Try again** and **I've checked Apple Health**. The second action dismisses
+the item as user-resolved, separately from a HealthKit acknowledgement. If the
+owner is permanently lost, provide general manual removal guidance where
+possible. Another device cannot reconstruct its queue from synced history.
 
 `WateredApp` retains `HealthAuthorizationController` and one injected `HealthKitClient`.
 `AppleHealthKitClient` owns a long-lived system store, checks availability before access,
@@ -379,7 +423,9 @@ worker settles late uploads before cleanup, including when exports are disabled.
 need an intact upload payload, current catalogue or returned sample UUID.
 `AppleHealthKitClient.delete` constrains `deleteObjects` by quantity type, default app
 source and sync identifier. It performs no read query and requests no new permissions.
-A successful zero-match result resolves cleanup; denial retains blocked work indefinitely.
+In the current iPhone implementation, a successful zero-match result resolves
+cleanup and denial retains blocked work. See the [agreed fallback](#agreed-cleanup-fallback-for-264)
+for the planned change.
 
 Each type persists its own deletion acknowledgement. The split-store worker can retire completed local jobs independently of the history marker. The legacy combined-store path uses `purgeCompletedDeletions` to remove both together. Profile displays
 pending/blocked cleanup feedback. Individual/reset confirmations mention Health only
