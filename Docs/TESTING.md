@@ -1061,6 +1061,23 @@ goal/display units, reopening, Today/widget agreement and display-unit independe
 The installed build/device was not independently identified. This is user-reported
 local acceptance, not duplicate-restoration or cross-device sync verification.
 
+### Replica save and deletion recovery (#290)
+
+Use `SeparatedDrinkSaveTests` and `SeparatedHealthWorkerTests` with independent
+history and Health stores and a fake Health client.
+
+- Roll back history after staging. Retry the same draft ID, interrupt activation
+  and change grants. Expect one write with the original time and captured quantity.
+  In a separate run, import the failed ID without retrying. Expect no write.
+- Reopen with an interrupted job and missing replica history. Expect no Health
+  activity until a matching row arrives. A deletion marker wins over a visible copy.
+- Fail the marker save, then fail cleanup preparation on retry. Only the second
+  attempt hides the drink. Save another drink before recovery and verify that
+  cleanup targets only the original sample.
+
+After Watch wiring, repeat on a signed pair with the Watch offline. Verify one
+sample after reconnect, then delete while offline and verify removal after sync.
+
 ### Separate-store save recovery — 6 December 2026 (#175, #210)
 
 `SeparatedDrinkSaveTests` uses separate history-only and Health-only disk stores,

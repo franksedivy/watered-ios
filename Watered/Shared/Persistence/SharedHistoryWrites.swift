@@ -35,7 +35,7 @@ final class SharedHistoryWrites {
             Task { @MainActor [weak self] in
                 guard let self, observationGeneration == generation else { return }
                 #if DEBUG
-                if remoteHints.shouldLog() { wateredLog("iPhone | CloudKit | remote change observed") }
+                if remoteHints.shouldLog() { wateredLog("\(healthWorkerPlatform) | CloudKit | remote change observed") }
                 #endif
                 importArrived(.remoteChange)
             }
@@ -138,8 +138,7 @@ final class SharedHistoryWrites {
     /// - Returns: Durable local hiding, with deferred cleanup when a Health request is active.
     /// - Throws: Marker fetch/save errors before local deletion is committed.
     func delete(entryIDs: Set<UUID>) throws -> SeparatedDrinkDeletion.Outcome {
-        let result = try worker.delete(entryIDs: entryIDs)
-        return result
+        try worker.delete(entryIDs: entryIDs)
     }
 
     // MARK: - Reconciliation and Lifecycle
@@ -167,7 +166,7 @@ final class SharedHistoryWrites {
         refreshRevisions.record(trigger, revision: importRevision + 1)
         defer { importRevision += 1 }
         do {
-            try HistoryMigration.reconcileArrivals(in: history)
+            try SeparatedDrinkDeletion.reconcileArrivals(in: history)
             return true
         } catch {
             wateredLog("Shared-history marker reconciliation failed; retry needed.")

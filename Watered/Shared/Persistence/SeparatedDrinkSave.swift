@@ -39,7 +39,8 @@ enum SeparatedDrinkSave {
     ///   - beforeCommit: Optional failure injection immediately before each commit.
     /// - Returns: Durable drink success, indicating whether Health activation needs recovery.
     /// - Throws: A duplicate-entry, existing-Health-work, capture, staging or drink-save error before the drink commits.
-    ///   Staged work after a failed drink save stays blocked while a replica lacks evidence of creation or deletion.
+    ///   A known rollback cancels this attempt’s staging. An interruption with no known
+    ///   outcome leaves staging blocked until recovery has evidence of creation or deletion.
     /// - Important: Callers report success only after return. A pending activation is still success.
     static func save(_ entry: DrinkEntry, history: ModelContainer, health: ModelContainer,
                      client: any HealthKitClient,
@@ -62,9 +63,10 @@ enum SeparatedDrinkSave {
             wateredLog("Separate-store save rejected: existing Health work.")
             throw SaveError.existingHealthWork
         }
+        let captured: [PersistentHealthExport]
         do {
             try HealthExportPersistence.capture(entry, client: client, in: local)
-            let captured = try local.fetch(FetchDescriptor<PersistentHealthExport>(
+            captured = try local.fetch(FetchDescriptor<PersistentHealthExport>(
                 predicate: #Predicate { $0.entryID == id }))
             for row in captured {
                 row.status = row.status == "invalid" ? "awaitingDrinkInvalid" : "awaitingDrink"
@@ -84,7 +86,17 @@ enum SeparatedDrinkSave {
             })
             wateredLog("\(healthWorkerPlatform) | Storage | drink committed locally")
         } catch {
-            wateredLog("Separate-store drink save failed; staging awaits recovery.")
+            // The synchronous history transaction rolled back. Only this call's new,
+            // never-started jobs may be removed. The same draft can then retry its UUID.
+            for job in captured { local.delete(job) }
+            if local.hasChanges {
+                do { try local.save() }
+                catch {
+                    local.rollback()
+                    wateredLog("Could not discard staging after rollback; work remains blocked.")
+                }
+            }
+            wateredLog("Separate-store drink save failed; draft retained.")
             throw error
         }
         do {

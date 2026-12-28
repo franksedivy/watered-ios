@@ -393,8 +393,11 @@ sequenceDiagram
             HK-->>Jobs: Return result
             Jobs->>Jobs: Record outcome for this type
         end
-    else Save fails
-        Note over App,Jobs: Keep draft and leave staged work blocked
+    else History rolls back
+        App->>Jobs: Discard only this attempt’s staged work
+        Note over App: Keep draft for retry with the same ID
+    else Interrupted before the outcome is known
+        Note over Jobs,History: Wait for a visible drink or deletion marker on a replica
     end
 ```
 
@@ -605,7 +608,11 @@ tracked separately in #222 for 0.9.
 
 ### Shared-history write boundary (#176)
 
-`iPhone/Persistence/SharedHistoryWrites.swift` binds an explicitly supplied history/local-Health
+The iPhone and Watch targets share the replica transaction code. Watch Quick Log
+currently uses only the history insert in `DrinkEntryPersistence`. Connecting its
+local Health store and consent controls follows in #291 and #292.
+
+`Shared/Persistence/SharedHistoryWrites.swift` binds an explicitly supplied history/local-Health
 pair to one owned `HealthExportCoordinator` with `.incompleteReplica` semantics. It
 reuses the separate-store create and deletion transactions; callers cannot select
 absence-as-deletion or automatic history purge. Creation rejects any existing UUID,

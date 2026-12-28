@@ -49,16 +49,11 @@ final class WatchLocalStore {
     func save(_ entry: DrinkEntry, beforeSave: () throws -> Void = {}) throws {
         let context = ModelContext(container)
         context.autosaveEnabled = false
-        let id = entry.id
-        guard try context.fetchCount(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.id == id })) == 0 else {
-            throw StoreError.duplicateEntry
-        }
-        context.insert(PersistentDrinkEntry(drinkEntry: entry))
         do {
-            try beforeSave()
-            try context.save()
+            try DrinkEntryPersistence.save(entry, in: context, beforeSave: beforeSave)
+        } catch DrinkEntryPersistence.SaveError.duplicateEntry {
+            throw StoreError.duplicateEntry
         } catch {
-            context.rollback()
             wateredLog("Watch | Add Drink | insertion rolled back")
             throw error
         }

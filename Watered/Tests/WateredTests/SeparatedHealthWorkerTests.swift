@@ -195,7 +195,10 @@ struct SeparatedHealthWorkerTests {
         #expect(client.writes.isEmpty && client.deletions.isEmpty)
     }
 
-    @Test func sharedBoundaryFailureWaitsForArrivalWithoutImportBackfill() async throws {
+    // GIVEN a local save with eligible Health work
+    // WHEN history rolls back and the same UUID later arrives by import
+    // THEN the failed attempt cannot authorise an upload
+    @Test func historyRollbackCannotExportLaterImports() async throws {
         let (history, health) = try stores()
         let client = Client()
         let writes = SharedHistoryWrites(history: history, health: health, client: client)
@@ -205,24 +208,77 @@ struct SeparatedHealthWorkerTests {
             try writes.create(drink) { if case .saveDrink = $0 { throw Failure.injected } }
         }
         #expect(try ModelContext(history).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 0)
-        _ = try writes.delete(entryIDs: [drink.id]) // Missing is not proof of deletion.
-        #if DEBUG
-        var events: [HealthExportCoordinator.WorkerOutcome] = []
-        writes.worker.logOutcome = { events.append($0) }
-        #endif
+        #expect(try rows(health).isEmpty)
         #expect(await writes.reconcile())
-        #if DEBUG
-        #expect(events == [.stagedWaiting])
-        #endif
-        #expect(try rows(health).first?.status == "awaitingDrink")
         let context = ModelContext(history)
         context.insert(PersistentDrinkEntry(drinkEntry: drink))
         context.insert(PersistentDrinkEntry(drinkEntry: entry())) // Import has no local intent.
         try context.save()
         #expect(await writes.reconcile())
         #expect(await writes.reconcile())
-        #expect(client.writes.count == 1 && client.deletions.isEmpty)
-        #expect(try rows(health).count == 1)
+        #expect(client.writes.isEmpty && client.deletions.isEmpty)
+        #expect(try rows(health).isEmpty)
+    }
+
+    // GIVEN a failed draft with a stable identity
+    // WHEN a retry commits history but activation is interrupted
+    // THEN recovery writes only the sample eligible before that commit, once
+    @Test func retrySameDraftRecoversFrozenEligibility() async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        let writes = SharedHistoryWrites(history: history, health: health, client: client)
+        try HealthExportPersistence.setEnabled(true, in: ModelContext(health))
+        let drink = entry()
+        #expect(throws: Failure.self) {
+            try writes.create(drink) { if case .saveDrink = $0 { throw Failure.injected } }
+        }
+        let outcome = try writes.create(drink) {
+            if case .saveDrink = $0 { client.caffeineAuthorized = true }
+            if case .activateHealth = $0 { throw Failure.injected }
+        }
+        #expect(outcome == .savedWithPendingHealthActivation)
+        #expect(try writes.visibleDrinks().map(\.id) == [drink.id])
+        #expect(await writes.reconcile())
+        #expect(await writes.reconcile())
+        #expect(client.writes.count == 1)
+        let sample = try #require(client.writes.first)
+        #expect(sample.entryID == drink.id && sample.loggedAt == drink.loggedAt)
+        #expect(sample.type == .water && sample.quantity == 170 && sample.unit == .milliliters)
+    }
+
+    // GIVEN a drink already exported from this replica
+    // WHEN the marker fails first and cleanup preparation fails on retry
+    // THEN only the committed marker hides the drink and further logging still works
+    @Test func replicaDeletionSeparatesVisibilityFromCleanup() async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        let writes = SharedHistoryWrites(history: history, health: health, client: client, now: { self.date })
+        try HealthExportPersistence.setEnabled(true, in: ModelContext(health))
+        let drink = entry()
+        _ = try writes.create(drink)
+        #expect(await writes.reconcile())
+        let original = try #require(client.writes.first)
+        #expect(throws: Failure.self) {
+            try SeparatedDrinkDeletion.delete(entryIDs: [drink.id], history: history, health: health,
+                at: date, historyPolicy: .incompleteReplica) {
+                if case .hideHistory = $0 { throw Failure.injected }
+            }
+        }
+        #expect(try writes.visibleDrinks().map(\.id) == [drink.id])
+        #expect(try rows(health).first?.status == "succeeded")
+        let outcome = try SeparatedDrinkDeletion.delete(entryIDs: [drink.id], history: history, health: health,
+            at: date, historyPolicy: .incompleteReplica) {
+            if case .prepareCleanup = $0 { throw Failure.injected }
+        }
+        #expect(outcome == .deletedWithPendingRecovery)
+        #expect(try writes.visibleDrinks().isEmpty)
+        let next = entry()
+        _ = try writes.create(next)
+        #expect(try writes.visibleDrinks().map(\.id) == [next.id])
+        #expect(await writes.reconcile())
+        #expect(await writes.reconcile())
+        #expect(client.deletions.map(\.syncIdentifier) == [original.syncIdentifier])
+        #expect(client.writes.map(\.entryID) == [drink.id, next.id])
     }
 
     @Test func sharedBoundaryDeletionDuringUploadRetainsMarkerAndCleansOnce() async throws {
@@ -269,7 +325,14 @@ struct SeparatedHealthWorkerTests {
         let client = Client()
         let worker = HealthExportCoordinator(client: client)
         worker.attach(history: history, health: health, historyPolicy: .incompleteReplica)
+        #if DEBUG
+        var events: [HealthExportCoordinator.WorkerOutcome] = []
+        worker.logOutcome = { events.append($0) }
+        #endif
         await worker.process()
+        #if DEBUG
+        #expect(events == [.stagedWaiting])
+        #endif
         #expect(client.writes.isEmpty && client.deletions.isEmpty)
         #expect(try rows(health).first?.status == "awaitingDrink")
         let shared = ModelContext(history)

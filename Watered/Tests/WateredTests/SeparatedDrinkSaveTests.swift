@@ -24,15 +24,17 @@ struct SeparatedDrinkSaveTests {
         }
     }
 
-    /// A failed drink commit leaves only blocked work; reopening discards it without backfill.
-    @Test func interruptionBeforeDrinkCommitDiscardsStagedWorkOnReopen() throws {
+    // GIVEN a staged export in a separate disk store
+    // WHEN the history transaction rolls back
+    // THEN no work remains before or after reopening
+    @Test func historyRollbackDiscardsStagingImmediately() throws {
         try withDiskRecovery { (history, health) throws in
             #expect(throws: Failure.self) {
                 try SeparatedDrinkSave.save(entry(), history: history, health: health, client: client()) {
                     if case .saveDrink = $0 { throw Failure.interrupted }
                 }
             }
-            #expect(try rows(health).map(\.status) == ["awaitingDrink"])
+            #expect(try rows(health).isEmpty)
         } reopened: { (history, health) throws in
             try SeparatedDrinkSave.recover(history: history, health: health)
             try SeparatedDrinkSave.recover(history: history, health: health)

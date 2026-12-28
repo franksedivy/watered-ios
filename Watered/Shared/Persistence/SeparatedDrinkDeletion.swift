@@ -72,6 +72,35 @@ enum SeparatedDrinkDeletion {
         }
     }
 
+    // MARK: - Replica Arrivals
+
+    /// Applies persisted deletion evidence to unmarked copies of the same drink UUID.
+    /// Existing timestamps and captured facts are preserved. Physical cloud records are retained.
+    /// - Parameter replica: The shared history store after a possible import.
+    /// - Throws: Fetch or save errors. An unsuccessful save rolls back.
+    static func reconcileArrivals(in replica: ModelContainer) throws {
+        let context = ModelContext(replica)
+        context.autosaveEnabled = false
+        let rows = try context.fetch(FetchDescriptor<PersistentDrinkEntry>())
+        for copies in Dictionary(grouping: rows, by: \.id).values where copies.count > 1 {
+            propagateMarker(in: copies)
+        }
+        guard context.hasChanges else { return }
+        do { try context.save() }
+        catch {
+            context.rollback()
+            throw error
+        }
+    }
+
+    /// Copies the earliest known deletion time to unmarked rows without rewriting existing markers.
+    ///
+    /// - Parameter copies: Rows sharing one logical drink UUID in the caller’s context.
+    private static func propagateMarker(in copies: [PersistentDrinkEntry]) {
+        guard let marker = copies.compactMap(\.deletedAt).min() else { return }
+        for copy in copies where copy.deletedAt == nil { copy.deletedAt = marker }
+    }
+
     // MARK: - Cleanup Recovery
 
     /// Reconciles hidden/missing drinks with local work, preserving established cleanup retries.
