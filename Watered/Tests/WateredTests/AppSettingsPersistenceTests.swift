@@ -12,17 +12,14 @@ import SwiftData
 
 @MainActor
 struct AppSettingsPersistenceTests {
-    // MARK: - App Settings Persistence
+    // MARK: - Goal history
 
-    // Given an empty store, when settings are loaded twice, then one settings
-    // record and one default-goal record are saved with their original timestamps.
+    // GIVEN an empty store,
+    // WHEN settings are loaded twice,
+    // THEN one settings row and one initial goal retain their original timestamps.
     @MainActor
     @Test func loadingSettingsCreatesInitialGoalHistoryOnlyOnce() throws {
-        let container = try ModelContainer(
-            for: PersistentAppSettings.self,
-            PersistentHydrationGoalChange.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        )
+        let container = try settingsContainer()
         let context = container.mainContext
         let defaults = AppSettings.defaults(for: Locale(identifier: "en_GB"))
         let initialDate = Date(timeIntervalSince1970: 1000)
@@ -67,80 +64,11 @@ struct AppSettingsPersistenceTests {
         #expect(history.source == HydrationGoalSource.appDefault.rawValue)
     }
     
-    // GIVEN saved settings and initial goal history, when a different goal is committed,
-    // THEN settings reflect the new goal and one manual record is appended without
-    // changing the original default-goal record.
-    @Test func savingChangedGoalUpdatesSettingsAndPreservesHistory() throws {
-        let container = try ModelContainer(
-           for: PersistentAppSettings.self,
-           PersistentHydrationGoalChange.self,
-           configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        )
-        let context = container.mainContext
-        let defaults = AppSettings.defaults(for: Locale(identifier: "en_GB"))
-        let initialDate = Date(timeIntervalSince1970: 1000)
-        let changedDate = Date(timeIntervalSince1970: 2000)
-        let settings = try AppSettingsPersistence.loadOrCreate(
-           defaults: defaults,
-           in: context,
-           at: initialDate
-        )
-        let initialRecords = try context.fetch(
-           FetchDescriptor<PersistentHydrationGoalChange>()
-        )
-        let originalID = try #require(initialRecords.first).id
-        let newGoal = HydrationGoal(amount: DrinkAmount(value: 3000, unit: .milliliters))
-
-        let didChange = try AppSettingsPersistence.saveGoal(
-           newGoal,
-           source: .manual,
-           settings: settings,
-           in: context,
-           at: changedDate
-        )
-
-        let verificationContext = ModelContext(container)
-        let savedSettings = try verificationContext.fetch(
-           FetchDescriptor<PersistentAppSettings>()
-        )
-        let history = try verificationContext.fetch(
-           FetchDescriptor<PersistentHydrationGoalChange>(
-               sortBy: [SortDescriptor(\.changedAt)]
-           )
-        )
-
-        #expect(didChange)
-        #expect(savedSettings.count == 1)
-        #expect(history.count == 2)
-
-        let saved = try #require(savedSettings.first)
-        let original = try #require(history.first)
-        let latest = try #require(history.last)
-
-        #expect(saved.dailyGoalValue == 3000)
-        #expect(saved.dailyGoalUnitID == "milliliters")
-        #expect(saved.createdAt == initialDate)
-        #expect(saved.updatedAt == changedDate)
-        #expect(original.id == originalID)
-        #expect(original.goalValue == defaults.dailyHydrationGoal.amount.value)
-        #expect(original.goalUnitID == "milliliters")
-        #expect(original.changedAt == initialDate)
-        #expect(original.source == HydrationGoalSource.appDefault.rawValue)
-        #expect(latest.id != originalID)
-        #expect(latest.goalValue == saved.dailyGoalValue)
-        #expect(latest.goalUnitID == saved.dailyGoalUnitID)
-        #expect(latest.changedAt == changedDate)
-        #expect(latest.source == HydrationGoalSource.manual.rawValue)
-    }
-    
-    // Given saved settings and initial goal history, when the same goal is submitted,
-    // then no change is reported, no history is appended, and timestamps stay unchanged.
+    // GIVEN saved settings and initial goal history,
+    // WHEN the same goal is submitted,
+    // THEN no change is reported, no history is appended, and timestamps stay unchanged.
     @Test func savingUnchangedGoalPreservesHistoryAndTimestamps() throws {
-        let container = try ModelContainer(
-            for: PersistentAppSettings.self,
-            PersistentHydrationGoalChange.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        )
+        let container = try settingsContainer()
         let context = container.mainContext
         let defaults = AppSettings.defaults(for: Locale(identifier: "en_GB"))
         let initialDate = Date(timeIntervalSince1970: 1000)
@@ -191,14 +119,11 @@ struct AppSettingsPersistenceTests {
         #expect(original.source == HydrationGoalSource.appDefault.rawValue)
     }
     
-    // Given a saved goal, when its unit changes but its numeric value stays the same,
-    // then the new unit is saved and a separate goal-history record is appended.
+    // GIVEN a saved goal,
+    // WHEN its unit changes but its numeric value stays the same,
+    // THEN the new unit is saved and a separate goal-history record is appended.
     @Test func savingGoalWithDifferentUnitRecordsAChange() throws {
-        let container = try ModelContainer(
-            for: PersistentAppSettings.self,
-            PersistentHydrationGoalChange.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        )
+        let container = try settingsContainer()
         let context = container.mainContext
         let initialDate = Date(timeIntervalSince1970: 1000)
         let changedDate = Date(timeIntervalSince1970: 2000)
@@ -251,8 +176,9 @@ struct AppSettingsPersistenceTests {
         #expect(latest.source == HydrationGoalSource.manual.rawValue)
     }
     
-    // Given goal history saved to disk, when a new container opens the same store,
-    // then current settings and both historical records retain their saved values.
+    // GIVEN goal history saved to disk,
+    // WHEN a new container opens the same store,
+    // THEN current settings and both historical records retain their saved values.
     @Test func goalHistorySurvivesReopeningDiskStore() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -267,15 +193,7 @@ struct AppSettingsPersistenceTests {
         let storeURL = directory.appendingPathComponent("GoalHistory.store")
         let expectedIDs = try writeGoalHistory(to: storeURL)
 
-        let configuration = ModelConfiguration(
-            url: storeURL,
-            cloudKitDatabase: .none
-        )
-        let container = try ModelContainer(
-            for: PersistentAppSettings.self,
-            PersistentHydrationGoalChange.self,
-            configurations: configuration
-        )
+        let container = try settingsContainer(at: storeURL)
         let context = ModelContext(container)
         context.autosaveEnabled = false
 
@@ -314,73 +232,13 @@ struct AppSettingsPersistenceTests {
         #expect(latest.source == HydrationGoalSource.manual.rawValue)
     }
     
-    // GIVEN saved settings and initial goal history, when the display unit changes,
-    // THEN the new unit is saved without changing the goal or its history.
-    @Test func savingDisplayUnitPreservesGoalHistory() throws {
-        let container = try ModelContainer(
-            for: PersistentAppSettings.self,
-            PersistentHydrationGoalChange.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        )
-        let context = ModelContext(container)
-        context.autosaveEnabled = false
+    // MARK: - Display units
 
-        let defaults = AppSettings.defaults(for: Locale(identifier: "en_GB"))
-        let initialDate = Date(timeIntervalSince1970: 1000)
-        let changedDate = Date(timeIntervalSince1970: 2000)
-        let settings = try AppSettingsPersistence.loadOrCreate(
-            defaults: defaults,
-            in: context,
-            at: initialDate
-        )
-        let initialHistory = try context.fetch(
-            FetchDescriptor<PersistentHydrationGoalChange>()
-        )
-        let originalID = try #require(initialHistory.first).id
-
-        let didChange = try AppSettingsPersistence.saveDisplayUnit(
-            .usFluidOunces,
-            settings: settings,
-            in: context,
-            at: changedDate
-        )
-
-        let verificationContext = ModelContext(container)
-        let savedSettings = try verificationContext.fetch(
-            FetchDescriptor<PersistentAppSettings>()
-        )
-        let history = try verificationContext.fetch(
-            FetchDescriptor<PersistentHydrationGoalChange>()
-        )
-
-        #expect(didChange)
-        #expect(context.hasChanges == false)
-        #expect(savedSettings.count == 1)
-        #expect(history.count == 1)
-
-        let saved = try #require(savedSettings.first)
-        let original = try #require(history.first)
-
-        #expect(saved.displayUnitID == "usFluidOunces")
-        #expect(saved.createdAt == initialDate)
-        #expect(saved.updatedAt == changedDate)
-        #expect(saved.dailyGoalValue == defaults.dailyHydrationGoal.amount.value)
-        #expect(saved.dailyGoalUnitID == "milliliters")
-        #expect(original.id == originalID)
-        #expect(original.goalValue == saved.dailyGoalValue)
-        #expect(original.goalUnitID == saved.dailyGoalUnitID)
-        #expect(original.changedAt == initialDate)
-        #expect(original.source == HydrationGoalSource.appDefault.rawValue)
-    }
-    
-    // GIVEN saved settings, when the existing display unit is submitted,
+    // GIVEN saved settings,
+    // WHEN the existing display unit is submitted,
     // THEN no save callback runs and settings and goal history remain unchanged.
     @Test func savingUnchangedDisplayUnitSkipsSaving() throws {
-        let container = try ModelContainer(
-            for: PersistentAppSettings.self,
-            PersistentHydrationGoalChange.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        )
+        let container = try settingsContainer()
         let context = ModelContext(container)
         context.autosaveEnabled = false
 
@@ -430,14 +288,11 @@ struct AppSettingsPersistenceTests {
         #expect(original.source == HydrationGoalSource.appDefault.rawValue)
     }
     
-    // GIVEN saved settings, when a display-unit save fails after mutation,
+    // GIVEN saved settings,
+    // WHEN a display-unit save fails after mutation,
     // THEN the previous unit and timestamp are restored and goal history is preserved.
     @Test func failedDisplayUnitSaveRestoresPreviousSettings() throws {
-        let container = try ModelContainer(
-            for: PersistentAppSettings.self,
-            PersistentHydrationGoalChange.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        )
+        let container = try settingsContainer()
         let context = ModelContext(container)
         context.autosaveEnabled = false
 
@@ -493,7 +348,8 @@ struct AppSettingsPersistenceTests {
         #expect(original.source == HydrationGoalSource.appDefault.rawValue)
     }
     
-    // GIVEN an unsaved drink, when a display-unit save fails,
+    // GIVEN an unsaved drink,
+    // WHEN a display-unit save fails,
     // THEN the drink is saved first and survives the settings rollback.
     @Test func failedDisplayUnitSavePreservesPendingDrink() throws {
         let container = try ModelContainer(
@@ -555,8 +411,9 @@ struct AppSettingsPersistenceTests {
         #expect(saved.updatedAt == initialDate)
     }
     
-    // Given a display unit saved to disk, when a new container opens the same store,
-    // then the unit and settings timestamps persist without changing goal history.
+    // GIVEN a display unit saved to disk,
+    // WHEN a new container opens the same store,
+    // THEN the unit and settings timestamps persist without changing goal history.
     @Test func displayUnitSurvivesReopeningDiskStore() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -570,15 +427,7 @@ struct AppSettingsPersistenceTests {
 
         let storeURL = directory.appendingPathComponent("DisplayUnit.store")
         let originalID = try writeChangedDisplayUnit(to: storeURL)
-        let configuration = ModelConfiguration(
-            url: storeURL,
-            cloudKitDatabase: .none
-        )
-        let container = try ModelContainer(
-            for: PersistentAppSettings.self,
-            PersistentHydrationGoalChange.self,
-            configurations: configuration
-        )
+        let container = try settingsContainer(at: storeURL)
         let context = ModelContext(container)
         context.autosaveEnabled = false
 
@@ -618,15 +467,7 @@ struct AppSettingsPersistenceTests {
     /// - Throws: An error if creating, saving, or reading the store fails.
     /// - Parameter storeURL: The location of the disposable test store.
     private func writeGoalHistory(to storeURL: URL) throws -> [UUID] {
-        let configuration = ModelConfiguration(
-            url: storeURL,
-            cloudKitDatabase: .none
-        )
-        let container = try ModelContainer(
-            for: PersistentAppSettings.self,
-            PersistentHydrationGoalChange.self,
-            configurations: configuration
-        )
+        let container = try settingsContainer(at: storeURL)
         let context = ModelContext(container)
         context.autosaveEnabled = false
 
@@ -636,6 +477,8 @@ struct AppSettingsPersistenceTests {
             in: context,
             at: Date(timeIntervalSince1970: 1000)
         )
+        let initial = try context.fetch(FetchDescriptor<PersistentHydrationGoalChange>())
+        let initialID = try #require(initial.first).id
         let newGoal = HydrationGoal(
             amount: DrinkAmount(value: 3000, unit: .milliliters)
         )
@@ -653,9 +496,10 @@ struct AppSettingsPersistenceTests {
                 sortBy: [SortDescriptor(\.changedAt)]
             )
         )
-        return history.map { change in
-            change.id
-        }
+        #expect(history.count == 2)
+        #expect(history.first?.id == initialID)
+        #expect(history.last?.id != initialID)
+        return history.map(\.id)
     }
     
     /// Writes initial settings and a changed display unit to a disposable store.
@@ -666,15 +510,7 @@ struct AppSettingsPersistenceTests {
     /// - Returns: The initial goal-history identifier for later verification.
     /// - Throws: An error if creating, saving, or reading the store fails.
     private func writeChangedDisplayUnit(to storeURL: URL) throws -> UUID {
-        let configuration = ModelConfiguration(
-            url: storeURL,
-            cloudKitDatabase: .none
-        )
-        let container = try ModelContainer(
-            for: PersistentAppSettings.self,
-            PersistentHydrationGoalChange.self,
-            configurations: configuration
-        )
+        let container = try settingsContainer(at: storeURL)
         let context = ModelContext(container)
         context.autosaveEnabled = false
 
@@ -696,6 +532,7 @@ struct AppSettingsPersistenceTests {
             at: Date(timeIntervalSince1970: 2000)
         )
         #expect(didChange)
+        #expect(!context.hasChanges)
 
         return originalID
     }
@@ -709,26 +546,63 @@ struct ProfileGoalDraftTests {
         case untouched, displayUnitOnly, reverted, matchesImport, changed
     }
 
+    // GIVEN an ordinary Profile session with several edits and no import,
+    // WHEN the user dismisses with a changed goal or reverts to the opening value,
+    // THEN only a net change is submitted once and adds one manual history row.
+    @Test(arguments: [false, true])
+    func dismissalWithoutImport(revert: Bool) throws {
+        let container = try settingsContainer()
+        let context = ModelContext(container)
+        context.autosaveEnabled = false
+        let opening = HydrationGoal(amount: DrinkAmount(value: 2000, unit: .milliliters))
+        let defaults = AppSettings(displayUnit: .milliliters, dailyHydrationGoal: opening)
+        let settings = try AppSettingsPersistence.loadOrCreate(
+            defaults: defaults, in: context, at: Date(timeIntervalSince1970: 1000)
+        )
+        var draft = ProfileGoalDraft(opening)
+        draft.goal = HydrationGoal(amount: DrinkAmount(value: 2200, unit: .milliliters))
+        draft.goal = HydrationGoal(amount: DrinkAmount(value: 2400, unit: .milliliters))
+        if revert { draft.goal = opening }
+        #expect(settings.dailyGoalValue == 2000)
+        #expect(try context.fetchCount(FetchDescriptor<PersistentHydrationGoalChange>()) == 1)
+
+        var submitted: [Double] = []
+        let applied = try draft.dismissed(applied: opening) { goal in
+            submitted.append(goal.amount.value)
+            _ = try AppSettingsPersistence.saveGoal(
+                goal, source: .manual, settings: settings, in: context, at: Date(timeIntervalSince1970: 2000)
+            )
+        }
+
+        let expected = revert ? 2000.0 : 2400.0
+        #expect(submitted == (revert ? [] : [2400.0]))
+        #expect(applied.amount.value == expected)
+        let reader = ModelContext(container)
+        let saved = try reader.fetch(FetchDescriptor<PersistentAppSettings>())
+        #expect(saved.count == 1)
+        #expect(saved.first?.dailyGoalValue == expected)
+        let history = try reader.fetch(FetchDescriptor<PersistentHydrationGoalChange>())
+        let manual = history.filter { $0.source == HydrationGoalSource.manual.rawValue }
+        #expect(history.count == (revert ? 1 : 2))
+        #expect(manual.map(\.goalValue) == submitted)
+    }
+
+    // GIVEN a goal imported while Profile is open,
+    // WHEN the draft is dismissed after edits or a display-unit change,
+    // THEN only a deliberate goal change that differs from storage adds manual history.
     @Test(arguments: Edit.allCases)
     func dismissalAfterImport(_ edit: Edit) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        func openStore() throws -> ModelContainer {
-            try ModelContainer(
-                for: PersistentAppSettings.self, PersistentHydrationGoalChange.self,
-                configurations: ModelConfiguration(url: directory.appendingPathComponent("settings.store"),
-                                                   cloudKitDatabase: .none)
-            )
-        }
-
+        let storeURL = directory.appendingPathComponent("settings.store")
         let opening = HydrationGoal(amount: DrinkAmount(value: 2000, unit: .milliliters))
         let imported = HydrationGoal(amount: DrinkAmount(value: 2500, unit: .milliliters))
         let final = HydrationGoal(amount: DrinkAmount(value: 90, unit: .usFluidOunces))
         let expected = edit == .changed ? final : imported
         do {
-            let container = try openStore()
+            let container = try settingsContainer(at: storeURL)
             let defaults = AppSettings(displayUnit: .milliliters, dailyHydrationGoal: opening)
             _ = try AppSettingsPersistence.loadOrCreate(defaults: defaults, in: container.mainContext)
             var draft = ProfileGoalDraft(opening)
@@ -768,7 +642,7 @@ struct ProfileGoalDraftTests {
             #expect(today.amount.unit == expected.amount.unit)
         }
 
-        let reopened = try openStore()
+        let reopened = try settingsContainer(at: storeURL)
         let context = reopened.mainContext
         let records = try context.fetch(FetchDescriptor<PersistentAppSettings>())
         let saved = try #require(AppSettingsResolver.preferred(in: records)?.appSettings())
@@ -784,4 +658,21 @@ struct ProfileGoalDraftTests {
             #expect(manual.first?.goalUnitID == final.amount.unit.persistenceIdentifier)
         }
     }
+}
+
+// MARK: - Settings store
+
+/// Opens a fresh, cloud-disabled container. Pass the same URL to verify a disk reopen.
+@MainActor
+private func settingsContainer(at url: URL? = nil) throws -> ModelContainer {
+    let configuration: ModelConfiguration
+    if let url {
+        configuration = ModelConfiguration(url: url, cloudKitDatabase: .none)
+    } else {
+        configuration = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+    }
+    return try ModelContainer(
+        for: PersistentAppSettings.self, PersistentHydrationGoalChange.self,
+        configurations: configuration
+    )
 }

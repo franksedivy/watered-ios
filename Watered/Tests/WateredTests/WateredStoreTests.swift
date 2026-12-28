@@ -6,37 +6,30 @@ import Testing
 struct WateredStoreTests {
     // MARK: - Loading history
 
-    // Given a new WateredStore, when its entries are read, then it starts with
-    // an empty drink log.
-    @MainActor
-    @Test func wateredStoresStartsWithoutNoDrinkEntries() {
+    // GIVEN an empty log with no recent drinks,
+    // WHEN persisted history is loaded and a new drink is added,
+    // THEN the store retains both entries with their original amounts.
+    @Test func loadingThenAddingPreservesHistory() {
         let store = WateredStore()
-
         #expect(store.entries.isEmpty)
-    }
-    
-    // Given persisted drink entries recreated from storage, when they are loaded
-    // into WateredStore, then the store exposes them as its current drink log.
-    @MainActor
-    @Test func wateredStoreLoadsPersistedDrinkEntries() {
-        let entry = DrinkEntryFixture.make(
-            drinkID: "test-tea",
-            drinkName: "Tea",
-            hydrationRule: .ratio(0.99),
-            amount: DrinkAmount(value: 300, unit: .milliliters),
-            date: Date()
+
+        let tea = DrinkEntryFixture.make(
+            drinkID: "test-tea", drinkName: "Tea", hydrationRule: .ratio(0.99),
+            amount: DrinkAmount(value: 300, unit: .milliliters), date: Date(timeIntervalSince1970: 1000)
         )
-        
-        let store = WateredStore()
-        
-        store.loadDrinkEntries([entry])
-        
-        #expect(store.entries.count == 1)
-        #expect(store.entries.first?.drinkID == "test-tea")
-        #expect(store.entries.first?.amount.value == 300)
-        #expect(store.entries.first?.amount.unit == .milliliters)
+        let water = DrinkEntryFixture.make(
+            drinkID: "still-water", drinkName: "Water", hydrationRule: .ratio(1),
+            amount: DrinkAmount(value: 330, unit: .milliliters), date: Date(timeIntervalSince1970: 2000)
+        )
+        store.loadDrinkEntries([tea])
+        #expect(store.entries.map(\.id) == [tea.id])
+        store.addDrinkEntry(water)
+        #expect(store.entries.map(\.id) == [tea.id, water.id])
+        #expect(store.entries.map(\.drinkID) == ["test-tea", "still-water"])
+        #expect(store.entries.map { $0.amount.value } == [300, 330])
+        #expect(store.entries.allSatisfy { $0.amount.unit == .milliliters })
     }
-    
+
     // MARK: - Daily totals
 
     // GIVEN drinks spanning a 23-, 24- or 25-hour London day with fixed UTC boundaries,
@@ -110,43 +103,26 @@ struct WateredStoreTests {
         #expect(current.map(\.id) == [boundary.id])
     }
 
-    // MARK: - Logging and recents
+    // MARK: - Recents
 
-    // Given a drink entry and an empty WateredStore, when the entry is added,
-    // then the store exposes the new entry through its app-level state.
-    @MainActor
-    @Test func wateredStoredAddsDrinkEntry() {
-        let entry = DrinkEntryFixture.make(
-            drinkID: "still-water",
-            drinkName: "Water",
-            hydrationRule: .ratio(1),
-            amount: DrinkAmount(value: 330, unit: .milliliters),
-            date: Date()
+    // GIVEN a drink available in Recents,
+    // WHEN the store replaces its history with an empty log,
+    // THEN no shortcut to the removed entry remains.
+    @Test func clearingHistoryRemovesRecentShortcuts() throws {
+        let catalogue = try DrinkCatalogueLoader().load()
+        let water = DrinkEntryFixture.make(
+            drinkID: "still-water", drinkName: "Water", hydrationRule: .ratio(1),
+            amount: DrinkAmount(value: 330, unit: .milliliters), date: Date(timeIntervalSince1970: 1000)
         )
-
-        let store = WateredStore()
-
-        store.addDrinkEntry(entry)
-
-        #expect(store.entries.count == 1)
-        #expect(store.entries.first?.drinkID == "still-water")
-        #expect(store.entries.first?.amount.value == 330)
-        #expect(store.entries.first?.amount.unit == .milliliters)
+        let store = WateredStore(entries: [water])
+        #expect(store.recentDrinkOptions(in: catalogue).count == 1)
+        store.loadDrinkEntries([])
+        #expect(store.recentDrinkOptions(in: catalogue).isEmpty)
     }
 
-    // Given an empty drink log, when recent drinks are requested,
-    // then no shotcuts are returned
-    @MainActor
-    @Test func wateredStoreReturnsNoRecentDrinksForEmptyHistory() throws {
-        let store = WateredStore()
-        
-        #expect(store.recentDrinkOptions(in: try DrinkCatalogueLoader().load()).isEmpty)
-    }
-    
-    // Given unsorted history containing repeated water entries and newer coffee,
-    // when recent drinks are requested, then coffee appears first and water
-    // appears only once, with its original amount and unit preserved.
-    @MainActor
+    // GIVEN unsorted history with repeated water entries and a newer coffee,
+    // WHEN the store builds recent shortcuts,
+    // THEN coffee comes first and water appears once with its original amount and unit.
     @Test func wateredStoreOrdersAndDeduplicatesRecentDrinks() throws {
         let olderWater = DrinkEntryFixture.make(
             drinkID: "still-water",
