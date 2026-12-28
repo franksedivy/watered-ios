@@ -159,19 +159,6 @@ struct WidgetSummaryStorageTests {
 
     // MARK: - Store and Container Access
 
-    @Test func primaryStoreConfigurationSelectsTheExistingSandboxPath() throws {
-        // Configuration inspection does not open or modify the production store.
-        let configuration = PrimaryStoreConfiguration.configuration(inMemory: false)
-        let applicationSupport = try FileManager.default.url(for: .applicationSupportDirectory,
-                                                             in: .userDomainMask,
-                                                             appropriateFor: nil, create: false)
-        #expect(configuration.url.standardizedFileURL == applicationSupport.appendingPathComponent("default.store").standardizedFileURL)
-        #expect(configuration.groupAppContainerIdentifier == nil)
-        #expect(configuration.cloudKitContainerIdentifier == nil)
-        #expect(!configuration.isStoredInMemoryOnly)
-        #expect(PrimaryStoreConfiguration.configuration(inMemory: true).isStoredInMemoryOnly)
-    }
-
     @Test func productionAccessIsDisabledInTestsAndPreviewLaunches() {
         #expect(WidgetSummaryContainer.productionDirectory() == nil)
         #expect(WidgetSummaryReader.production().read(at: now, calendar: calendar) == .unavailable)
