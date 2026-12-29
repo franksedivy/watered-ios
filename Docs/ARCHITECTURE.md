@@ -36,7 +36,7 @@ All five source and test folders are synchronised with disk. When adding a file,
 
 A new selection is resolved against the current validated catalogue. `DrinkCatalogueSnapshot` captures identity, name, preparation, resolved estimates and catalogue/calculation versions. `DrinkEntry` requires this snapshot.
 
-`DrinkSubmissionHandler` invokes persistence first. Only after saving succeeds does it update `WateredStore` and record a success event. The app shell routes new drinks through `SharedHistoryWrites` for replicas or directly through `SeparatedDrinkSave` for local split stores. Both freeze eligible Health work before committing history.
+`DrinkSubmissionHandler` invokes persistence first. Only after saving succeeds does it update `WateredStore` and record a success event. Replicas use `SharedHistoryWrites`. Both app hosts share `HealthExportCoordinator.saveDrink`, which only consults in-memory eligibility and saves history before scheduling local Health work.
 
 Saved entries are restored from captured facts rather than recalculated using current definitions. Catalogue failure must not prevent history access. Removed or retired drinks remain readable from valid snapshots. Old enum-only development records are not automatically migrated or assigned invented estimates; see [Development Drink Data](Development-Drink-Data.md).
 
@@ -131,8 +131,8 @@ acknowledgements alongside the separate history container. Isolated launch fixtu
 are seeded in memory and copied into the same split shape; personal stores are not
 opened by those fixtures.
 
-Drink saves freeze blocked Health intents first, commit history second, then activate
-those intents. Durable history is success even if activation needs retry. Deletion
+Drink saves commit history first. A background context then stores eligible work.
+Recovery still activates blocked jobs from earlier builds. Deletion
 commits a history marker first, prepares local cleanup second, then removes hidden
 history only from authoritative local stores. If a Health request is active, the coordinator only hides history, waits for
 the callback, and queues cleanup using fresh history reads. Recovery runs before I/O
@@ -348,8 +348,8 @@ possible. Another device cannot reconstruct its queue from synced history.
 `WateredApp` retains `HealthAuthorizationController` and one injected `HealthKitClient`.
 `AppleHealthKitClient` owns a long-lived system store, checks availability before access,
 and requests only water, caffeine and alcohol write permissions with an empty read set.
-The controller refreshes per-type status on foreground entry without prompting; future
-operations read the client’s current authorization rather than cached presentation state.
+The controller refreshes per-type status on foreground entry without prompting.
+Creation uses the latest completed snapshot. Uploads recheck current authorization.
 Only `requestAuthorizationFromUserAction()` may request permission. Profile’s Apple Health
 screen invokes it through Review permissions in Debug and Release and displays per-type states/errors.
 Its independent sync switch persists the app preference through the existing coordinator. The screen-opened and review-tapped
@@ -387,47 +387,45 @@ from HealthKit sync version, which must not increase on retry.
 an HKQuantitySample with equal loggedAt start/end dates, the reviewed units, manual
 metadata and sync identity/version. It rejects unsupported policies rather than
 reinterpreting them. It does not open a Health store or perform writes. #109 owns
-atomic eligibility capture, persistence, execution and retries; actual same-version
+export persistence, execution and retries. Actual same-version
 write behavior still needs controlled-device verification under #112.
 
 ## Durable Health export (#109)
 
 `PersistentHealthSyncPreference` is device-local and defaults to disabled. Its
 `enabledAt` records the latest enablement; it is not a history/backfill query.
-`HealthExportPersistence.capture` reads the committed preference and current
-per-type grants synchronously in the new drink transaction. Both form and Recents
-use that boundary. Existing entries, disabled gaps and newly granted types are
-never scanned into the queue. Unknown/zero quantities omit work; invalid quantities
-persist independent invalid records. Backdated new entries keep `loggedAt`.
+On iPhone and Watch, activation and permission review refresh the latest known write
+grants in memory. An explicit prompt clears the old grants. The app starts with no
+known grants and never asks HealthKit for them during Add Drink, Recents or Quick Log.
+External changes can remain unknown until a refresh. The worker checks access again
+before upload and HealthKit enforces write permission.
 
-**Current iPhone save across separate stores.** The app stages eligible work
-before saving history. Only a confirmed drink can release that work for upload.
+At creation, freeze the device's committed opt-in, matching installation and latest
+known grants with the drink's original facts. Disabled, denied, unavailable or unknown
+types stay local. Neither later grants nor imports can create jobs. After the local
+commit, a separate context queues only those frozen types. A crash or storage failure
+before that queue commit can leave a local-only drink. Never scan history to fill the gap.
+Once queued, retries use the stored payload and identity. Retain recovery for blocked
+jobs from earlier builds. Revisit this policy before adding Health reads or import.
 
 ```mermaid
 sequenceDiagram
-    participant App as iPhone app
-    participant Jobs as Local export worker and store
+    participant App as iPhone or Watch
     participant History as Drink history
+    participant Jobs as Device-local queue
     participant HK as HealthKit
-    opt Health sync enabled
-        App->>HK: Check write grants per type
-        App->>Jobs: Stage eligible samples with original logged time
-    end
-    App->>History: Save drink locally
-    alt Save succeeds
-        History-->>App: Confirm commit
-        App->>Jobs: Activate any staged work
-        Note over App,History: Logging can finish before Health responds
-        opt Eligible work is ready
-            Jobs->>HK: Recheck grant and write sample
+    App->>App: Freeze known grants and local opt-in
+    App->>History: Save drink
+    alt History commits
+        History-->>App: Confirm local success
+        opt Eligible types
+            App-)Jobs: Queue original facts and eligible types
+            Jobs->>HK: Check access and write sample
             HK-->>Jobs: Return result
-            Jobs->>Jobs: Record outcome for this type
+            Jobs->>Jobs: Record outcome per type
         end
     else History rolls back
-        App->>Jobs: Discard only this attempt’s staged work
-        Note over App: Keep draft for retry with the same ID
-    else Interrupted before the outcome is known
-        Note over Jobs,History: Wait for a visible drink or deletion marker on a replica
+        Note over App: Keep draft for retry without creating jobs
     end
 ```
 
@@ -659,7 +657,7 @@ tracked separately in #222 for 0.9.
 The iPhone and Watch targets share the replica transaction code. On Watch,
 **Today’s Drinks → Apple Health** controls local consent. The switch never
 prompts. **Review permissions** requests write access only on user action.
-The worker checks current grants when staging and again before upload.
+Creation uses the latest known grants. The worker checks current access before upload.
 Watch status, retries and dismissal read the same local issue model as iPhone.
 A missing device leaves pending work on that device. Manual recovery guidance
 appears on Watch and under **Privacy & information** on iPhone.
@@ -688,7 +686,7 @@ full-record replacement, marker-clearing or correction API in this slice.
 The boundary owns the worker for its store pair. `setActive` manages scheduling and
 `reconcile` accepts arrival/reopen hints using persisted state; imports create no Health
 work. A coalesced reconcile is not a completion barrier or cloud-delivery acknowledgement.
-Creation only reports success after history commits; pending activation remains success.
+Creation reports success as soon as history commits.
 
 The iPhone app with a replica routes create, delete and scene lifecycle through this
 boundary. Remote-store changes and completed imports trigger fresh reads for

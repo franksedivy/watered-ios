@@ -28,6 +28,10 @@ final class DebugHealthUITestClient: HealthExportClient {
         }
     }
 
+    var knownWriteGrants: Set<HealthWriteType> {
+        Set(statuses.compactMap { $0.value == .authorized ? $0.key : nil })
+    }
+
     func authorization(for type: HealthWriteType) -> HealthWriteAuthorization {
         statuses[type] ?? .unavailable
     }

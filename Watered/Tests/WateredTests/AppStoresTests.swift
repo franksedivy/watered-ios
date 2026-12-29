@@ -130,7 +130,7 @@ struct AppStoresTests {
                 shotCount: nil, hydrationContribution: 170, caffeineAmount: nil,
                 catalogueVersion: "original", calculationVersion: "original", catalogueSchemaVersion: 6,
                 waterAmount: 170))
-        _ = try SeparatedDrinkSave.save(entry, history: stores.history, health: stores.health, client: client)
+        try seedCommittedDrink(entry, history: stores.history, health: stores.health, client: client)
         let local = ModelContext(stores.health)
         let job = try #require(local.fetch(FetchDescriptor<PersistentHealthExport>()).first)
         job.status = "succeeded"

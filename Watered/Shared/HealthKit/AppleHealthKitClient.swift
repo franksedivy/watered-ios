@@ -28,7 +28,10 @@ private final class AppleHealthAuthorizationStore: HealthAuthorizationStore, Hea
         nil
         #endif
     }
-    func save(_ sample: HKQuantitySample) async throws { try await store.save(sample) }
+    func save(_ sample: HKQuantitySample) async throws {
+        try await store.save(sample)
+        wateredLog("Health | HealthKit sample saved")
+    }
 
     func deleteVerified(_ target: HealthDeletionTarget) async throws {
         try await VerifiedHealthDeletion.remove(target, store: store)
@@ -86,6 +89,11 @@ protocol HealthDeletionStore: AnyObject {
 final class AppleHealthKitClient: HealthExportClient {
     private let store: any HealthAuthorizationStore
     private var isRequesting = false
+    private(set) var knownWriteGrants: Set<HealthWriteType> = []
+
+    func publishPermissions(_ statuses: [HealthWriteType: HealthWriteAuthorization]) {
+        knownWriteGrants = Set(statuses.compactMap { $0.value == .authorized ? $0.key : nil })
+    }
 
     private(set) var queueOwner: HealthQueueOwner = .isolated
 
@@ -115,8 +123,10 @@ final class AppleHealthKitClient: HealthExportClient {
     init(store: any HealthAuthorizationStore) { self.store = store }
 
     func authorization(for type: HealthWriteType) -> HealthWriteAuthorization {
-        guard store.isAvailable else { return .unavailable }
-        return Self.map(store.authorizationStatus(for: Self.quantityType(for: type)))
+        let status: HealthWriteAuthorization = store.isAvailable
+            ? Self.map(store.authorizationStatus(for: Self.quantityType(for: type))) : .unavailable
+        if status != .authorized { knownWriteGrants.remove(type) }
+        return status
     }
 
     func permissionStatus(for type: HealthWriteType) async -> HealthWriteAuthorization {

@@ -23,22 +23,27 @@ nonisolated enum HealthAuthorizationError: Error, Equatable {
 @MainActor
 protocol HealthKitClient: AnyObject {
     var queueOwner: HealthQueueOwner { get }
+    /// Memory only. Drink creation must never ask the system for permission.
+    var knownWriteGrants: Set<HealthWriteType> { get }
+    func publishPermissions(_ statuses: [HealthWriteType: HealthWriteAuthorization])
     func prepareQueueOwner() async throws
     /// Returns the current write-permission state without prompting or changing app opt-in.
     /// An authorized result does not establish export eligibility or successful sample delivery.
     func authorization(for type: HealthWriteType) -> HealthWriteAuthorization
-    /// Presentation only. System clients must isolate blocking reads from the main actor.
+    /// Refreshes the grant snapshot without blocking the main actor.
     func permissionStatus(for type: HealthWriteType) async -> HealthWriteAuthorization
     /// Requests permission to write water, caffeine and alcoholic-beverage quantities, with no read access.
     /// Call only in response to an explicit permission action, never launch, save or retry.
     /// Successful completion does not imply any grant; callers must refresh each type with
-    /// `authorization(for:)`. This request does not change the persisted app opt-in preference.
+    /// `permissionStatus(for:)`. This request does not change the persisted app opt-in preference.
     /// - Throws: A `HealthAuthorizationError` for an unavailable or restricted service,
     ///   a failed request or an overlapping request; denial is represented by per-type status.
     func requestWriteAuthorization() async throws
 }
 
 extension HealthKitClient {
+    func publishPermissions(_ statuses: [HealthWriteType: HealthWriteAuthorization]) {}
+
     // In-memory clients can read immediately.
     func permissionStatus(for type: HealthWriteType) async -> HealthWriteAuthorization {
         authorization(for: type)
@@ -57,6 +62,10 @@ final class FakeHealthKitClient: HealthKitClient {
 
     init(statuses: [HealthWriteType: HealthWriteAuthorization] = [:]) {
         self.statuses = statuses
+    }
+
+    var knownWriteGrants: Set<HealthWriteType> {
+        Set(statuses.compactMap { $0.value == .authorized ? $0.key : nil })
     }
 
     func authorization(for type: HealthWriteType) -> HealthWriteAuthorization {

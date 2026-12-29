@@ -40,6 +40,7 @@ final class HealthAuthorizationController {
                     if needsFreshRead { break }
                 }
                 if !needsFreshRead {
+                    client.publishPermissions(snapshot)
                     statuses = snapshot
                     return
                 }
@@ -61,6 +62,7 @@ final class HealthAuthorizationController {
         guard !isRequesting, !Task.isCancelled else { return }
         isRequesting = true
         needsFreshRead = true
+        client.publishPermissions([:])
         statuses = [:]
         requestError = nil
         do {

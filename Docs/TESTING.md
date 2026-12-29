@@ -1150,9 +1150,19 @@ after suspension and that an imported drink produces no new work.
 Use `SeparatedDrinkSaveTests` and `SeparatedHealthWorkerTests` with independent
 history and Health stores and a fake Health client.
 
-- Roll back history after staging. Retry the same draft ID, interrupt activation
-  and change grants. Expect one write with the original time and captured quantity.
-  In a separate run, import the failed ID without retrying. Expect no write.
+- In Debug, `Health | Local queue work committed` confirms only the device-local
+  queue save. `Health | HealthKit sample saved` appears once per successful system
+  save. `Health worker | upload acknowledged` confirms the local acknowledgement.
+  Identical worker outcomes can share one line per pass.
+- Hold a permission refresh on iPhone and Watch with sync on and off. Log two
+  drinks, open history and delete one before releasing the refresh. Expect no
+  permission checks from logging and no exports for types granted only later.
+- Roll back history, then retry the same draft ID. Expect one entry and only the
+  types eligible when saved. Import the failed ID without retrying in a separate
+  run and expect no write.
+- Fail the local Health queue commit. Expect a saved drink, a separate Health
+  warning and no backfill on restart. Reopen with a durable job and verify one
+  export per eligible type with the original timestamp and quantity.
 - Reopen with an interrupted job and missing replica history. Expect no Health
   activity until a matching row arrives. A deletion marker wins over a visible copy.
 - Fail the marker save, then fail cleanup preparation on retry. Only the second

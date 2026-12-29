@@ -22,8 +22,8 @@ final class PersistentHealthExport {
     /// Presentation only. Never cancels work or acknowledges a HealthKit removal.
     var dismissedIssueKey: String?
     /// State of the current operation, not of the drink or permission preference.
-    /// The separate-store save boundary uses `awaitingDrink`/`awaitingDrinkInvalid` to
-    /// block newly captured work until the local history commit is verified. The worker
+    /// Earlier builds used `awaitingDrink`/`awaitingDrinkInvalid` to
+    /// block work until history committed. The worker
     /// must not process these states; recovery alone activates or discards them.
     /// `succeeded` records its acknowledgement once saved; for deletion it permits purge
     /// only when all remaining export records for the hidden drink also acknowledge cleanup.

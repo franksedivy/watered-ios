@@ -81,7 +81,7 @@ struct WidgetPublicationTests {
         let client = FakeHealthKitClient(statuses: [.water: .authorized])
         try HealthExportPersistence.setEnabled(true, in: ModelContext(stores.health))
         let drink = entry()
-        _ = try SeparatedDrinkSave.save(drink, history: stores.history, health: stores.health, client: client)
+        try seedCommittedDrink(drink, history: stores.history, health: stores.health, client: client)
         let cache = Cache()
         let publisher = cache.coordinator(now: now, calendar: calendar)
         publisher.reconcile(in: stores.history)

@@ -13,25 +13,11 @@ import SwiftData
 enum DrinkEntryPersistence {
     enum SaveError: Error { case duplicateEntry }
 
-    /// Commits a new drink and any eligible frozen Health export intents together.
-    ///
-    /// Existing context edits are saved before checking for a duplicate entry. Failures in
-    /// that initial save or duplicate lookup propagate without this method rolling back.
-    /// After insertion, capture, callback or save failures roll back the supplied context;
-    /// previously committed edits remain saved.
-    ///
-    /// - Parameters:
-    ///   - entry: The drink to persist.
-    ///   - context: The context used to insert and save the record.
-    ///   - healthClient: When supplied, captures eligibility from the committed sync preference
-    ///     and current write grants. Omission saves only the drink; no Health write occurs here.
-    ///   - beforeSave: An optional action after insertion and export capture, before committing.
-    /// - Throws: A persistence, capture or callback error, or `SaveError.duplicateEntry`.
-    /// - Important: The caller updates in-memory state and success analytics only after return.
+    /// Commits local history only. Success feedback and integrations follow this return.
+    /// - Throws: Duplicate identity, callback or storage errors. Failed inserts roll back.
     static func save(
         _ entry: DrinkEntry,
         in context: ModelContext,
-        healthClient: (any HealthKitClient)? = nil,
         beforeSave: () throws -> Void = {}
     ) throws {
         if context.hasChanges { try context.save() }
@@ -44,7 +30,6 @@ enum DrinkEntryPersistence {
         context.insert(persistentEntry)
         
         do {
-            if let healthClient { try HealthExportPersistence.capture(entry, client: healthClient, in: context) }
             try beforeSave()
             try context.save()
         } catch {

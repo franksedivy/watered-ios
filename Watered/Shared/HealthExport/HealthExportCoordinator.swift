@@ -25,6 +25,11 @@ final class HealthExportCoordinator {
     /// Reports a processing or scheduling persistence failure, not a per-type Health failure.
     /// Reset when an attached, non-coalesced processing call starts.
     private(set) var persistenceFailed = false
+    private(set) var handoffFailed = false
+    @ObservationIgnored var beforeHandoffSave: @Sendable () throws -> Void = {}
+    @ObservationIgnored private var needsOptInReload = false
+    @ObservationIgnored private var enabledOwner: HealthQueueOwner = .unavailable
+    @ObservationIgnored private(set) var pendingHandoff: Task<Void, Never>?
     private(set) var isProcessing = false
     /// Advances after each completed pass, even if a fast pass coalesces busy-state updates.
     /// Presentation uses this to reload durable outcomes from a fresh context.
@@ -107,6 +112,7 @@ final class HealthExportCoordinator {
         }
         #endif
         self.context = context
+        loadOptIn(from: context)
     }
 
     /// Attaches separate stores without changing the app's existing combined-store attachment.
@@ -123,7 +129,49 @@ final class HealthExportCoordinator {
         let local = ModelContext(health)
         local.autosaveEnabled = false
         context = local
+        loadOptIn(from: local)
         wateredLog("Separate-store Health worker attached.")
+    }
+
+    // MARK: - Local Drink Creation
+
+    private func loadOptIn(from context: ModelContext) {
+        do {
+            let preference = try context.fetch(FetchDescriptor<PersistentHealthSyncPreference>()).first
+            needsOptInReload = false
+            guard let preference, preference.isEnabled else { return }
+            enabledOwner = preference.ownerID.map(HealthQueueOwner.installation) ?? .isolated
+        } catch {
+            needsOptInReload = true
+            persistenceFailed = true
+            wateredLog("Health | Could not load local sync preference")
+        }
+    }
+
+    /// Freeze only in-memory evidence. No Health store access, recovery or export before local success.
+    /// - Throws: Only history errors. A failed handoff must never invite another drink submission.
+    func saveDrink(_ entry: DrinkEntry, in history: ModelContext, beforeSave: () throws -> Void = {}) throws {
+        let owner = client.queueOwner
+        let grants = owner == enabledOwner && owner != .unavailable ? client.knownWriteGrants : []
+        let skipped = owner == .unavailable && enabledOwner.id != nil
+        let handoff = SeparatedDrinkSave.Handoff(entry: entry, owner: owner, eligible: grants,
+                                                preferenceOwner: enabledOwner.id)
+        try DrinkEntryPersistence.save(entry, in: history, beforeSave: beforeSave)
+        wateredLog("\(healthWorkerPlatform) | Storage | drink committed locally")
+        guard !grants.isEmpty || skipped, let health = context?.container else { return }
+
+        // Serialize only short local inserts. Never wait here for the upload worker or its callbacks.
+        let previous = pendingHandoff
+        pendingHandoff = Task {
+            await previous?.value
+            do {
+                try await handoff.persist(in: health, beforeSave: beforeHandoffSave)
+                wake()
+            } catch {
+                handoffFailed = true
+                wateredLog("Health | Drink saved, local handoff failed")
+            }
+        }
     }
 
     // MARK: - Deletion and Recovery
@@ -205,6 +253,8 @@ final class HealthExportCoordinator {
         let preferenceContext = ModelContext(context.container)
         let wasEnabled = try HealthExportPersistence.isEnabled(in: preferenceContext, owner: client.queueOwner)
         try HealthExportPersistence.setEnabled(enabled, in: preferenceContext, at: now(), owner: client.queueOwner, beforeSave: beforeSave)
+        needsOptInReload = false
+        enabledOwner = enabled ? client.queueOwner : .unavailable
         wake()
         return enabled && !wasEnabled
     }
@@ -262,6 +312,8 @@ final class HealthExportCoordinator {
             scheduleNextAttempt()
         }
         do {
+            if needsOptInReload { loadOptIn(from: ModelContext(context.container)) }
+            await pendingHandoff?.value
             try await client.prepareQueueOwner()
             guard client.queueOwner != .unavailable else { throw HealthQueueOwner.Failure.unavailable }
             repeat {

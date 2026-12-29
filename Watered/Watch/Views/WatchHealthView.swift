@@ -22,6 +22,11 @@ struct WatchHealthView: View {
             } footer: {
                 Text("Only new drinks logged on this Watch can sync. Set up iPhone drinks separately.")
             }
+            if worker?.handoffFailed == true {
+                Section {
+                    Text("Some drinks were saved in Watered but couldn’t be queued for Apple Health. You don’t need to log them again.")
+                }
+            }
             if session.failed || error != nil || worker == nil {
                 Section {
                     Text(error ?? "Health storage is unavailable. You can still log drinks.")

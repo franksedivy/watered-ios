@@ -1,6 +1,7 @@
 import Foundation
 import HealthKit
 import Testing
+import SwiftData
 @testable import Watered
 
 @MainActor
@@ -137,6 +138,61 @@ struct HealthAuthorizationTests {
         store.error = nil
         await controller.requestAuthorizationFromUserAction()
         #expect(store.requestCount == 2)
+    }
+
+    // GIVEN a known water grant and a background refresh that never finishes during logging
+    // WHEN two drinks commit and the first is deleted before that refresh returns
+    // THEN neither path polls HealthKit and a later caffeine grant creates no extra jobs
+    @Test(arguments: [false, true], [false, true])
+    func loggingDuringPermissionRefresh(watch: Bool, enabled: Bool) async throws {
+        let history = try ModelContainer(for: PersistentDrinkEntry.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let health = try ModelContainer(for: PersistentHealthExport.self, PersistentHealthSyncPreference.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        let store = AuthorizationStoreSpy()
+        let client = AppleHealthKitClient(store: store)
+        let session = WatchHealthSession(client: client) { health }
+        let writes: SharedHistoryWrites
+        if watch {
+            session.setActive(true, history: history)
+            session.setActive(false, history: history)
+            writes = try #require(session.writes)
+        } else {
+            writes = SharedHistoryWrites(history: history, health: health, client: client)
+        }
+        let permissions = watch ? session.authorization : HealthAuthorizationController(client: client)
+        try writes.worker.setEnabled(enabled)
+        store.statuses[HKQuantityTypeIdentifier.dietaryWater.rawValue] = .sharingAuthorized
+        await permissions.refreshAuthorization().value
+        #expect(client.knownWriteGrants == [.water])
+        store.holdRead = true
+        let refresh = permissions.refreshAuthorization()
+        while store.readGate == nil { await Task.yield() }
+        defer { store.readGate?.resume() }
+        let reads = store.statusCount
+        let entries = (0..<2).map { _ in
+            DrinkEntry(amount: .init(value: 200, unit: .milliliters), date: Date(),
+                catalogueSnapshot: .init(drinkID: "test", drinkName: "Test", caffeineVariant: .regular,
+                    shotCount: nil, hydrationContribution: 170, caffeineAmount: 40,
+                    catalogueVersion: "1", calculationVersion: "1", catalogueSchemaVersion: 6, waterAmount: 170))
+        }
+        for entry in entries {
+            if watch { try session.save(entry, history: history) }
+            else { try writes.create(entry) }
+        }
+        #expect(try writes.visibleDrinks().count == 2)
+        await writes.worker.pendingHandoff?.value
+        _ = try writes.delete(entryIDs: [entries[0].id])
+        #expect(try writes.visibleDrinks().map(\.id) == [entries[1].id])
+        #expect(store.statusCount == reads && store.requestCount == 0)
+        store.statuses[HKQuantityTypeIdentifier.dietaryCaffeine.rawValue] = .sharingAuthorized
+        store.readGate?.resume()
+        store.readGate = nil
+        await refresh.value
+        #expect(client.knownWriteGrants.contains(.caffeine))
+        let jobs = try ModelContext(health).fetch(FetchDescriptor<PersistentHealthExport>())
+        #expect(jobs.count == (enabled ? 1 : 0))
+        #expect(jobs.allSatisfy { $0.entryID == entries[1].id && $0.typeID == HealthWriteType.water.rawValue })
     }
 
     // GIVEN denied or unavailable Health access for every type,

@@ -41,6 +41,11 @@ struct HealthSyncView: View {
                 }
             }
 
+            if coordinator.handoffFailed {
+                Section {
+                    Text("Some drinks were saved in Watered but couldn’t be queued for Apple Health. You don’t need to log them again.")
+                }
+            }
             if let errorMessage {
                 Section {
                     Label(errorMessage, systemImage: "exclamationmark.triangle")

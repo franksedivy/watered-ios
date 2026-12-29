@@ -99,8 +99,6 @@ final class SharedHistoryWrites {
     // MARK: - Store Dependencies
 
     private let history: ModelContainer
-    private let health: ModelContainer
-    private let client: any HealthExportClient
     /// The same worker is supplied to existing Health status/consent UI; never attach a second worker.
     let worker: HealthExportCoordinator
 
@@ -113,26 +111,17 @@ final class SharedHistoryWrites {
     init(history: ModelContainer, health: ModelContainer, client: any HealthExportClient,
          now: @escaping () -> Date = Date.init) {
         self.history = history
-        self.health = health
-        self.client = client
         worker = HealthExportCoordinator(client: client, now: now)
         worker.attach(history: history, health: health, historyPolicy: .incompleteReplica)
     }
 
     // MARK: - Drink Writes
 
-    /// Creates a new identity with frozen facts and creation-time Health eligibility.
-    /// - Parameters:
-    ///   - entry: New local drink; never an imported record or replacement for an old UUID.
-    ///   - beforeCommit: Test failure seam at existing durable save boundaries.
-    /// - Returns: Local save success; pending Health activation must not invite another creation.
-    /// - Throws: Duplicate identity (including marked rows), existing work or persistence errors.
-    func create(_ entry: DrinkEntry,
-                beforeCommit: (SeparatedDrinkSave.Checkpoint) throws -> Void = { _ in }) throws -> SeparatedDrinkSave.Outcome {
-        let result = try SeparatedDrinkSave.save(entry, history: history, health: health,
-            client: client, historyPolicy: .incompleteReplica, beforeCommit: beforeCommit)
-        worker.wake()
-        return result
+    /// Commits only history before returning to the logging UI.
+    func create(_ entry: DrinkEntry, beforeSave: () throws -> Void = {}) throws {
+        let local = ModelContext(history)
+        local.autosaveEnabled = false
+        try worker.saveDrink(entry, in: local, beforeSave: beforeSave)
     }
 
     /// Retains marked rows indefinitely; repeated requests never clear or replace their markers.
