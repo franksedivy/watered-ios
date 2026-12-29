@@ -48,13 +48,25 @@ simulator_id="$(jq -er --arg runtime "$IOS_SIMULATOR_RUNTIME" --arg name "$SIMUL
 printf 'Testing Watered on %s (%s, %s).\n' \
   "$SIMULATOR_NAME" "$IOS_SIMULATOR_RUNTIME" "$simulator_id"
 
-# UI execution is temporarily disabled in CI by agreement; keep the shared local plan intact.
+suite="${WATERED_TEST_SUITE:-unit}"
+case "$suite" in
+  unit) selection=(-only-testing:WateredTests) ;;
+  ui)
+    selection=()
+    while IFS= read -r journey; do
+      selection+=("-only-testing:$journey")
+    done < Scripts/CI/ui-smoke.txt
+    [[ ${#selection[@]} -eq 9 ]] || { echo 'Expected nine UI journeys.' >&2; exit 1; }
+    ;;
+  *) echo "Unknown test suite: $suite" >&2; exit 64 ;;
+esac
+
 # pipefail preserves a failing xcodebuild status while tee retains its output.
 xcodebuild test \
   -project Watered/Watered.xcodeproj \
   -scheme Watered \
   -testPlan Watered \
-  -only-testing:WateredTests \
+  "${selection[@]}" \
   -configuration Debug \
   -destination "platform=iOS Simulator,id=$simulator_id" \
   -destination-timeout 120 \
@@ -66,3 +78,14 @@ xcodebuild test \
   -maximum-test-execution-time-allowance 300 \
   CODE_SIGNING_ALLOWED=NO \
   2>&1 | tee "$results/xcodebuild.log"
+
+# Xcode can exit successfully with missing or skipped selectors. Require each pass exactly once.
+if [[ "$suite" == ui ]]; then
+  xcrun xcresulttool get test-results tests --path "$results/Watered.xcresult" > "$results/ui-tests.json"
+  jq -r '.. | objects | select(.nodeType == "Test Case") |
+    [(.nodeIdentifier | sub("\\(\\)$"; "")), .result, .duration] | @tsv' \
+    "$results/ui-tests.json" | tee "$results/ui-cases.tsv"
+  awk -F '\t' '{print "WateredUITests/" $1, $2}' "$results/ui-cases.tsv" | LC_ALL=C sort > "$results/actual.txt"
+  awk '{print $0, "Passed"}' Scripts/CI/ui-smoke.txt | LC_ALL=C sort > "$results/expected.txt"
+  diff -u "$results/expected.txt" "$results/actual.txt"
+fi

@@ -64,12 +64,11 @@ The helper's stub-based checks are safe locally and do not run the app or a simu
 bash Scripts/CI/test-run-ios-tests.sh
 ```
 
-CI temporarily runs only `WateredTests`, as agreed on 9 November 2026. All UI tests
-are excluded from hosted execution; they remain available locally. Reintroduce them
-in focused increments as the app matures. A green CI check is a unit-suite pass,
-not a full unit/UI-suite pass, and does not close unresolved UI issues (#155/#138).
-
-The shared [test plan](../Watered/Watered.xctestplan) includes unit and UI targets but excludes `WateredUITestsLaunchTests`. The Stats UI test `testSavedImperialDrinkReformatsInMillilitres` is re-enabled with #104. As reviewed on 25 November 2026, #138 is deferred until after launch with hosted UI reliability unresolved; #155 remains open and deferred until hosted UI execution resumes. “Configured suite passed” must not imply excluded or skipped tests ran. New pushes cancel older runs on the same branch; report cancellation separately from a test failure.
+Hosted CI runs `WateredTests` and the [nine UI journeys](../Scripts/CI/ui-smoke.txt)
+in separate jobs. Report their outcomes separately. The [shared plan](../Watered/Watered.xctestplan)
+still excludes `WateredUITestsLaunchTests`. Only actions available in Release belong
+in smoke coverage. Debug fixtures provide isolated storage, simulated failures
+and Health responses. #138 and #155 remain separate investigations.
 
 The [#112 verification record](https://github.com/franksedivy/watered-ios/issues/112)
 supersedes its earlier pending notes: the full local UI selection recorded 47 passes
@@ -438,10 +437,10 @@ first establish that the entire selected visible history is disposable.
 
 `HealthExportStatusTests` covers independent upload outcomes, exclusion of cleanup,
 paused/retry/sent wording and preference persistence failures without permission prompts.
-`HealthSyncUITests` uses isolated in-memory storage and fake permissions/work for
-opt-in, save failure, mixed/denied/restricted/unavailable states, pending/invalid/sent
-status, retry, blocked cleanup and largest-text reachability. `-uiTestingHealth=…` is honored only with isolated Debug
-storage; Release ignores it. These UI tests remain outside hosted unit-only selection.
+`HealthSyncUITests` uses isolated storage and fake permissions for mixed grants
+and blocked cleanup while sync is off. The remaining manual coverage is recorded
+in [#255](https://github.com/franksedivy/watered-ios/issues/255).
+`-uiTestingHealth=…` requires isolated Debug storage. Release ignores it.
 
 Final-screen review still required on a controlled device:
 
@@ -568,8 +567,7 @@ changed. The final run includes all nine cases after those corrections.
 
 An unsigned generic-device **Release build passed** on Xcode 27.2 with these app
 changes (`/tmp/watered-111-ui-release.log`). Whitespace and local documentation-link
-checks passed. The CI workflow, runner guard and test plan are unchanged; hosted CI
-still selects only `WateredTests`. This local UI pass is not a full app suite,
+checks passed. At that revision hosted CI selected only `WateredTests`. This local UI pass is not a full app suite,
 physical-device authorization test, VoiceOver assessment or Release signing check.
 
 ### Sync enablement analytics (#111)

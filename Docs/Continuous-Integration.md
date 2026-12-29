@@ -11,19 +11,20 @@ After the workflow reaches `main`, manual runs are available under **Actions >
 iOS CI > Run workflow**. Choose a branch when starting a manual run. Existing
 runs can also be rerun from their Actions page.
 
-A newer run cancels an older run for the same branch. Jobs have a 45-minute limit,
-the test step has a 40-minute limit, and individual test timeouts are bounded.
+A newer run cancels an older run for the same branch. The two jobs run independently.
 
 ## Test scope
 
-As agreed on 9 November 2026, CI executes only `WateredTests` using
-`-only-testing:WateredTests`. All UI tests are temporarily excluded from hosted
-execution during active development. Their source and shared local test plan remain
-intact for contributor-run checks. Reintroduce UI coverage incrementally as the app
-matures, through explicit changes to this selection and its helper checks.
+- **iOS Unit Tests** builds the Watch app and extension, then selects
+  `-only-testing:WateredTests`. The job has a 45-minute limit and the test step has 40 minutes.
+- **iOS UI Smoke** runs the [nine journeys](../Scripts/CI/ui-smoke.txt) serially on
+  one simulator. The 10-minute job timeout includes checkout, setup, build, tests
+  and artifact upload. Measure start to finish excluding queue time. The runner
+  compares the XCTest results with the selector list and requires each to pass once.
 
-A green CI run proves unit-test coverage only; it does not resolve the outstanding
-UI failures tracked in #155/#138 or replace manual/device review.
+Use isolated Debug fixtures to exercise actions available in Release. The launch
+screenshot class stays excluded. A smoke pass does not resolve #155 or #138 or
+replace device, accessibility or real-service review.
 
 ## Environment
 
@@ -73,7 +74,7 @@ inventory check.
 ## Results
 
 Open the workflow run from the PR check or repository Actions page. The
-`ios-tests-<run-id>-<attempt>` artifact contains toolchain/simulator diagnostics,
+`ios-tests-<run-id>-<attempt>` and `ios-ui-smoke-<run-id>-<attempt>` artifacts contain toolchain/simulator diagnostics,
 the build/test log and `Watered.xcresult` when Xcode produced a result bundle.
 Download and unzip it, then open the result bundle in a compatible Xcode to inspect
 individual failures, screenshots and any UI-test recordings.
