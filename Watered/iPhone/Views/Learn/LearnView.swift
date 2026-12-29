@@ -101,7 +101,7 @@ struct LearnView: View {
                                         Spacer()
                                         if issues[entry.id] != nil {
                                             Image(systemName: "heart.slash.fill")
-                                                .foregroundStyle(.secondary)
+                                                .foregroundStyle(.orange)
                                                 .accessibilityLabel("Apple Health sync issue")
                                         }
                                     }
