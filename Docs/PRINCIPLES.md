@@ -16,6 +16,14 @@ Agreed on 6 November 2026. This document explains how we make product, design an
 
 Logging and saved history should work offline. Optional integrations must not make local saving depend on network access or health permissions. Save successfully before presenting an action as complete; when saving fails, preserve the person's work and support retry.
 
+### Put local actions first
+
+On iPhone and Apple Watch, people must be able to add another drink and use their history even if Apple Health never responds. Confirm a drink as soon as its local save succeeds. Show any sync problem separately so nobody has to log the same drink twice.
+
+Keep first-party and third-party services off the path to local success. Run potentially blocking work away from the main actor and deliver updates asynchronously. This applies to HealthKit, iCloud, widgets, complications, notifications and analytics. A stalled service must leave other work free to proceed.
+
+Retry eligible work independently and safely across restarts. Preserve creation-time consent and prevent duplicates. If eligibility is unknown, keep the drink locally. A later permission grant must never turn it into a historical export.
+
 ### Respect personal data
 
 Keep collection purposeful and limited. Product analytics should describe interactions without reconstructing someone's drink history. A future integration or analytics provider needs an explicit decision about what it collects and why; existing local storage is not blanket permission for new collection.
