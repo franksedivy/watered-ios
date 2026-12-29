@@ -20,7 +20,7 @@ nonisolated private let wateredDebugLogger = Logger(
 /// Callers must supply non-personal diagnostics because the message is not redacted.
 nonisolated func wateredLog(_ message: String) {
     #if DEBUG
-    let thread = Thread.isMainThread ? "main" : "background"
-    wateredDebugLogger.debug("[\(thread, privacy: .public)] \(message, privacy: .public)")
+    let thread = Thread.isMainThread ? "🟦 [main]" : "🟪 [background]"
+    wateredDebugLogger.debug("\(thread, privacy: .public) \(message, privacy: .public)")
     #endif
 }
