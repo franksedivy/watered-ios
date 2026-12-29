@@ -118,6 +118,21 @@ jobs:
           CI_RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           mkdir -p "$RUNNER_TEMP/watered-ios-ci"
+          sysctl hw.machine hw.ncpu hw.memsize
+          # Stream samples to Actions even when cancellation prevents artifact upload.
+          (
+            set +e
+            while true; do
+              echo "UI sample +${SECONDS}s $(date -u)"
+              sysctl vm.swapusage kern.memorystatus_vm_pressure_level
+              vm_stat | grep -E 'Pages (free|occupied by compressor)|Pageouts'
+              iostat -c 1
+              ps -A -o %cpu,rss,comm | sort -nr | head -6
+              sleep 30
+            done
+          ) &
+          sampler=$!
+          trap 'kill "$sampler" 2>/dev/null || true' EXIT
           bash Scripts/CI/run-ios-tests.sh 2>&1 |
             tee "$RUNNER_TEMP/watered-ios-ci/runner.log"
 

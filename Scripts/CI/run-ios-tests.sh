@@ -52,11 +52,14 @@ suite="${WATERED_TEST_SUITE:-unit}"
 case "$suite" in
   unit) selection=(-only-testing:WateredTests) ;;
   ui)
+    jq -r --arg id "$simulator_id" '.devices[][] | select(.udid == $id) | .state' \
+      "$results/simulator-devices.json" | sed 's/^/Initial simulator state: /'
     selection=()
     while IFS= read -r journey; do
       selection+=("-only-testing:$journey")
     done < Scripts/CI/ui-smoke.txt
     [[ ${#selection[@]} -eq 9 ]] || { echo 'Expected nine UI journeys.' >&2; exit 1; }
+    selection+=(-showBuildTimingSummary)
     ;;
   *) echo "Unknown test suite: $suite" >&2; exit 64 ;;
 esac
