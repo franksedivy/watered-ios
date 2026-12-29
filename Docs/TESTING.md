@@ -136,8 +136,10 @@ The helper's stub-based checks are safe locally and do not run the app or a simu
 bash Scripts/CI/test-run-ios-tests.sh
 ```
 
-Hosted CI runs `WateredTests` and the [nine UI journeys](../Scripts/CI/ui-smoke.txt)
-in separate jobs. Report their outcomes separately. The [shared plan](../Watered/Watered.xctestplan)
+GitHub Actions runs only `WateredTests` after building the Watch app and extension.
+Run the [nine UI journeys](../Scripts/CI/ui-smoke.txt) locally in Xcode using the
+Watered scheme and test navigator. Verify all nine pass and report the UI results
+separately. Revisit Xcode Cloud after 1.0. The [shared plan](../Watered/Watered.xctestplan)
 still excludes `WateredUITestsLaunchTests`. Only actions available in Release belong
 in smoke coverage. Debug fixtures provide isolated storage, simulated failures
 and Health responses. #138 and #155 remain separate investigations.
