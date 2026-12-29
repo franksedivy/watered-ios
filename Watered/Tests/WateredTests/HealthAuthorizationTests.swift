@@ -15,6 +15,7 @@ struct HealthAuthorizationTests {
         ]
         let controller = HealthAuthorizationController(client: AppleHealthKitClient(store: store))
         await controller.requestAuthorizationFromUserAction()
+        await controller.refreshAuthorization().value
         #expect(store.shared == Set([
             HKQuantityType(.dietaryWater), HKQuantityType(.dietaryCaffeine),
             HKQuantityType(.numberOfAlcoholicBeverages)
@@ -32,8 +33,9 @@ struct HealthAuthorizationTests {
         let store = AuthorizationStoreSpy()
         store.isAvailable = false
         let controller = HealthAuthorizationController(client: AppleHealthKitClient(store: store))
-        controller.refreshAuthorization()
+        await controller.refreshAuthorization().value
         await controller.requestAuthorizationFromUserAction()
+        await controller.refreshAuthorization().value
         #expect(store.requestCount == 0)
         #expect(store.statusCount == 0)
         #expect(controller.requestError == .unavailable)
@@ -42,14 +44,14 @@ struct HealthAuthorizationTests {
 
     // GIVEN write permissions changed after an initial refresh,
     // THEN operation checks and subsequent refresh observe current grants without prompting.
-    @Test func refreshAndOperationCheckObserveRevocationWithoutPrompting() {
+    @Test func refreshAndOperationCheckObserveRevocationWithoutPrompting() async {
         let client = FakeHealthKitClient(statuses: [.water: .authorized, .alcohol: .denied])
         let controller = HealthAuthorizationController(client: client)
-        controller.refreshAuthorization()
+        await controller.refreshAuthorization().value
         client.statuses[.water] = .denied
-        #expect(controller.currentAuthorization(for: .water) == .denied)
+        #expect(await controller.currentAuthorization(for: .water) == .denied)
         client.statuses[.alcohol] = .authorized
-        controller.refreshAuthorization()
+        await controller.refreshAuthorization().value
         #expect(controller.statuses[.alcohol] == .authorized)
         #expect(client.requestCount == 0)
     }
@@ -68,12 +70,14 @@ struct HealthAuthorizationTests {
         for (error, expected) in cases {
             store.error = error
             await controller.requestAuthorizationFromUserAction()
+            await controller.refreshAuthorization().value
             #expect(controller.requestError == expected)
             #expect(controller.statuses[.water] == .authorized)
             #expect(!controller.isRequesting)
         }
         store.error = nil
         await controller.requestAuthorizationFromUserAction()
+        await controller.refreshAuthorization().value
         #expect(controller.requestError == nil)
     }
 
@@ -92,14 +96,57 @@ struct HealthAuthorizationTests {
         #expect(!controller.isRequesting)
     }
 
+    // GIVEN a foreground read held before returning its old grant
+    // WHEN repeated refreshes and a user prompt occur on the main actor
+    // THEN one read stays outstanding and only the post-prompt snapshot is published
+    @Test func stalledRefreshCoalescesAndDiscardsOldGrants() async {
+        let store = AuthorizationStoreSpy()
+        let water = HKQuantityTypeIdentifier.dietaryWater.rawValue
+        store.statuses[water] = .sharingAuthorized
+        store.holdRead = true
+        let controller = HealthAuthorizationController(client: AppleHealthKitClient(store: store))
+        let first = controller.refreshAuthorization()
+        while store.readGate == nil { await Task.yield() }
+        for _ in 0..<50 {
+            #expect(controller.refreshAuthorization() == first)
+        }
+        #expect(store.statusCount == 1)
+        #expect(store.requestCount == 0)
+        await controller.requestAuthorizationFromUserAction()
+        #expect(store.requestCount == 1)
+        #expect(!controller.isRequesting)
+        #expect(controller.statuses.isEmpty)
+        store.statuses[water] = .sharingDenied
+        store.readGate?.resume()
+        await first.value
+        #expect(store.statusCount == 1 + HealthWriteType.allCases.count)
+        #expect(controller.statuses[.water] == .denied)
+    }
+
+    // GIVEN a cancelled permission sheet
+    // WHEN the system returns cancellation and the user tries again
+    // THEN grants refresh and the next explicit request is accepted
+    @Test func cancelledPromptAllowsRetry() async {
+        let store = AuthorizationStoreSpy()
+        store.error = CancellationError()
+        let controller = HealthAuthorizationController(client: AppleHealthKitClient(store: store))
+        await controller.requestAuthorizationFromUserAction()
+        await controller.refreshAuthorization().value
+        #expect(controller.requestError == nil)
+        #expect(controller.statuses[.water] == .notDetermined)
+        store.error = nil
+        await controller.requestAuthorizationFromUserAction()
+        #expect(store.requestCount == 2)
+    }
+
     // GIVEN denied or unavailable Health access for every type,
     // THEN local submission still saves and updates the store without requesting permissions.
     @Test(arguments: [HealthWriteAuthorization.denied, .unavailable])
-    func localLoggingDoesNotNeedHealthAccess(status: HealthWriteAuthorization) throws {
+    func localLoggingDoesNotNeedHealthAccess(status: HealthWriteAuthorization) async throws {
         let client = FakeHealthKitClient(statuses: Dictionary(uniqueKeysWithValues:
             HealthWriteType.allCases.map { ($0, status) }))
         let controller = HealthAuthorizationController(client: client)
-        controller.refreshAuthorization()
+        await controller.refreshAuthorization().value
         let store = WateredStore()
         let handler = DrinkSubmissionHandler(store: store, analytics: NoOpAnalyticsClient())
         let entry = DrinkEntryFixture.make(drinkID: "water", drinkName: "Water",
@@ -124,6 +171,19 @@ private final class AuthorizationStoreSpy: HealthAuthorizationStore {
     var error: Error?
     var shouldSuspend = false
     var continuation: CheckedContinuation<Void, Never>?
+
+    var holdRead = false
+    var readGate: CheckedContinuation<Void, Never>?
+
+    func permissionStatus(for type: HealthWriteType) async -> HKAuthorizationStatus? {
+        guard isAvailable else { return nil }
+        let status = authorizationStatus(for: AppleHealthKitClient.quantityType(for: type))
+        if holdRead {
+            holdRead = false
+            await withCheckedContinuation { readGate = $0 }
+        }
+        return status
+    }
 
     func authorizationStatus(for type: HKObjectType) -> HKAuthorizationStatus {
         statusCount += 1

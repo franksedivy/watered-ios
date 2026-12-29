@@ -100,37 +100,47 @@ struct HealthPermissionReviewButton: View {
     var retryIfGranted = false
     var afterReview: () -> Void = {}
     @State private var isShowingHealthGuidance = false
+    @State private var review: Task<Void, Never>?
     @State private var healthGuidanceMessage = ""
 
     var body: some View {
         Button(authorization.isRequesting ? "Requesting permissions…" : "Review permissions") {
             analytics.track(.appleHealthPermissionsReviewTapped)
-            authorization.refreshAuthorization()
-            let statuses = types.compactMap { authorization.statuses[$0] }
-            if statuses.contains(.notDetermined) {
-                Task {
-                    await authorization.requestAuthorizationFromUserAction()
-                    afterReview()
-                }
-            } else if statuses.allSatisfy({ $0 == .authorized }) && retryIfGranted {
-                afterReview()
-            } else {
-                if statuses.contains(.unavailable) {
-                    healthGuidanceMessage = "Apple Health is unavailable on this device. You can still log drinks in Watered."
-                } else if statuses.contains(.unknown) {
-                    healthGuidanceMessage = "Watered couldn’t determine your permissions. Check Watered’s permissions in the Health app."
-                } else {
-                    healthGuidanceMessage = "Open Health, tap your profile picture, then Apps → Watered to change which data Watered can write."
-                }
-                isShowingHealthGuidance = true
+            guard review == nil else { return }
+            review = Task {
+                defer { review = nil }
+                await reviewPermissions()
             }
         }
         .accessibilityIdentifier("healthReviewPermissions")
-        .disabled(authorization.isRequesting)
+        .disabled(authorization.isRequesting || review != nil)
+        .onDisappear { review?.cancel() }
         .alert("Apple Health permissions", isPresented: $isShowingHealthGuidance) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(healthGuidanceMessage)
+        }
+    }
+
+    private func reviewPermissions() async {
+        await authorization.refreshAuthorization().value
+        guard !Task.isCancelled, !authorization.isRequesting else { return }
+        let statuses = types.compactMap { authorization.statuses[$0] }
+        guard statuses.count == types.count else { return }
+        if statuses.contains(.notDetermined) {
+            await authorization.requestAuthorizationFromUserAction()
+            if !Task.isCancelled { afterReview() }
+        } else if statuses.allSatisfy({ $0 == .authorized }) && retryIfGranted {
+            afterReview()
+        } else {
+            if statuses.contains(.unavailable) {
+                healthGuidanceMessage = "Apple Health is unavailable on this device. You can still log drinks in Watered."
+            } else if statuses.contains(.unknown) {
+                healthGuidanceMessage = "Watered couldn’t determine your permissions. Check Watered’s permissions in the Health app."
+            } else {
+                healthGuidanceMessage = "Open Health, tap your profile picture, then Apps → Watered to change which data Watered can write."
+            }
+            isShowingHealthGuidance = true
         }
     }
 }

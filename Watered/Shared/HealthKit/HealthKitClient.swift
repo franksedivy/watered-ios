@@ -27,6 +27,8 @@ protocol HealthKitClient: AnyObject {
     /// Returns the current write-permission state without prompting or changing app opt-in.
     /// An authorized result does not establish export eligibility or successful sample delivery.
     func authorization(for type: HealthWriteType) -> HealthWriteAuthorization
+    /// Presentation only. System clients must isolate blocking reads from the main actor.
+    func permissionStatus(for type: HealthWriteType) async -> HealthWriteAuthorization
     /// Requests permission to write water, caffeine and alcoholic-beverage quantities, with no read access.
     /// Call only in response to an explicit permission action, never launch, save or retry.
     /// Successful completion does not imply any grant; callers must refresh each type with
@@ -37,6 +39,11 @@ protocol HealthKitClient: AnyObject {
 }
 
 extension HealthKitClient {
+    // In-memory clients can read immediately.
+    func permissionStatus(for type: HealthWriteType) async -> HealthWriteAuthorization {
+        authorization(for: type)
+    }
+
     var queueOwner: HealthQueueOwner { .isolated }
     func prepareQueueOwner() async throws {}
 }

@@ -4,8 +4,18 @@ import HealthKit
 @MainActor
 protocol HealthAuthorizationStore: AnyObject {
     var isAvailable: Bool { get }
+    func availableForRequest() async -> Bool
+    func permissionStatus(for type: HealthWriteType) async -> HKAuthorizationStatus?
     func authorizationStatus(for type: HKObjectType) -> HKAuthorizationStatus
     func requestAuthorization(toShare: Set<HKSampleType>, read: Set<HKObjectType>) async throws
+}
+
+extension HealthAuthorizationStore {
+    func availableForRequest() async -> Bool { isAvailable }
+    func permissionStatus(for type: HealthWriteType) async -> HKAuthorizationStatus? {
+        guard isAvailable else { return nil }
+        return authorizationStatus(for: AppleHealthKitClient.quantityType(for: type))
+    }
 }
 
 @MainActor
@@ -37,13 +47,22 @@ private final class AppleHealthAuthorizationStore: HealthAuthorizationStore, Hea
         #endif
     }
 
+    @concurrent func availableForRequest() async -> Bool {
+        HKHealthStore.isHealthDataAvailable()
+    }
+
+    @concurrent func permissionStatus(for type: HealthWriteType) async -> HKAuthorizationStatus? {
+        guard HKHealthStore.isHealthDataAvailable() else { return nil }
+        return store.authorizationStatus(for: AppleHealthKitClient.quantityType(for: type))
+    }
+
     var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
     func authorizationStatus(for type: HKObjectType) -> HKAuthorizationStatus {
         store.authorizationStatus(for: type)
     }
 
-    func requestAuthorization(toShare: Set<HKSampleType>, read: Set<HKObjectType>) async throws {
+    @concurrent func requestAuthorization(toShare: Set<HKSampleType>, read: Set<HKObjectType>) async throws {
         try await store.requestAuthorization(toShare: toShare, read: read)
     }
 }
@@ -95,7 +114,16 @@ final class AppleHealthKitClient: HealthExportClient {
 
     func authorization(for type: HealthWriteType) -> HealthWriteAuthorization {
         guard store.isAvailable else { return .unavailable }
-        switch store.authorizationStatus(for: Self.quantityType(for: type)) {
+        return Self.map(store.authorizationStatus(for: Self.quantityType(for: type)))
+    }
+
+    func permissionStatus(for type: HealthWriteType) async -> HealthWriteAuthorization {
+        guard let status = await store.permissionStatus(for: type) else { return .unavailable }
+        return Self.map(status)
+    }
+
+    private static func map(_ status: HKAuthorizationStatus) -> HealthWriteAuthorization {
+        switch status {
         case .notDetermined: return .notDetermined
         case .sharingAuthorized: return .authorized
         case .sharingDenied: return .denied
@@ -104,16 +132,18 @@ final class AppleHealthKitClient: HealthExportClient {
     }
 
     func requestWriteAuthorization() async throws {
-        guard store.isAvailable else { throw HealthAuthorizationError.unavailable }
         guard !isRequesting else { throw HealthAuthorizationError.requestInProgress }
         isRequesting = true
         defer { isRequesting = false }
         do {
+            guard await store.availableForRequest() else { throw HealthAuthorizationError.unavailable }
+            try Task.checkCancellation()
             try await store.requestAuthorization(
                 toShare: Set(HealthWriteType.allCases.map { Self.quantityType(for: $0) }),
                 read: []
             )
         } catch {
+            if error is CancellationError || error is HealthAuthorizationError { throw error }
             let failure = error as NSError
             if failure.domain == HKErrorDomain {
                 switch failure.code {

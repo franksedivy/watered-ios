@@ -22,37 +22,55 @@ final class HealthAuthorizationController {
         }
     }
 
-    /// Refresh on foreground entry; this can never display a permission sheet.
-    func refreshAuthorization() {
-        statuses = Dictionary(uniqueKeysWithValues: HealthWriteType.allCases.map {
-            ($0, client.authorization(for: $0))
-        })
-    }
+    @ObservationIgnored private var refresh: Task<Void, Never>?
+    @ObservationIgnored private var needsFreshRead = false
 
-    /// Reads current permission and updates this type's presentation state without prompting.
-    /// Export operations use fresh client checks, not this controller's cached presentation state.
-    /// A grant alone never enables sync or makes a historical entry eligible.
-    func currentAuthorization(for type: HealthWriteType) -> HealthWriteAuthorization {
-        let status = client.authorization(for: type)
-        statuses[type] = status
-        return status
-    }
-
-    /// Requests permission from an explicit user action; overlapping calls return without prompting.
-    /// Refreshes per-type status after success or failure and exposes a sanitized request error.
-    func requestAuthorizationFromUserAction() async {
-        guard !isRequesting else { return }
-        isRequesting = true
-        requestError = nil
-        defer {
-            refreshAuthorization()
-            isRequesting = false
+    /// Share a single pass across foreground events and screens. A prompt invalidates
+    /// the pass, even when the underlying synchronous lookup cannot be cancelled.
+    @discardableResult
+    func refreshAuthorization() -> Task<Void, Never> {
+        if let refresh { return refresh }
+        let task = Task {
+            defer { refresh = nil }
+            while !isRequesting {
+                needsFreshRead = false
+                var snapshot: [HealthWriteType: HealthWriteAuthorization] = [:]
+                for type in HealthWriteType.allCases {
+                    snapshot[type] = await client.permissionStatus(for: type)
+                    if needsFreshRead { break }
+                }
+                if !needsFreshRead {
+                    statuses = snapshot
+                    return
+                }
+            }
         }
+        refresh = task
+        return task
+    }
+
+    /// The Watch diagnostic probe also shares the bounded presentation lookup.
+    func currentAuthorization(for type: HealthWriteType) async -> HealthWriteAuthorization {
+        await refreshAuthorization().value
+        return statuses[type] ?? .unknown
+    }
+
+    /// Only a user action can request permission. Refresh even on failure, without
+    /// keeping the prompt busy while a system status read is outstanding.
+    func requestAuthorizationFromUserAction() async {
+        guard !isRequesting, !Task.isCancelled else { return }
+        isRequesting = true
+        needsFreshRead = true
+        statuses = [:]
+        requestError = nil
         do {
             try await client.requestWriteAuthorization()
+        } catch is CancellationError {
+            // Dismissal is not a permission failure.
         } catch {
             requestError = error as? HealthAuthorizationError ?? .requestFailed
         }
-        // Completion means the request finished, not that any individual type was granted.
+        isRequesting = false
+        refreshAuthorization()
     }
 }
