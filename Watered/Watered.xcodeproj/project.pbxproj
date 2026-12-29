@@ -233,14 +233,9 @@
 		240B0000000000000000000B /* Exceptions for "Tests" folder in "WateredUITests" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				"WateredUITests/AddDrinkAlcoholUITests.swift",
-				"WateredUITests/AddDrinkCategoryUITests.swift",
-				"WateredUITests/AddDrinkDisplayUnitUITests.swift",
-				"WateredUITests/AddDrinkFailureUITests.swift",
-				"WateredUITests/AddDrinkOtherUITests.swift",
+				"WateredUITests/AddDrinkUITests.swift",
 				"WateredUITests/HealthSyncUITests.swift",
 				"WateredUITests/ProfileUITests.swift",
-				"WateredUITests/StatsDrinkEntryDetailUITests.swift",
 				"WateredUITests/WateredUITests.swift",
 				"WateredUITests/WateredUITestsLaunchTests.swift",
 			);
@@ -249,14 +244,9 @@
 		240B0000000000000000000C /* Exceptions for "Tests" folder in "WateredTests" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				"WateredUITests/AddDrinkAlcoholUITests.swift",
-				"WateredUITests/AddDrinkCategoryUITests.swift",
-				"WateredUITests/AddDrinkDisplayUnitUITests.swift",
-				"WateredUITests/AddDrinkFailureUITests.swift",
-				"WateredUITests/AddDrinkOtherUITests.swift",
+				"WateredUITests/AddDrinkUITests.swift",
 				"WateredUITests/HealthSyncUITests.swift",
 				"WateredUITests/ProfileUITests.swift",
-				"WateredUITests/StatsDrinkEntryDetailUITests.swift",
 				"WateredUITests/WateredUITests.swift",
 				"WateredUITests/WateredUITestsLaunchTests.swift",
 			);
