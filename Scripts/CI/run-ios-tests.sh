@@ -52,11 +52,6 @@ suite="${WATERED_TEST_SUITE:-unit}"
 case "$suite" in
   unit) selection=(-only-testing:WateredTests) ;;
   ui)
-    # Start the selected simulator while Xcode compiles the UI test bundle.
-    if jq -e --arg id "$simulator_id" 'any(.devices[][]; .udid == $id and .state == "Shutdown")' \
-      "$results/simulator-devices.json" > /dev/null; then
-      xcrun simctl boot "$simulator_id"
-    fi
     selection=()
     while IFS= read -r journey; do
       selection+=("-only-testing:$journey")
