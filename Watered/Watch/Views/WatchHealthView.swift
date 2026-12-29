@@ -107,7 +107,10 @@ struct WatchHealthView: View {
                 Text(sample.loggedAt.formatted(date: .abbreviated, time: .shortened))
                     .font(.caption2).foregroundStyle(.secondary)
             } else {
-                Text(type).font(.headline)
+                Text(item.drinkName ?? type).font(.headline)
+                if let date = item.noticeLoggedAt {
+                    Text(date.formatted(date: .abbreviated, time: .shortened)).font(.caption2)
+                }
             }
             Text(item.message).font(.footnote)
             if item.canRetry {

@@ -24,6 +24,7 @@ nonisolated enum AnalyticsEvent: Equatable {
     /// Profile successfully changed sync from off to on. No permission or Health properties.
     /// Counts enablement actions, not unique people or successful Health exports.
     case appleHealthSyncEnabled
+    case appleHealthDeletionNoticeFallback
 
     /// An explicit enable or retry activated the daily routine. No permission or schedule properties.
     case dailyRemindersEnabled

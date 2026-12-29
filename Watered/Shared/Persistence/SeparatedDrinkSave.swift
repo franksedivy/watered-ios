@@ -54,6 +54,20 @@ enum SeparatedDrinkSave {
             wateredLog("Separate-store save rejected: duplicate drink.")
             throw DrinkEntryPersistence.SaveError.duplicateEntry
         }
+        if client.queueOwner == .unavailable {
+            try DrinkEntryPersistence.save(entry, in: historyContext, beforeSave: { try beforeCommit(.saveDrink) })
+            // Only the original installation can see this notice after its identity resolves.
+            do {
+                let context = ModelContext(health)
+                context.autosaveEnabled = false
+                if let preference = try context.fetch(FetchDescriptor<PersistentHealthSyncPreference>()).first,
+                   preference.isEnabled, let ownerID = preference.ownerID {
+                    context.insert(PersistentHealthExport(skipped: entry, ownerID: ownerID))
+                    try context.save()
+                }
+            } catch { wateredLog("Could not record skipped Health sync.") }
+            return .saved
+        }
         // Settle previously interrupted saves before staging any new work.
         try recover(history: history, health: health, historyPolicy: historyPolicy)
         let local = ModelContext(health)

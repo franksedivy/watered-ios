@@ -24,7 +24,7 @@ struct LearnView: View {
 
     /// Requests deletion by entry UUID; errors are presented by the detail screen.
     let onDeleteDrink: (UUID) throws -> Void
-    var needsHealthCleanupNotice: (UUID) throws -> Bool = { _ in false }
+    var needsHealthCleanupNotice: (UUID) -> HealthDeletionNotice = { _ in .none }
 
     @Environment(\.modelContext) private var modelContext
     @Environment(AppStores.self) private var appStores: AppStores?
@@ -86,8 +86,8 @@ struct LearnView: View {
                                         entry: entry,
                                         displayUnit: displayUnit,
                                         onDeleteDrink: onDeleteDrink,
-                                        needsHealthCleanupNotice: { try needsHealthCleanupNotice(entry.id) },
-                                        healthIssues: { issues[entry.id] ?? [:] }
+                                        needsHealthCleanupNotice: { needsHealthCleanupNotice(entry.id) },
+                                        healthIssues: { issues[entry.id] }
                                     )
                                 } label: {
                                     HStack {

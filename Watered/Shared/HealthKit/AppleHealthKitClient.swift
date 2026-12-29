@@ -68,14 +68,29 @@ final class AppleHealthKitClient: HealthExportClient {
 
     private(set) var queueOwner: HealthQueueOwner = .isolated
 
+    private var ownerTask: Task<Void, Error>?
+
     init() {
         store = AppleHealthAuthorizationStore()
         queueOwner = .unavailable
+        startOwnerLookup()
+    }
+
+    /// Launch and worker activation share one lookup. A failed lookup can be retried.
+    private func startOwnerLookup() {
+        ownerTask = Task { [weak self] in
+            defer { self?.ownerTask = nil }
+            let owner = try await HealthQueueOwner.load()
+            self?.queueOwner = owner
+        }
     }
 
     func prepareQueueOwner() async throws {
-        if queueOwner == .unavailable { queueOwner = try await HealthQueueOwner.load() }
+        guard queueOwner == .unavailable else { return }
+        if ownerTask == nil { startOwnerLookup() }
+        try await ownerTask?.value
     }
+
     init(store: any HealthAuthorizationStore) { self.store = store }
 
     func authorization(for type: HealthWriteType) -> HealthWriteAuthorization {

@@ -6,6 +6,9 @@ import Testing
 /// Verifies presentation boundaries using synthetic records and an isolated store.
 @MainActor
 struct HealthExportStatusTests {
+    // GIVEN mixed upload and cleanup states
+    // WHEN Stats and Syncing issues refresh across preference and job changes
+    // THEN Stats flags affected uploads and the issue list groups actionable failures by drink
     @Test func statsShowsOnlyAffectedDrinksAndUploadTypes() throws {
         let schema = Schema([PersistentHealthExport.self, PersistentHealthSyncPreference.self])
         let container = try ModelContainer(for: schema, configurations: ModelConfiguration(
@@ -27,11 +30,21 @@ struct HealthExportStatusTests {
         insert(water, .alcohol, "invalid")
         insert(UUID(), .water, "pending")
         insert(UUID(), .water, "inFlight")
-        insert(UUID(), .water, "authorizationBlocked", operation: "delete")
+        for status in ["pending", "inFlight", "succeeded", "userResolved"] {
+            insert(UUID(), .water, status, failure: status == "pending" ? nil : "temporary", operation: "delete")
+        }
+        let blocked = UUID()
+        for (type, status) in zip(HealthWriteType.allCases, ["invalid", "authorizationBlocked", "removalUnconfirmed"]) {
+            insert(blocked, type, status, operation: "delete")
+        }
+        let retry = UUID()
+        insert(retry, .water, "pending", failure: "temporary", operation: "delete")
         try context.save()
         let issues = HealthIssueRecords()
         try issues.refresh(in: ModelContext(container))
-        #expect(issues.unreadCount == 3)
+        #expect(issues.unreadCount == 4)
+        #expect(issues.records.filter { $0.entryID == blocked }.count == 3)
+        #expect(issues.records.contains { $0.entryID == retry && $0.canRetry })
         let initial = issues.records
         try issues.refresh(in: ModelContext(container))
         #expect(issues.records == initial)
@@ -48,7 +61,7 @@ struct HealthExportStatusTests {
         let resolved = try DrinkHealthIssue.read(from: container)
         #expect(resolved[coffee] == nil)
         try issues.refresh(in: ModelContext(container))
-        #expect(issues.unreadCount == 2)
+        #expect(issues.unreadCount == 3)
         #expect(!issues.records.contains { $0.entryID == coffee })
     }
 
@@ -77,22 +90,6 @@ struct HealthExportStatusTests {
         #expect(water.message(enabled: false).contains("Retry paused: 1"))
         #expect(water.message(enabled: true).contains("Waiting to retry: 1"))
         #expect(HealthExportStatus(records: records, type: .alcohol).message(enabled: true) == "No eligible exports")
-    }
-
-    @Test func ordinaryDeletionsStayOutOfSyncIssues() {
-        let job = PersistentHealthExport(entryID: UUID(), type: .water, payload: nil)
-        job.operation = "delete"
-        #expect(!DrinkHealthIssue.requiresReview(job))
-        job.failureCategory = "temporary"
-        #expect(DrinkHealthIssue.requiresReview(job))
-        for status in ["inFlight", "succeeded", "userResolved"] {
-            job.status = status
-            #expect(!DrinkHealthIssue.requiresReview(job))
-        }
-        for status in ["invalid", "authorizationBlocked", "removalUnconfirmed"] {
-            job.status = status
-            #expect(DrinkHealthIssue.requiresReview(job))
-        }
     }
 
     // GIVEN repeated on/off preference actions with unavailable Health types,
@@ -176,7 +173,7 @@ struct HealthExportStatusTests {
 
 /// Captures typed interaction events in tests; no logger or production transport is involved.
 @MainActor
-private final class HealthPreferenceAnalyticsRecorder: AnalyticsClient {
+final class HealthPreferenceAnalyticsRecorder: AnalyticsClient {
     var events: [AnalyticsEvent] = []
     var onTrack: (() -> Void)?
 

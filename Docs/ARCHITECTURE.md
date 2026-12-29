@@ -474,7 +474,7 @@ request keeps the whole processing pass unsuccessful. Idle checks, permission
 checks and manual dismissal leave the timestamp alone. Existing stores start
 without a timestamp. This records local HealthKit activity only.
 
-Each type persists its own deletion acknowledgement. The split-store worker can retire completed local jobs independently of the history marker. The legacy combined-store path uses `purgeCompletedDeletions` to remove both together. Profile → Apple Health → **Syncing issues** appears only for upload problems or failed, blocked or unconfirmed removals. The Apple Health and Syncing issues badges count distinct drinks with unread issues.
+Each type persists its own deletion acknowledgement. The split-store worker can retire completed local jobs independently of the history marker. The legacy combined-store path uses `purgeCompletedDeletions` to remove both together. Profile → Apple Health → **Syncing issues** appears for upload problems, skipped exports or failed, blocked or unconfirmed removals. The Apple Health and Syncing issues badges count distinct drinks with unread issues.
 After a visit the Profile badge clears and Syncing issues shows the unresolved drink count in grey. New issues restore the red unread count on both rows.
 Opening Syncing issues marks the displayed entry/type operations as seen in the local
 Health store. **Review permissions** uses the existing permission flow. **Try again**
@@ -482,10 +482,21 @@ bypasses backoff for the selected drink. Repeated temporary failures offer **Dis
 alongside retry. Dismissal hides only the displayed problems from this device’s
 badges, list and Stats. It leaves the worker, permission, retry deadlines and
 acknowledgements unchanged. A new permission problem, different quantity or later
-removal can flag the same drink again. Stats marks affected visible drinks with `heart.slash.fill` and lists the affected types in drink detail. Individual/reset confirmations mention Health only
-when the selected drinks have eligible or possibly-written records, independently of
-the current switch. Queued work is included because it can finish while confirmation
-is open. Physical ownership and lifecycle checks remain required.
+removal can flag the same drink again. Exhausting automatic removal attempts also
+creates a fresh warning, even if the temporary failure was dismissed.
+
+Both apps start loading installation identity asynchronously when the real Health
+client is created. If identity is still unavailable, logging commits history without
+creating an upload. With a previously enabled, installation-bound preference, Watered
+then tries to save a local notice without a sample. Only the matching installation can
+display it once identity resolves. Dismissing it removes the notice. Later permission
+or identity changes cannot trigger a backfill.
+
+Stats marks affected drinks with `heart.slash.fill`. Detail shows the affected types or
+a drink-level explanation for skipped exports. Deletion confirmations check selected
+records owned by this installation, including queued uploads that may finish during
+confirmation. If the lookup fails, the confirmation asks the user to check Apple Health.
+Actual history deletion errors still surface separately.
 
 `HealthSyncView` shows the persisted switch and final Privacy & information row
 while disabled. Enabling reveals per-type permissions and, in Debug only, an Export status link. `HealthExportStatusView` owns the

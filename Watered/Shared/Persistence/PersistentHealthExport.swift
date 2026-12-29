@@ -14,6 +14,7 @@ final class PersistentHealthExport {
     var payload: Data?
     var policyVersion: String
     var syncVersion: Int = 1
+    /// A presentation-only notice never enters either queue.
     /// Current work: `upload`, or `delete` when a possibly written sample needs cleanup.
     var operation: String = "upload"
     /// Local badge state. Retries reuse this operation, but cleanup after upload is a new issue.
@@ -32,9 +33,24 @@ final class PersistentHealthExport {
     var failureCategory: String?
     /// Set durably before I/O; failure or missing acknowledgement never proves absence.
     var mayHaveWritten: Bool = false
-    /// Retained only with cleanup work when local history may be purged first.
+    /// Local display facts for cleanup or a skipped export without a sample.
     var cleanupDrinkName: String?
     var cleanupVolumeML: Double?
+    var noticeLoggedAt: Date?
+
+    /// Presentation only. No sample, type or permission is inferred when ownership is unknown.
+    init(skipped entry: DrinkEntry, ownerID: UUID) {
+        identity = "skipped." + entry.id.uuidString
+        entryID = entry.id
+        self.ownerID = ownerID
+        typeID = ""
+        policyVersion = HealthSampleMapping.policyVersion
+        operation = "notice"
+        status = "skipped"
+        cleanupDrinkName = entry.displayName
+        cleanupVolumeML = VolumeCalculation.baseValue(from: entry.amount.volume)
+        noticeLoggedAt = entry.loggedAt
+    }
 
     /// Copies every stored field for the one-time store split, without remapping or saving.
     /// - Parameter record: The original persisted row, including incomplete or hidden facts.
@@ -56,6 +72,7 @@ final class PersistentHealthExport {
         self.mayHaveWritten = record.mayHaveWritten
         self.cleanupDrinkName = record.cleanupDrinkName
         self.cleanupVolumeML = record.cleanupVolumeML
+        self.noticeLoggedAt = record.noticeLoggedAt
     }
 
     /// Creates an upload record with stable identity and the current mapping policy version.

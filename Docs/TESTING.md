@@ -653,6 +653,20 @@ checks passed. The CI workflow, runner guard and test plan are unchanged; hosted
 still selects only `WateredTests`. This local UI pass is not a full app suite,
 physical-device authorization test, VoiceOver assessment or Release signing check.
 
+### Device-owned Health regression checks (#264)
+
+- Use the existing deletion notice scenario for owned, unrelated and unavailable
+  work. Only a failed lookup emits `apple_health_deletion_notice_fallback`.
+  Verify the confirmation remains cancellable and a failed history write still reports an error.
+- Exercise the same rolled-back identity through import and explicit resubmission.
+  Only the new local commit can capture eligibility. A delayed installation lookup
+  must leave a dismissible notice with no retry or sample for the original owner.
+- Check removal before, at and after the visibility boundary. Verify that dismissing
+  a temporary failure leaves retries active and exhaustion restores the unread badge.
+- Use the existing Health UI journeys for badge changes and permission review.
+  Confirm propagation separately on a signed pair, since a local acknowledgement
+  cannot establish when Apple Health on the other device displays the sample.
+
 ### Sync enablement analytics (#111)
 
 Frank approved the property-free `apple_health_sync_enabled` event on 24 November

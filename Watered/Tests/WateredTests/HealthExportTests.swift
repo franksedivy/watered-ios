@@ -529,7 +529,8 @@ struct HealthExportTests {
     #endif
 
     // GIVEN selected drinks with local-only, queued, invalid or possibly-written export state,
-    // THEN deletion wording follows those selected records independently of the sync switch or unrelated cleanup.
+    // WHEN confirmation reads the local queue or the lookup fails
+    // THEN wording reflects only owned work and only the fallback emits an event
     @Test func deletionNoticeFollowsSelectedExportStateAcrossSwitchChanges() throws {
         let container = try container()
         let client = TestExportClient()
@@ -541,8 +542,16 @@ struct HealthExportTests {
         func notice(_ ids: Set<UUID>) throws -> Bool {
             try HealthExportPersistence.needsCleanupNotice(for: ids, in: ModelContext(container))
         }
-        #expect(try !notice([localOnly.id])) // switch on cannot backfill this drink
-        #expect(try notice([eligible.id])) // queued work may finish during confirmation
+        let analytics = HealthPreferenceAnalyticsRecorder()
+        #expect(HealthDeletionNotice.resolve(analytics: analytics) { try notice([localOnly.id]) } == .none)
+        #expect(HealthDeletionNotice.resolve(analytics: analytics) { try notice([eligible.id]) } == .cleanup)
+        #expect(try !HealthExportPersistence.needsCleanupNotice(
+            for: [eligible.id], in: ModelContext(container), owner: .installation(UUID())))
+        #expect(analytics.events.isEmpty)
+        #expect(HealthDeletionNotice.resolve(analytics: analytics) {
+            throw HealthQueueOwner.Failure.unavailable
+        } == .unavailable)
+        #expect(analytics.events == [.appleHealthDeletionNoticeFallback])
         try enable(container, false)
         #expect(try !notice([localOnly.id]))
         #expect(try notice([eligible.id]))
@@ -605,6 +614,9 @@ struct HealthExportTests {
     }
 
     #if DEBUG
+    // GIVEN Watch, companion and unrelated source identifiers
+    // WHEN the probe checks deletion ownership
+    // THEN only exact configured Watered sources qualify
     @Test func watchProbeRequiresAnExactWateredSourceForCleanup() {
         for id in ["watch", "phone"] {
             #expect(HealthProbeSample.permitsDeletion(sourceID: id, appID: "watch", companionID: "phone"))
@@ -616,6 +628,9 @@ struct HealthExportTests {
         #expect(!HealthProbeSample.permitsDeletion(sourceID: "phone", appID: nil, companionID: "phone"))
     }
 
+    // GIVEN a saved probe with a stable identifier and time
+    // WHEN verification builds the diagnostic queries
+    // THEN each predicate restricts only its intended fields
     @Test func watchProbeSeparatesVerificationPredicates() {
         let sample = HealthProbeSample(type: .water, date: date)
         let source = ExportSystemStore().appSourcePredicate
@@ -630,24 +645,22 @@ struct HealthExportTests {
             NSCompoundPredicate(andPredicateWithSubpredicates: [source, identity])))
     }
 
-    @Test func previousWatchProbeSamplesRemainAvailableForCleanup() throws {
-        let current = HealthProbeSample(type: .water, date: date)
-        let data = try JSONEncoder().encode(current)
-        let restored = try JSONDecoder().decode(HealthProbeSample.self, from: data)
-        #expect(restored.session == HealthProbeSample.currentSession)
-        var old = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        old.removeValue(forKey: "session")
-        let previous = try JSONDecoder().decode(HealthProbeSample.self,
-            from: JSONSerialization.data(withJSONObject: old))
-        #expect(previous.session == nil)
-        #expect(previous.target == current.target)
-    }
-
+    // GIVEN current and legacy probe records for each type
+    // WHEN the Watch restores and verifies samples
+    // THEN only one exact match retains the original cleanup identity
     @Test func watchProbeRetainsOnlyItsOwnCleanupIdentityAcrossRestart() throws {
         for type in HealthWriteType.allCases {
             let original = HealthProbeSample(type: type, date: date)
             let sample = try original.specification()
-            let restored = try JSONDecoder().decode(HealthProbeSample.self, from: JSONEncoder().encode(original))
+            let data = try JSONEncoder().encode(original)
+            let restored = try JSONDecoder().decode(HealthProbeSample.self, from: data)
+            #expect(restored.session == HealthProbeSample.currentSession)
+            var legacy = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            legacy.removeValue(forKey: "session")
+            let previous = try JSONDecoder().decode(HealthProbeSample.self,
+                from: JSONSerialization.data(withJSONObject: legacy))
+            #expect(previous.session == nil)
+            #expect(previous.target == original.target)
             #expect(restored.target.isValid)
             #expect(restored.target.syncIdentifier == sample.syncIdentifier)
             #expect(restored.target != HealthProbeSample(type: type, date: date).target)

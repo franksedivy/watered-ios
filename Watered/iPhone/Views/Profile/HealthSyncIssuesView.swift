@@ -68,7 +68,7 @@ struct HealthSyncIssuesView: View {
     }
 
     private func issueRow(_ jobs: [HealthIssueRecords.Item], entry: DrinkEntry?) -> some View {
-        let date = entry?.loggedAt ?? jobs.compactMap { $0.sample?.loggedAt }.first
+        let date = entry?.loggedAt ?? jobs.compactMap { $0.sample?.loggedAt ?? $0.noticeLoggedAt }.first
         let name = entry?.displayName ?? jobs.compactMap(\.drinkName).first
         let volume = entry?.amount.volume ?? jobs.compactMap(\.volumeML).first.map {
             Measurement(value: $0, unit: UnitVolume.milliliters)

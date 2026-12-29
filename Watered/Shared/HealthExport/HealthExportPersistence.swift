@@ -66,10 +66,11 @@ enum HealthExportPersistence {
 
     /// Include queued uploads: they may finish while the confirmation is open.
     /// Entries without eligible or possible writes need only local-deletion wording.
-    static func needsCleanupNotice(for entryIDs: Set<UUID>, in context: ModelContext) throws -> Bool {
+    static func needsCleanupNotice(for entryIDs: Set<UUID>, in context: ModelContext,
+                                   owner: HealthQueueOwner = .isolated) throws -> Bool {
         guard !entryIDs.isEmpty else { return false }
         return try context.fetch(FetchDescriptor<PersistentHealthExport>()).contains {
-            entryIDs.contains($0.entryID) && ($0.mayHaveWritten ||
+            owner.owns($0.ownerID) && entryIDs.contains($0.entryID) && ($0.mayHaveWritten ||
                 ($0.operation == "upload" && ["pending", "inFlight", "authorizationBlocked"].contains($0.status)))
         }
     }

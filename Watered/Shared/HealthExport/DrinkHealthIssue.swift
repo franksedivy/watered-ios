@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 import Observation
 
-/// Only previously eligible uploads can signal a problem on a visible drink.
+/// Per-type upload problems or a drink-level notice when eligibility could not be established.
 enum DrinkHealthIssue: Equatable {
     case permission, failed, retrying, paused
 
@@ -15,6 +15,9 @@ enum DrinkHealthIssue: Equatable {
         }
     }
 
+    static let skippedMessage = "Watered couldn’t verify Apple Health sync when this drink was logged. It won’t be sent automatically."
+
+    /// An empty type map represents a skipped drink with no known eligible types.
     typealias ByDrink = [UUID: [HealthWriteType: DrinkHealthIssue]]
 
     /// Read committed local work once for the list and its open detail page.
@@ -24,6 +27,7 @@ enum DrinkHealthIssue: Equatable {
         let jobs = try context.fetch(FetchDescriptor<PersistentHealthExport>(predicate: uploadIssuePredicate))
         var issues = ByDrink()
         for job in jobs where owner.owns(job.ownerID) && job.dismissedIssueKey != issueKey(job) {
+            if job.operation == "notice" { issues[job.entryID] = [:]; continue }
             guard let type = HealthWriteType(rawValue: job.typeID),
                   let issue = uploadIssue(job, enabled: enabled) else { continue }
             issues[job.entryID, default: [:]][type] = issue
@@ -32,7 +36,7 @@ enum DrinkHealthIssue: Equatable {
     }
 
     static let uploadIssuePredicate = #Predicate<PersistentHealthExport> {
-        $0.operation == "upload" && ($0.status == "invalid" || $0.status == "authorizationBlocked" ||
+        $0.operation == "notice" || $0.operation == "upload" && ($0.status == "invalid" || $0.status == "authorizationBlocked" ||
             ($0.status == "pending" && $0.failureCategory != nil))
     }
 
@@ -40,7 +44,7 @@ enum DrinkHealthIssue: Equatable {
     /// a subsequent deletion can still require different action for the same type.
     static func issueKey(_ job: PersistentHealthExport) -> String {
         switch job.status {
-        case "authorizationBlocked", "invalid": return job.operation + "." + job.status
+        case "authorizationBlocked", "invalid", "removalUnconfirmed": return job.operation + "." + job.status
         default: return job.operation
         }
     }
@@ -73,6 +77,7 @@ final class HealthIssueRecords {
         let entryID: UUID
         let typeID: String
         let sample: HealthSampleSpecification?
+        let noticeLoggedAt: Date?
         let drinkName: String?
         let volumeML: Double?
         let unread: Bool
@@ -110,7 +115,7 @@ final class HealthIssueRecords {
             let canRetry = (job.status == "pending" && (job.operation == "delete" || enabled))
                 || (job.cleanupOutcome == .unconfirmed && job.failureCategory == "unconfirmedRemoval")
             return Item(identity: job.identity, entryID: job.entryID, typeID: job.typeID,
-                 sample: job.cleanupSample,
+                 sample: job.cleanupSample, noticeLoggedAt: job.noticeLoggedAt,
                  drinkName: job.cleanupDrinkName, volumeML: job.cleanupVolumeML,
                  unread: job.seenIssueOperation != DrinkHealthIssue.issueKey(job),
                  key: DrinkHealthIssue.issueKey(job),
@@ -134,8 +139,12 @@ final class HealthIssueRecords {
             predicate: #Predicate { ids.contains($0.identity) }))
         for job in jobs where owner.owns(job.ownerID) {
             let key = DrinkHealthIssue.issueKey(job)
-            guard items.contains(where: { $0.identity == job.identity && $0.key == key }),
-                  DrinkHealthIssue.requiresReview(job) ||
+            guard items.contains(where: { $0.identity == job.identity && $0.key == key }) else { continue }
+            if job.operation == "notice" {
+                context.delete(job)
+                continue
+            }
+            guard DrinkHealthIssue.requiresReview(job) ||
                     DrinkHealthIssue.uploadIssue(job, enabled: true) != nil else { continue }
             job.dismissedIssueKey = key
         }
@@ -144,6 +153,7 @@ final class HealthIssueRecords {
     }
 
     private func message(for job: PersistentHealthExport, enabled: Bool) -> String {
+        if job.operation == "notice" { return DrinkHealthIssue.skippedMessage }
         let type = HealthWriteType(rawValue: job.typeID)?.displayName.lowercased() ?? "this estimate"
         if job.status == "authorizationBlocked" {
             return job.operation == "delete"

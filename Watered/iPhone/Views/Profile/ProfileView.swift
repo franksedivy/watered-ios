@@ -67,8 +67,8 @@ struct ProfileView: View {
 
     /// Requests history deletion; nil hides the control and a thrown error presents feedback.
     var onDeleteAllDrinks: (() throws -> Void)? = nil
-    var needsHealthCleanupNoticeForReset: () throws -> Bool = { false }
-    @State private var showsHealthCleanupNotice = false
+    var needsHealthCleanupNoticeForReset: () -> HealthDeletionNotice = { .none }
+    @State private var deletionNotice = HealthDeletionNotice.none
     /// Controls confirmation before deleting the entire drink history.
     @State private var isConfirmingDrinkReset = false
     
@@ -181,10 +181,8 @@ struct ProfileView: View {
                         }
                         if let deleteAllDrinks = onDeleteAllDrinks {
                             Button("Delete all drinks", role: .destructive) {
-                                do {
-                                    showsHealthCleanupNotice = try needsHealthCleanupNoticeForReset()
-                                    isConfirmingDrinkReset = true
-                                } catch { isShowingDrinkResetError = true }
+                                deletionNotice = needsHealthCleanupNoticeForReset()
+                                isConfirmingDrinkReset = true
                             }
                             .accessibilityIdentifier("deleteAllDrinksButton")
                             .confirmationDialog(
@@ -205,7 +203,9 @@ struct ProfileView: View {
                         
                                 Button("Cancel", role: .cancel) {}
                             } message: {
-                                if showsHealthCleanupNotice {
+                                if deletionNotice == .unavailable {
+                                    Text("This removes all drinks from Watered. Watered couldn’t check sync status. Check Apple Health for any remaining samples. Your settings and goal history stay unchanged. This cannot be undone.")
+                                } else if deletionNotice == .cleanup {
                                     Text("This removes all drinks from Watered. Apple Health cleanup may finish later if permission is unavailable. Your settings and goal history stay unchanged. This cannot be undone.")
                                 } else {
                                     Text("This removes all drinks from Watered. Your settings and goal history stay unchanged. This cannot be undone.")

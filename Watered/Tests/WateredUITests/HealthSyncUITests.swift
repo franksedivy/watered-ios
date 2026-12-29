@@ -108,7 +108,9 @@ final class HealthSyncUITests: XCTestCase {
         XCTAssertEqual(app.switches["healthSyncToggle"].value as? String, "1")
     }
 
-    /// Navigate from the history-backed Profile to the local Health acknowledgement without retrying.
+    // GIVEN one acknowledged water export
+    // WHEN the user opens Apple Health and its Debug status
+    // THEN only water is sent and the issues link is absent
     @MainActor
     func testFirstOpenShowsOnlyAcknowledgedWater() {
         let app = openHealth("waterSent")
@@ -122,6 +124,7 @@ final class HealthSyncUITests: XCTestCase {
     }
 
     // GIVEN retryable water, acknowledged caffeine and invalid alcohol in an isolated fixture,
+    // WHEN the user checks the issue count and retries
     // THEN Retry now refreshes water to sent while the caffeine acknowledgement remains intact.
     @MainActor
     func testRetryUpdatesFailedTypeWithoutChangingOtherOutcomes() {
@@ -170,7 +173,8 @@ final class HealthSyncUITests: XCTestCase {
     }
 
     // GIVEN blocked cleanup in an isolated fixture with sync disabled,
-    // THEN cleanup feedback and permission review stay accessible while the information destination contains no duplicate controls.
+    // WHEN the user reads the issue and reviews permission
+    // THEN the badges update and cleanup resolves while sync stays off
     @MainActor
     func testBlockedCleanupRemainsReachableWhileSyncIsOff() {
         let app = openHealth("cleanup")

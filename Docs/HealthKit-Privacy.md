@@ -48,8 +48,10 @@ The two Health permission actions have no properties. On 24 November 2026 Frank
 also approved `apple_health_sync_enabled`: Profile emits it only after a successful
 off-to-on preference commit. It has no properties, grants or export outcomes. Repeated
 on, failed saves, disabling and screen reopening emit no enablement event. Re-enabling
-counts as another action, not another unique person. Retries, grants, denials, errors,
-quantities and identifiers introduce no analytics events/properties.
+counts as another action, not another unique person. A failed deletion notice lookup emits
+`apple_health_deletion_notice_fallback` once per fallback confirmation. It contains
+no properties and says nothing about whether deletion was confirmed or completed.
+No error details, retries, grants, denials, quantities or identifiers are tracked.
 The Debug inspection screen displays local records, not telemetry. Use synthetic
 data for controlled testing; the screen does not guarantee that stored records are synthetic.
 

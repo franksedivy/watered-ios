@@ -180,7 +180,7 @@ struct WateredTabView: View {
                     entries: store.entries,
                     displayUnit: displayUnit,
                     onDeleteDrink: deleteDrinkEntry,
-                    needsHealthCleanupNotice: { try needsHealthCleanupNotice(for: [$0]) }
+                    needsHealthCleanupNotice: { id in healthDeletionNotice { [id] } }
                 )
                     .tabItem {
                         Label("Stats", systemImage: "chart.bar")
@@ -317,7 +317,7 @@ struct WateredTabView: View {
                         try deleteDrinkEntries(currentDrinkRows())
                     },
                     needsHealthCleanupNoticeForReset: {
-                        try needsHealthCleanupNotice(for: Set(try currentDrinkRows().map(\.id)))
+                        healthDeletionNotice { Set(try currentDrinkRows().map(\.id)) }
                     }
                 )
                 #else
@@ -433,14 +433,15 @@ struct WateredTabView: View {
             predicate: #Predicate { $0.deletedAt == nil }))
     }
 
-    /// Checks whether the deletion confirmation should mention Health cleanup.
-    ///
-    /// - Parameter ids: Logical drink identifiers selected for deletion.
-    /// - Returns: True if local Health work for these drinks warrants a notice.
-    /// - Throws: A failure reading local export records.
-    private func needsHealthCleanupNotice(for ids: Set<UUID>) throws -> Bool {
-        guard healthExport != nil else { return false }
-        return try HealthExportPersistence.needsCleanupNotice(for: ids, in: ModelContext(appStores?.health ?? modelContext.container))
+    /// Evaluate the selection inside the fallback boundary, including the delete-all fetch.
+    private func healthDeletionNotice(_ ids: () throws -> Set<UUID>) -> HealthDeletionNotice {
+        guard let healthExport else { return .none }
+        return .resolve(analytics: analytics) {
+            let owner = healthExport.client.queueOwner
+            guard owner != .unavailable else { throw HealthQueueOwner.Failure.unavailable }
+            return try HealthExportPersistence.needsCleanupNotice(
+                for: ids(), in: ModelContext(appStores?.health ?? modelContext.container), owner: owner)
+        }
     }
 
     /// Deletes one logical drink entry identified by its stable UUID.
