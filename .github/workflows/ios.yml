@@ -126,8 +126,8 @@ jobs:
               echo "UI sample +${SECONDS}s $(date -u)"
               sysctl vm.swapusage kern.memorystatus_vm_pressure_level
               vm_stat | grep -E 'Pages (free|occupied by compressor)|Pageouts'
-              iostat -c 1
-              ps -A -o %cpu,rss,comm | sort -nr | head -6
+              iostat -w 1 -c 2
+              ps -A -o %cpu,rss,comm | sort -nr | sed -n '1,6p'
               sleep 30
             done
           ) &

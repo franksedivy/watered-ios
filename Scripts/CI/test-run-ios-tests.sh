@@ -42,6 +42,9 @@ case "$*" in
          udid: "11111111-1111-1111-1111-111111111111"}
       ]}}'
     ;;
+  'simctl bootstatus 11111111-1111-1111-1111-111111111111 -b')
+    exit "${STUB_BOOT_EXIT:-0}"
+    ;;
   'xcresulttool get test-results tests --path '*)
     sed -n 's|^-only-testing:WateredUITests/||p' "$STUB_XCODE_ARGS" |
       jq -Rn --arg result "${STUB_RESULT:-Passed}" \
@@ -93,6 +96,11 @@ run_case ui WATERED_TEST_SUITE=ui
 assert_status 0
 sed -n 's/^-only-testing://p' "$CASE_ROOT/arguments.txt" | diff -u "$repo_root/Scripts/CI/ui-smoke.txt" -
 test "$(sort -u "$repo_root/Scripts/CI/ui-smoke.txt" | wc -l)" -eq 9
+
+grep -Fxq 'test-without-building' "$CASE_ROOT/arguments.txt"
+run_case boot-failure WATERED_TEST_SUITE=ui STUB_BOOT_EXIT=65
+assert_status 65
+grep -Fxq 'build-for-testing' "$CASE_ROOT/arguments.txt"
 
 run_case skipped WATERED_TEST_SUITE=ui STUB_RESULT=Skipped
 assert_status 1
@@ -163,4 +171,4 @@ checkout = actions.find { |step| step['uses'].start_with?('actions/checkout@') }
 abort 'Credentials must not persist' unless checkout['with']['persist-credentials'] == false
 RUBY
 
-printf '%s\n' '13 headless CI helper/configuration checks passed. No real Apple tools were used.'
+printf '%s\n' '14 headless CI helper/configuration checks passed. No real Apple tools were used.'

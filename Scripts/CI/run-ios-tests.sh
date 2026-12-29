@@ -59,27 +59,39 @@ case "$suite" in
       selection+=("-only-testing:$journey")
     done < Scripts/CI/ui-smoke.txt
     [[ ${#selection[@]} -eq 9 ]] || { echo 'Expected nine UI journeys.' >&2; exit 1; }
-    selection+=(-showBuildTimingSummary)
     ;;
   *) echo "Unknown test suite: $suite" >&2; exit 64 ;;
 esac
 
+options=(
+  -project Watered/Watered.xcodeproj
+  -scheme Watered
+  -testPlan Watered
+  "${selection[@]}"
+  -configuration Debug
+  -destination "platform=iOS Simulator,id=$simulator_id"
+  -destination-timeout 120
+  -derivedDataPath "$RUNNER_TEMP/watered-ios-derived"
+  CODE_SIGNING_ALLOWED=NO
+)
+action=test
+if [[ "$suite" == ui ]]; then
+  echo "UI build started at +${SECONDS}s"
+  xcodebuild build-for-testing "${options[@]}" -showBuildTimingSummary \
+    2>&1 | tee "$results/ui-build.log"
+  echo "UI build finished, waiting for simulator at +${SECONDS}s"
+  xcrun simctl bootstatus "$simulator_id" -b 2>&1 | tee "$results/ui-boot.log"
+  echo "UI simulator ready at +${SECONDS}s"
+  action=test-without-building
+fi
+
 # pipefail preserves a failing xcodebuild status while tee retains its output.
-xcodebuild test \
-  -project Watered/Watered.xcodeproj \
-  -scheme Watered \
-  -testPlan Watered \
-  "${selection[@]}" \
-  -configuration Debug \
-  -destination "platform=iOS Simulator,id=$simulator_id" \
-  -destination-timeout 120 \
-  -derivedDataPath "$RUNNER_TEMP/watered-ios-derived" \
+xcodebuild "$action" "${options[@]}" \
   -resultBundlePath "$results/Watered.xcresult" \
   -parallel-testing-enabled NO \
   -test-timeouts-enabled YES \
   -default-test-execution-time-allowance 180 \
   -maximum-test-execution-time-allowance 300 \
-  CODE_SIGNING_ALLOWED=NO \
   2>&1 | tee "$results/xcodebuild.log"
 
 # Xcode can exit successfully with missing or skipped selectors. Require each pass exactly once.
