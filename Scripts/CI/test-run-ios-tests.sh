@@ -38,9 +38,12 @@ case "$*" in
     jq -n --arg name "${STUB_DEVICE_NAME:-iPhone Air}" \
       --argjson available "${STUB_AVAILABLE:-true}" '
       {devices: {"com.apple.CoreSimulator.SimRuntime.iOS-27-0": [
-        {name: $name, isAvailable: $available,
+        {name: $name, isAvailable: $available, state: "Shutdown",
          udid: "11111111-1111-1111-1111-111111111111"}
       ]}}'
+    ;;
+  'simctl boot 11111111-1111-1111-1111-111111111111')
+    touch "$RUNNER_TEMP/booted"
     ;;
   'xcresulttool get test-results tests --path '*)
     sed -n 's|^-only-testing:WateredUITests/||p' "$STUB_XCODE_ARGS" |
@@ -81,6 +84,7 @@ assert_status() {
 
 run_case success
 assert_status 0
+test ! -f "$CASE_ROOT/booted"
 grep -Fxq -- '-only-testing:WateredTests' "$CASE_ROOT/arguments.txt"
 test "$(grep -c -- '^-only-testing:' "$CASE_ROOT/arguments.txt")" -eq 1
 grep -Fq -- '-testPlan' "$CASE_ROOT/arguments.txt"
@@ -91,6 +95,7 @@ grep -Fxq -- 'platform=iOS Simulator,id=11111111-1111-1111-1111-111111111111' \
 
 run_case ui WATERED_TEST_SUITE=ui
 assert_status 0
+test -f "$CASE_ROOT/booted"
 sed -n 's/^-only-testing://p' "$CASE_ROOT/arguments.txt" | diff -u "$repo_root/Scripts/CI/ui-smoke.txt" -
 test "$(sort -u "$repo_root/Scripts/CI/ui-smoke.txt" | wc -l)" -eq 9
 
