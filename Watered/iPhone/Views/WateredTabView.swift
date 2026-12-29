@@ -506,6 +506,10 @@ struct WateredTabView: View {
     ///
     /// - Parameter option: Shortcut containing the amount and preparation to resolve against the current catalogue.
     private func addRecentDrink(_ option: RecentDrinkOption) {
+        #if DEBUG
+        DebugDrinkTiming.begin()
+        defer { DebugDrinkTiming.end() }
+        #endif
         guard case .success(let catalogue) = catalogueResult else {
             isShowingRecentDrinkError = true
             return

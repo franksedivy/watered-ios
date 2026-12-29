@@ -32,6 +32,9 @@ enum DrinkEntryPersistence {
         do {
             try beforeSave()
             try context.save()
+            #if DEBUG
+            DebugDrinkTiming.committed()
+            #endif
         } catch {
             context.rollback()
             throw error

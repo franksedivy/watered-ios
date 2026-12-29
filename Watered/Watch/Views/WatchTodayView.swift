@@ -363,6 +363,10 @@ struct WatchTodayView: View {
 
     /// Only a local commit ends Add and triggers feedback. A failure leaves the draft ready to retry offline.
     private func saveDrink() {
+        #if DEBUG
+        DebugDrinkTiming.begin()
+        defer { DebugDrinkTiming.end() }
+        #endif
         guard isAdding else { return }
         do {
             guard try draft.save(catalogue: { try Self.catalogueResult.get() },

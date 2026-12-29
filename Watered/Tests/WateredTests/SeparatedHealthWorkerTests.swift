@@ -313,6 +313,64 @@ struct SeparatedHealthWorkerTests {
 
     // MARK: - Stalled Health Requests
 
+    #if DEBUG
+    // GIVEN a foreground refresh and a worker access check held by the device test control
+    // WHEN a local save fails, the draft is retried and a second drink is logged and deleted
+    // THEN navigation and history progress before release and only the retained drink uploads
+    @Test(.timeLimit(.minutes(1)))
+    func deviceStallAllowsDraftRetryAndHistoryNavigation() async throws {
+        let (history, health) = try stores()
+        let stall = DebugHealthStall()
+        let client = Client()
+        client.stall = stall
+        let permissions = HealthAuthorizationController(client: client)
+        let writes = SharedHistoryWrites(history: history, health: health, client: client)
+        try writes.worker.setEnabled(true)
+        stall.arm()
+        defer { stall.resume() }
+        let refresh = permissions.refreshAuthorization()
+        while stall.heldCount == 0 { await Task.yield() }
+
+        var navigation = WateredNavigationState()
+        navigation.openAddDrink()
+        let draft = AddDrinkSheetDraft(categoryID: "water", drinkID: "still-water",
+                                      caffeineVariant: .regular, shotCount: 1, volumeValue: 200, unit: .milliliters)
+        navigation.addDrinkDraft = draft
+        let first = entry(), second = entry()
+        func submit(_ drink: DrinkEntry, fail: Bool = false) throws {
+            try writes.create(drink) { if fail { throw Failure.injected } }
+            navigation.didSave(method: .form)
+        }
+        #expect(throws: Failure.self) { try submit(first, fail: true) }
+        #expect(navigation.isShowingAddDrinkSheet && navigation.addDrinkDraft == draft)
+        #expect(try writes.visibleDrinks().isEmpty)
+        try submit(first)
+        #expect(!navigation.isShowingAddDrinkSheet && navigation.addDrinkDraft == nil)
+        let worker = Task { await writes.reconcile() }
+        while stall.heldCount < 2 { await Task.yield() }
+        navigation.openAddDrink()
+        try submit(second)
+        navigation.selectedTab = .stats
+        #expect(try writes.visibleDrinks().count == 2)
+        _ = try writes.delete(entryIDs: [second.id])
+        #expect(try writes.visibleDrinks().map(\.id) == [first.id])
+        let handled = navigation.handle(WidgetRoute.today.url)
+        #expect(handled)
+        #expect(navigation.selectedTab == .today)
+        #expect(client.writes.isEmpty && permissions.statuses.isEmpty)
+        #expect(permissions.refreshAuthorization() == refresh)
+        await writes.worker.pendingHandoff?.value
+        stall.resume()
+        await refresh.value
+        #expect(await worker.value)
+        #expect(await writes.reconcile())
+        #expect(stall.heldCount == 0 && !stall.isArmed && stall.started == nil)
+        #expect(permissions.statuses[.water] == .authorized)
+        #expect(client.writes.map(\.entryID) == [first.id])
+        #expect(client.deletions.isEmpty)
+    }
+    #endif
+
     enum ChangeWhileChecking: CaseIterable { case disable, revoke, replaceOwner, cancel }
 
     // GIVEN one frozen water job and a held permission lookup
@@ -1536,6 +1594,9 @@ struct SeparatedHealthWorkerTests {
         var queueOwner: HealthQueueOwner = .isolated
         var accessAllowed: Bool?
         var pauseAccess = false
+        #if DEBUG
+        var stall: DebugHealthStall?
+        #endif
         var accessChecks = 0
         var pauseDeletion = false
         var pauseUpload = false
@@ -1554,6 +1615,9 @@ struct SeparatedHealthWorkerTests {
         }
 
         func permissionStatus(for type: HealthWriteType) async -> HealthWriteAuthorization {
+            #if DEBUG
+            await stall?.waitIfArmed(.permission)
+            #endif
             let allowed = type == .water || (type == .caffeine && caffeineAuthorized)
                 || (type == .alcohol && alcoholAuthorized)
             return allowed ? .authorized : .denied
@@ -1571,6 +1635,9 @@ struct SeparatedHealthWorkerTests {
             if failUpload { throw HealthExportFailure.temporary }
         }
         func writeAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?) {
+            #if DEBUG
+            await stall?.waitIfArmed(.worker)
+            #endif
             accessChecks += 1
             if pauseAccess {
                 pauseAccess = false

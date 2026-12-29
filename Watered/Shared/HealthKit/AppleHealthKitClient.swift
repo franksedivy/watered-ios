@@ -29,6 +29,9 @@ private final class AppleHealthAuthorizationStore: HealthAuthorizationStore, Hea
     @concurrent private static func access(_ type: HealthWriteType, store: HKHealthStore) async -> (Bool, Date?) {
         wateredLog("Health | Worker access check started")
         defer { wateredLog("Health | Worker access check finished") }
+        #if DEBUG
+        await DebugHealthStall.shared.waitIfArmed(.worker)
+        #endif
         guard HKHealthStore.isHealthDataAvailable() else { return (false, nil) }
         let allowed = store.authorizationStatus(for: AppleHealthKitClient.quantityType(for: type)) == .sharingAuthorized
         #if os(watchOS)
@@ -45,6 +48,9 @@ private final class AppleHealthAuthorizationStore: HealthAuthorizationStore, Hea
     @concurrent func permissionStatus(for type: HealthWriteType) async -> HKAuthorizationStatus? {
         wateredLog("Health | Permission lookup started")
         defer { wateredLog("Health | Permission lookup finished") }
+        #if DEBUG
+        await DebugHealthStall.shared.waitIfArmed(.permission)
+        #endif
         guard HKHealthStore.isHealthDataAvailable() else { return nil }
         return store.authorizationStatus(for: AppleHealthKitClient.quantityType(for: type))
     }
