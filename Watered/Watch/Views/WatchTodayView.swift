@@ -9,6 +9,8 @@ import WatchKit
 struct WatchSyncedTodayView: View {
     let container: ModelContainer
     @Environment(\.scenePhase) private var scenePhase
+    @State private var health = WatchHealthSession()
+    @State private var showStorageError = false
     @State private var today = WatchTodayRefresh()
     @State private var complicationPublisher = WatchComplicationPublisher()
 
@@ -30,11 +32,22 @@ struct WatchSyncedTodayView: View {
                 )
             }
         }
+        .environment(health)
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.NSCalendarDayChanged)) { _ in
             reload(.dayChange)
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
+            health.setActive(phase == .active, history: container)
             if phase == .active { reload(.activation) }
+        }
+        .onChange(of: health.failed, initial: true) { _, failed in
+            showStorageError = failed
+        }
+        .alert("Health storage unavailable", isPresented: $showStorageError) {
+            Button("Try again") { health.retry(history: container) }
+            Button("Close", role: .cancel) {}
+        } message: {
+            Text("Watered can still log drinks. Apple Health syncing needs attention.")
         }
         .onReceive(NotificationCenter.default.publisher(for: NSPersistentCloudKitContainer.eventChangedNotification)
             .receive(on: RunLoop.main)) { notification in
@@ -49,6 +62,8 @@ struct WatchSyncedTodayView: View {
     }
 
     private func reload(_ trigger: WatchTodayRefresh.Trigger) {
+        if trigger == .import { health.historyChanged(.importEnded) }
+        if trigger == .localSave { health.historyChanged(.reconciliation) }
         today.reload(trigger, load: { try WatchTodayHistory.load(from: container) },
                      publish: { complicationPublisher.publish($0) })
     }
@@ -93,6 +108,7 @@ struct WatchTodayView: View {
     private let displayUnit: LiquidUnit
     private let enabledDrinkIDs: Set<String>
     private let drinks: [DrinkEntry]
+    @Environment(WatchHealthSession.self) private var health
     private let historyContainer: ModelContainer
     private let onRefresh: (WatchTodayRefresh.Trigger) -> Void
 
@@ -208,7 +224,7 @@ struct WatchTodayView: View {
             todayContent.tag(Page.overview)
             if !isAdding {
                 WatchTodayDrinksView(drinks: drinks, displayUnit: displayUnit,
-                                     catalogue: try? Self.catalogueResult.get())
+                                     history: historyContainer, catalogue: try? Self.catalogueResult.get())
                     .tag(Page.drinks)
             }
         }
@@ -349,9 +365,8 @@ struct WatchTodayView: View {
     private func saveDrink() {
         guard isAdding else { return }
         do {
-            let store = WatchLocalStore(container: historyContainer)
             guard try draft.save(catalogue: { try Self.catalogueResult.get() },
-                                 persist: { try store.save($0) }) else { return }
+                                 persist: { try health.save($0, history: historyContainer) }) else { return }
             isAdding = false
             onRefresh(.localSave)
             WKInterfaceDevice.current().play(.success)
@@ -466,6 +481,7 @@ private struct WatchTodayDrinksView: View {
     @ScaledMetric(relativeTo: .caption2) private var footerSize: CGFloat = 10
     let drinks: [DrinkEntry]
     let displayUnit: LiquidUnit
+    let history: ModelContainer
     /// Only the icon uses current catalogue data. Saved names and amounts survive a missing definition.
     let catalogue: DrinkCatalogue?
 
@@ -475,6 +491,18 @@ private struct WatchTodayDrinksView: View {
                 Text("Today’s Drinks")
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
+                NavigationLink {
+                    WatchHealthView(history: history)
+                } label: {
+                    Label("Apple Health", systemImage: "heart.fill")
+                }
+                .buttonStyle(.bordered)
+                #if DEBUG
+                NavigationLink("Health test") {
+                    WatchHealthProbeView()
+                }
+                .buttonStyle(.bordered)
+                #endif
                 if drinks.isEmpty {
                     Text("No drinks to show")
                         .foregroundStyle(.secondary)

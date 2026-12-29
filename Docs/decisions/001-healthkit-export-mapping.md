@@ -152,7 +152,7 @@ for both sample dates; reject invalid dates rather than substituting export time
 Keep manual provenance. Write authorization scope now includes alcohol count;
 no read/import access is approved. Permission UI and actual writes remain #107.
 
-[AlcoholExportQuantity](../../Watered/iPhone/HealthExport/AlcoholExportQuantity.swift)
+[AlcoholExportQuantity](../../Watered/Shared/HealthExport/AlcoholExportQuantity.swift)
 implements only this pure quantity conversion with policy `alcohol-14g-v1` and
 explicit positive/known-zero/unknown/invalid results. It does not construct samples
 or validate sample dates. The future mapper must validate dates independently.

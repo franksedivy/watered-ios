@@ -63,13 +63,42 @@ enum SeparatedDrinkDeletion {
             if context.hasChanges {
                 try beforeSave()
                 try context.save()
-                wateredLog("iPhone | Storage | deletion marker committed locally")
+                wateredLog("\(healthWorkerPlatform) | Storage | deletion marker committed locally")
             }
         } catch {
             context.rollback()
             wateredLog("Separate-store deletion marker failed.")
             throw error
         }
+    }
+
+    // MARK: - Replica Arrivals
+
+    /// Applies persisted deletion evidence to unmarked copies of the same drink UUID.
+    /// Existing timestamps and captured facts are preserved. Physical cloud records are retained.
+    /// - Parameter replica: The shared history store after a possible import.
+    /// - Throws: Fetch or save errors. An unsuccessful save rolls back.
+    static func reconcileArrivals(in replica: ModelContainer) throws {
+        let context = ModelContext(replica)
+        context.autosaveEnabled = false
+        let rows = try context.fetch(FetchDescriptor<PersistentDrinkEntry>())
+        for copies in Dictionary(grouping: rows, by: \.id).values where copies.count > 1 {
+            propagateMarker(in: copies)
+        }
+        guard context.hasChanges else { return }
+        do { try context.save() }
+        catch {
+            context.rollback()
+            throw error
+        }
+    }
+
+    /// Copies the earliest known deletion time to unmarked rows without rewriting existing markers.
+    ///
+    /// - Parameter copies: Rows sharing one logical drink UUID in the caller’s context.
+    private static func propagateMarker(in copies: [PersistentDrinkEntry]) {
+        guard let marker = copies.compactMap(\.deletedAt).min() else { return }
+        for copy in copies where copy.deletedAt == nil { copy.deletedAt = marker }
     }
 
     // MARK: - Cleanup Recovery
@@ -100,12 +129,15 @@ enum SeparatedDrinkDeletion {
             let visible = Set(drinks.filter { $0.deletedAt == nil }.map(\.id))
             let hidden = drinks.filter { $0.deletedAt != nil }
             let jobs = try local.fetch(FetchDescriptor<PersistentHealthExport>())
-            let deleted = Set(hidden.map(\.id))
+            let markers = Dictionary(hidden.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for job in jobs where historyPolicy == .authoritativeLocal
                 ? !visible.contains(job.entryID)
-                : (job.operation == "delete" || deleted.contains(job.entryID)) {
+                : (job.operation == "delete" || markers[job.entryID] != nil) {
+                if job.mayHaveWritten && !job.cleanupFinished {
+                    job.captureCleanupDetails(from: markers[job.entryID])
+                }
                 if job.operation == "delete" {
-                    if job.status == "succeeded" { local.delete(job) }
+                    if job.cleanupFinished { local.delete(job) }
                     // Never reset a previously prepared cleanup retry or acknowledgement.
                 } else if job.mayHaveWritten {
                     job.operation = "delete"
@@ -120,14 +152,14 @@ enum SeparatedDrinkDeletion {
             if local.hasChanges {
                 try beforeCommit(.prepareCleanup)
                 try local.save()
-                wateredLog("iPhone | Storage | deletion recovery changes committed locally")
+                wateredLog("\(healthWorkerPlatform) | Storage | deletion recovery changes committed locally")
             }
             // No cross-store transaction: local jobs now survive independently of these rows.
             if historyPolicy == .authoritativeLocal && !hidden.isEmpty {
                 for drink in hidden { shared.delete(drink) }
                 try beforeCommit(.purgeHistory)
                 try shared.save()
-                wateredLog("iPhone | Storage | marked local history purged")
+                wateredLog("\(healthWorkerPlatform) | Storage | marked local history purged")
             }
         } catch {
             local.rollback()

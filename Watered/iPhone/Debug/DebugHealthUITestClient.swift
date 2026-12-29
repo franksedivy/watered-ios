@@ -82,6 +82,7 @@ final class DebugHealthUITestClient: HealthExportClient {
                 record.mayHaveWritten = true
             } else if scenario == "cleanup" {
                 guard type == .water else { continue }
+                record.captureCleanupDetails(from: stored)
                 stored.deletedAt = Date()
                 record.operation = "delete"
                 record.status = "authorizationBlocked"

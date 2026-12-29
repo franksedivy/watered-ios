@@ -8,7 +8,7 @@ struct HealthSyncInformationView: View {
             VStack(alignment: .leading, spacing: 28) {
                 integrationHeader
                 informationSection("About syncing") {
-                    Text("Optional, one-way sharing. Watered works without it and never reads your Health data.")
+                    Text("Watered works without Apple Health. Each device shares only drinks logged on that device.")
                     Text("Enable sync and allow each type to share new eligible drink estimates. Allowing permission alone does not turn sync on.")
                 }
 
@@ -17,19 +17,22 @@ struct HealthSyncInformationView: View {
                     Text("Only drinks added while sync and the relevant permission are enabled are eligible, including newly added backdated drinks. Existing history and gaps are not filled in later.")
                 }
 
-                informationSection("Export status and retries") {
-                    Text("Sent to Apple Health means Health acknowledged the write. It does not mean the sample is still there. Watered does not check for or replace acknowledged samples you delete in Health.")
-                    Text("Retry sends eligible pending work when sync and permission allow it. Cleanup retries even with sync off. Keep Watered open to let work finish.")
-                    Text("If permission is needed, use Review permissions. Estimates that could not be sent cannot be repaired by retrying; your drink remains saved in Watered.")
+                informationSection("Syncing issues") {
+                    Text("For drinks logged on this iPhone, open Syncing issues here. For Watch drinks, open Apple Health in Watered on the Watch. Your drink stays saved in Watered.")
+                    Text("Watered can still remove samples for deleted drinks when sync is off. If removal can’t be confirmed, check Apple Health.")
                 }
 
                 informationSection("Turning sync off and deleting drinks") {
                     Text("Turning sync off pauses pending uploads and leaves existing Health data in place. An upload already in progress may finish. Turning it back on resumes eligible pending work, without exporting missed history or older entries for newly allowed types.")
-                    Text("Deleting a drink hides it from Watered after saving the deletion and requests removal of its Watered-created Health samples. Cleanup continues with sync off. If cleanup is delayed, drink details stay on this device until it finishes. Restore permission to complete blocked cleanup; deleting samples manually in Health does not confirm cleanup to Watered.")
+                    Text("The device that logged the drink checks for a matching Watered sample before removing it. If it’s offline, open Watered on that device after it reconnects.")
+                }
+
+                informationSection("If you lose or replace a device") {
+                    Text("A new installation can’t finish pending syncs or removals, even after re-pairing a Watch. In Health on iPhone, open Water, Caffeine or Alcoholic Beverages and choose Show All Data. Check the time, amount and Watered source before deleting a sample manually.")
                 }
 
                 informationSection("Privacy") {
-                    Text("Your drink history and export progress are stored on this device. Watered does not send them to our servers or use them for advertising. Health data is handled by Apple according to your Health and iCloud settings.")
+                    Text("Drink history can sync through iCloud. Watered keeps your sync choice, pending work and results on the device that logged the drink. Health data is handled by Apple according to your Health and iCloud settings.")
                     Text("Watered requests write access only for water, caffeine and alcoholic beverages. You can change each permission in Health at any time. Local drink logging remains available.")
                 }
             }

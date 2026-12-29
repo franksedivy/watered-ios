@@ -195,7 +195,11 @@ struct SeparatedHealthWorkerTests {
         #expect(client.writes.isEmpty && client.deletions.isEmpty)
     }
 
-    @Test func sharedBoundaryFailureWaitsForArrivalWithoutImportBackfill() async throws {
+    // GIVEN a failed local commit with a stable drink identity
+    // WHEN the same drink is imported or explicitly resubmitted with interrupted activation
+    // THEN only resubmission exports the types eligible before the new commit, once
+    @Test(arguments: [false, true])
+    func rollbackRequiresLocalResubmission(resubmit: Bool) async throws {
         let (history, health) = try stores()
         let client = Client()
         let writes = SharedHistoryWrites(history: history, health: health, client: client)
@@ -205,24 +209,68 @@ struct SeparatedHealthWorkerTests {
             try writes.create(drink) { if case .saveDrink = $0 { throw Failure.injected } }
         }
         #expect(try ModelContext(history).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 0)
-        _ = try writes.delete(entryIDs: [drink.id]) // Missing is not proof of deletion.
-        #if DEBUG
-        var events: [HealthExportCoordinator.WorkerOutcome] = []
-        writes.worker.logOutcome = { events.append($0) }
-        #endif
+        #expect(try rows(health).isEmpty)
         #expect(await writes.reconcile())
-        #if DEBUG
-        #expect(events == [.stagedWaiting])
-        #endif
-        #expect(try rows(health).first?.status == "awaitingDrink")
-        let context = ModelContext(history)
-        context.insert(PersistentDrinkEntry(drinkEntry: drink))
-        context.insert(PersistentDrinkEntry(drinkEntry: entry())) // Import has no local intent.
-        try context.save()
+        if resubmit {
+            let outcome = try writes.create(drink) {
+                if case .saveDrink = $0 { client.caffeineAuthorized = true }
+                if case .activateHealth = $0 { throw Failure.injected }
+            }
+            #expect(outcome == .savedWithPendingHealthActivation)
+            #expect(try writes.visibleDrinks().map(\.id) == [drink.id])
+        } else {
+            let context = ModelContext(history)
+            context.insert(PersistentDrinkEntry(drinkEntry: drink))
+            context.insert(PersistentDrinkEntry(drinkEntry: entry())) // Import has no local intent.
+            try context.save()
+        }
         #expect(await writes.reconcile())
         #expect(await writes.reconcile())
-        #expect(client.writes.count == 1 && client.deletions.isEmpty)
-        #expect(try rows(health).count == 1)
+        #expect(client.deletions.isEmpty)
+        guard resubmit else {
+            #expect(client.writes.isEmpty)
+            #expect(try rows(health).isEmpty)
+            return
+        }
+        #expect(client.writes.count == 1)
+        let sample = try #require(client.writes.first)
+        #expect(sample.entryID == drink.id && sample.loggedAt == drink.loggedAt)
+        #expect(sample.type == .water && sample.quantity == 170 && sample.unit == .milliliters)
+    }
+
+    // GIVEN a drink already exported from this replica
+    // WHEN the marker fails first and cleanup preparation fails on retry
+    // THEN only the committed marker hides the drink and further logging still works
+    @Test func replicaDeletionSeparatesVisibilityFromCleanup() async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        let writes = SharedHistoryWrites(history: history, health: health, client: client, now: { self.date })
+        try HealthExportPersistence.setEnabled(true, in: ModelContext(health))
+        let drink = entry()
+        _ = try writes.create(drink)
+        #expect(await writes.reconcile())
+        let original = try #require(client.writes.first)
+        #expect(throws: Failure.self) {
+            try SeparatedDrinkDeletion.delete(entryIDs: [drink.id], history: history, health: health,
+                at: date, historyPolicy: .incompleteReplica) {
+                if case .hideHistory = $0 { throw Failure.injected }
+            }
+        }
+        #expect(try writes.visibleDrinks().map(\.id) == [drink.id])
+        #expect(try rows(health).first?.status == "succeeded")
+        let outcome = try SeparatedDrinkDeletion.delete(entryIDs: [drink.id], history: history, health: health,
+            at: date, historyPolicy: .incompleteReplica) {
+            if case .prepareCleanup = $0 { throw Failure.injected }
+        }
+        #expect(outcome == .deletedWithPendingRecovery)
+        #expect(try writes.visibleDrinks().isEmpty)
+        let next = entry()
+        _ = try writes.create(next)
+        #expect(try writes.visibleDrinks().map(\.id) == [next.id])
+        #expect(await writes.reconcile())
+        #expect(await writes.reconcile())
+        #expect(client.deletions.map(\.syncIdentifier) == [original.syncIdentifier])
+        #expect(client.writes.map(\.entryID) == [drink.id, next.id])
     }
 
     @Test func sharedBoundaryDeletionDuringUploadRetainsMarkerAndCleansOnce() async throws {
@@ -234,7 +282,7 @@ struct SeparatedHealthWorkerTests {
         let drink = entry()
         _ = try writes.create(drink)
         let task = Task { await writes.reconcile() }
-        await client.waitForUpload()
+        await client.waitForRequest()
         #expect(try writes.delete(entryIDs: [drink.id]) == .deletedWithPendingRecovery)
         client.resume()
         #expect(await task.value)
@@ -269,7 +317,14 @@ struct SeparatedHealthWorkerTests {
         let client = Client()
         let worker = HealthExportCoordinator(client: client)
         worker.attach(history: history, health: health, historyPolicy: .incompleteReplica)
+        #if DEBUG
+        var events: [HealthExportCoordinator.WorkerOutcome] = []
+        worker.logOutcome = { events.append($0) }
+        #endif
         await worker.process()
+        #if DEBUG
+        #expect(events == [.stagedWaiting])
+        #endif
         #expect(client.writes.isEmpty && client.deletions.isEmpty)
         #expect(try rows(health).first?.status == "awaitingDrink")
         let shared = ModelContext(history)
@@ -324,7 +379,7 @@ struct SeparatedHealthWorkerTests {
         let worker = HealthExportCoordinator(client: client)
         worker.attach(history: history, health: health, historyPolicy: .incompleteReplica)
         let running = Task { await worker.process() }
-        await client.waitForUpload()
+        await client.waitForRequest()
         if explicitDeletion {
             _ = try worker.delete(entryIDs: [drink.id])
         } else {
@@ -391,7 +446,7 @@ struct SeparatedHealthWorkerTests {
         let worker = HealthExportCoordinator(client: client)
         worker.attach(history: history, health: health)
         let running = Task { await worker.process() }
-        await client.waitForUpload()
+        await client.waitForRequest()
         try removeHistoryOnly(history)
         try HealthExportPersistence.setEnabled(false, in: ModelContext(health))
         await worker.process()
@@ -612,7 +667,7 @@ struct SeparatedHealthWorkerTests {
         let worker = HealthExportCoordinator(client: client)
         worker.attach(history: history, health: health)
         let running = Task { await worker.process() }
-        await client.waitForUpload()
+        await client.waitForRequest()
         #expect(try worker.delete(entryIDs: [drink.id]) == .deletedWithPendingRecovery)
         #expect(try rows(health).first?.operation == "upload")
         #expect(try ModelContext(history).fetch(FetchDescriptor<PersistentDrinkEntry>()).first?.deletedAt != nil)
@@ -674,6 +729,603 @@ struct SeparatedHealthWorkerTests {
         #expect(client.deletions.count == 2)
         #expect(client.deletions.first == client.deletions.last)
         #expect(try rows(health).isEmpty)
+    }
+
+    // GIVEN a persisted local sync preference
+    // WHEN the worker reopens and processes requests or idle passes
+    // THEN only acknowledged requests update the last sync result
+    @Test func syncResultPersistsAcrossReopenAndOnlyChangesAfterRequests() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let client = Client()
+        let drink = entry()
+        func preference(_ health: ModelContainer) throws -> PersistentHealthSyncPreference {
+            try #require(ModelContext(health).fetch(FetchDescriptor<PersistentHealthSyncPreference>()).first)
+        }
+        do {
+            let (history, health) = try stores(folder: folder)
+            let worker = HealthExportCoordinator(client: client, now: { self.date })
+            worker.attach(history: history, health: health)
+            try worker.setEnabled(true)
+            #expect(try preference(health).lastSyncAt == nil)
+            _ = try SeparatedDrinkSave.save(drink, history: history, health: health, client: client)
+            client.failUpload = true
+            await worker.process()
+            #expect(try preference(health).lastSyncSucceeded == false)
+        }
+        let (history, health) = try stores(folder: folder)
+        let retry = date.addingTimeInterval(1)
+        let worker = HealthExportCoordinator(client: client, now: { retry })
+        worker.attach(history: history, health: health)
+        await worker.process()
+        #expect(try preference(health).lastSyncAt == date)
+        #expect(try preference(health).lastSyncSucceeded == false)
+        client.failUpload = false
+        await worker.process(retryNow: true)
+        #expect(try preference(health).lastSyncAt == retry)
+        #expect(try preference(health).lastSyncSucceeded == true)
+        _ = try worker.delete(entryIDs: [drink.id])
+        client.deletionFailure = .unconfirmedRemoval
+        await worker.process()
+        #expect(try preference(health).lastSyncSucceeded == false)
+        client.deletionFailure = nil
+        await worker.process(retryNow: true)
+        #expect(try rows(health).isEmpty)
+        #expect(try preference(health).lastSyncSucceeded == true)
+    }
+
+    // MARK: - Unconfirmed Removal
+
+    // GIVEN a previously viewed issue
+    // WHEN the store reopens and another type or cleanup fails
+    // THEN retries stay read and new issues notify once per drink
+    @Test func readingIssuesSurvivesReopeningAndRetriesButNewIssuesNotify() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let id = UUID()
+        do {
+            let (_, health) = try stores(folder: folder)
+            let context = ModelContext(health)
+            let job = PersistentHealthExport(entryID: id, type: .water, payload: nil)
+            job.failureCategory = "temporary"
+            job.nextAttemptAt = .distantFuture
+            context.insert(job)
+            try context.save()
+            let issues = HealthIssueRecords()
+            try issues.refresh(in: ModelContext(health))
+            #expect(issues.unreadCount == 1)
+            try issues.refresh(in: ModelContext(health), markSeen: true)
+            #expect(issues.unreadCount == 0 && issues.records.count == 1)
+        }
+        let (_, health) = try stores(folder: folder)
+        let context = ModelContext(health)
+        let job = try #require(context.fetch(FetchDescriptor<PersistentHealthExport>()).first)
+        #expect(job.nextAttemptAt == Date.distantFuture)
+        job.attemptCount += 1
+        try context.save()
+        let issues = HealthIssueRecords()
+        try issues.refresh(in: ModelContext(health))
+        #expect(issues.unreadCount == 0 && issues.records.count == 1)
+        context.insert(PersistentHealthExport(entryID: id, type: .caffeine, payload: nil, invalid: true))
+        try context.save()
+        try issues.refresh(in: ModelContext(health))
+        #expect(issues.unreadCount == 1 && issues.records.count == 2)
+        try issues.refresh(in: ModelContext(health), markSeen: true)
+        #expect(issues.unreadCount == 0 && issues.affectedCount == 1)
+        job.operation = "delete"
+        job.status = "removalUnconfirmed"
+        try context.save()
+        try issues.refresh(in: ModelContext(health))
+        #expect(issues.unreadCount == 1)
+    }
+
+    // GIVEN a dismissed upload failure
+    // WHEN automatic retries succeed and later cleanup exhausts its attempts
+    // THEN dismissal preserves retries and the final warning appears as unread
+    @Test func dismissalSurvivesReopeningWithoutCancellingRetriesOrLaterCleanup() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let client = Client()
+        let drink = entry()
+        client.failUpload = true
+        do {
+            let (history, health) = try stores(folder: folder)
+            let worker = HealthExportCoordinator(client: client, now: { self.date }, jitter: { 0 })
+            worker.attach(history: history, health: health)
+            try worker.setEnabled(true)
+            _ = try SeparatedDrinkSave.save(drink, history: history, health: health, client: client)
+            await worker.process()
+            let issues = HealthIssueRecords()
+            try issues.refresh(in: ModelContext(health))
+            #expect(issues.records.first?.canDismiss == false)
+            try worker.retryIssues(Set(issues.records.map(\.identity)))
+            await worker.process()
+            try issues.refresh(in: ModelContext(health))
+            #expect(issues.records.first?.canDismiss == true)
+            try issues.dismiss(issues.records, in: health)
+            #expect(issues.records.isEmpty)
+            #expect(try DrinkHealthIssue.read(from: health).isEmpty)
+            #expect(try rows(health).first?.nextAttemptAt == date.addingTimeInterval(30))
+        }
+        let (history, health) = try stores(folder: folder)
+        let worker = HealthExportCoordinator(client: client, now: { self.date.addingTimeInterval(60) })
+        worker.attach(history: history, health: health)
+        await worker.process()
+        #expect(client.writes.count == 3)
+        let issues = HealthIssueRecords()
+        try issues.refresh(in: ModelContext(health))
+        #expect(issues.records.isEmpty)
+        client.failUpload = false
+        await worker.process(retryNow: true)
+        #expect(try rows(health).first?.status == "succeeded")
+        client.deletionFailure = .unconfirmedRemoval
+        _ = try worker.delete(entryIDs: [drink.id])
+        for _ in 0..<2 { await worker.process(retryNow: true) }
+        try issues.refresh(in: ModelContext(health), markSeen: true)
+        let temporary = issues.records
+        #expect(temporary.first?.canDismiss == true)
+        try issues.dismiss(temporary, in: health)
+        #expect(issues.records.isEmpty)
+        await worker.process(retryNow: true)
+        try issues.dismiss(temporary, in: health)
+        #expect(issues.unreadCount == 1)
+        #expect(issues.records.first?.canRetry == true)
+        try issues.dismiss(issues.records, in: health)
+        #expect(issues.records.isEmpty)
+        #expect(try rows(health).first?.cleanupOutcome == .unconfirmed)
+    }
+
+    // GIVEN two independent removal deadlines
+    // WHEN one drink is retried
+    // THEN the other deadline is preserved
+    @Test func explicitRetryPreservesOtherDrinkDeadlines() async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        let worker = HealthExportCoordinator(client: client)
+        worker.attach(history: history, health: health)
+        let context = ModelContext(health)
+        let ids = [UUID(), UUID()]
+        for id in ids {
+            let job = PersistentHealthExport(entryID: id, type: .water, payload: nil)
+            job.operation = "delete"
+            job.mayHaveWritten = true
+            job.failureCategory = "temporary"
+            job.nextAttemptAt = .distantFuture
+            context.insert(job)
+        }
+        try context.save()
+        let selected = HealthSampleSpecification.syncIdentifier(entryID: ids[0], type: .water)
+        try worker.retryIssues([selected])
+        await worker.process()
+        #expect(client.deletions.map(\.syncIdentifier) == [selected])
+        let remaining = try rows(health)
+        #expect(remaining.map(\.entryID) == [ids[1]])
+        #expect(remaining.first?.nextAttemptAt == Date.distantFuture)
+    }
+
+    // GIVEN a missing sample across store reopens
+    // WHEN automatic attempts run out
+    // THEN only targeted retries resume removal and confirmation clears the record
+    @Test func zeroResultsStopAcrossReopensAndRequireIndividualReview() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let client = Client()
+        client.deletionFailure = .unconfirmedRemoval
+        let drink = entry()
+        do {
+            let (history, health) = try stores(folder: folder)
+            let worker = HealthExportCoordinator(client: client)
+            worker.attach(history: history, health: health)
+            try worker.setEnabled(true)
+            _ = try SeparatedDrinkSave.save(drink, history: history, health: health, client: client)
+            await worker.process()
+            try worker.setEnabled(false)
+            _ = try worker.delete(entryIDs: [drink.id])
+        }
+
+        for attempt in 1...3 {
+            let (history, health) = try stores(folder: folder)
+            let worker = HealthExportCoordinator(client: client, now: { self.date }, jitter: { 0 })
+            worker.attach(history: history, health: health)
+            await worker.process(retryNow: true)
+            await worker.process()
+            let job = try #require(rows(health).first)
+            #expect(job.attemptCount == attempt)
+            #expect(client.deletions.count == attempt)
+            if attempt < 3 {
+                #expect(job.nextAttemptAt == date.addingTimeInterval(attempt == 1 ? 15 : 30))
+            } else {
+                #expect(job.cleanupOutcome == .unconfirmed)
+                #expect(job.nextAttemptAt == nil)
+            }
+        }
+
+        let (history, health) = try stores(folder: folder)
+        let worker = HealthExportCoordinator(client: client)
+        worker.attach(history: history, health: health)
+        await worker.process(retryNow: true)
+        #expect(client.deletions.count == 3)
+        let job = try #require(rows(health).first)
+        let identity = job.identity
+        try worker.retryIssues([identity])
+        await worker.process()
+        #expect(client.deletions.count == 4)
+        #expect(try rows(health).first?.cleanupOutcome == .unconfirmed)
+        #expect(try rows(health).first?.cleanupDrinkName == drink.displayName)
+        #expect(try rows(health).first?.cleanupVolumeML == 200)
+        client.deletionFailure = nil
+        try worker.retryIssues([identity])
+        await worker.process()
+        #expect(try rows(health).isEmpty)
+        #expect(client.deletions.count == 5)
+        #expect(client.writes.count == 1)
+    }
+
+    // MARK: - Watch Health Lifecycle
+
+    // GIVEN simulator history and a fresh local Health store
+    // WHEN the Watch activates
+    // THEN consent defaults off and no real Health adapter is attached
+    #if targetEnvironment(simulator)
+    @Test func watchSimulatorIsolatesFixtureHistory() throws {
+        let (history, _) = try stores()
+        let session = WatchHealthSession()
+        session.setActive(true, history: history)
+        defer { session.setActive(false, history: history) }
+        let writes = try #require(session.writes)
+        #expect(session.client is FakeHealthKitClient)
+        #expect(try !writes.worker.exportStatus().enabled)
+    }
+    #endif
+
+    // GIVEN a queued wake followed by immediate suspension
+    // WHEN the Watch relaunches and a deletion marker arrives after upload
+    // THEN work resumes once and expired cleanup stays stopped after another activation
+    @Test func watchActivationAndImportRespectCleanupWindow() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let client = Client()
+        let drink = entry()
+        do {
+            let (history, health) = try stores(folder: folder)
+            let session = WatchHealthSession(client: client) { health }
+            session.setActive(true, history: history)
+            let writes = try #require(session.writes)
+            try writes.worker.setEnabled(true)
+            _ = try writes.create(drink)
+            session.setActive(false, history: history)
+            await Task.yield()
+            #expect(client.writes.isEmpty)
+            #expect(try rows(health).first?.status == "pending")
+        }
+        do {
+            let (history, health) = try stores(folder: folder)
+            let session = WatchHealthSession(client: client) { health }
+            client.earliestCleanupDate = date
+            session.setActive(true, history: history)
+            defer { session.setActive(false, history: history) }
+            let worker = try #require(session.writes?.worker)
+            try await waitForPass(worker, after: 0)
+            #expect(client.writes.map(\.entryID) == [drink.id])
+            try SeparatedDrinkDeletion.hide(entryIDs: [drink.id], history: history, at: date)
+            client.earliestCleanupDate = date.addingTimeInterval(1)
+            let revision = worker.progressRevision
+            session.historyChanged(.importEnded)
+            try await waitForPass(worker, after: revision)
+            #expect(try rows(health).first?.cleanupOutcome == .unconfirmed)
+        }
+        let (history, health) = try stores(folder: folder)
+        let session = WatchHealthSession(client: client) { health }
+        client.earliestCleanupDate = date
+        session.setActive(true, history: history)
+        defer { session.setActive(false, history: history) }
+        let worker = try #require(session.writes?.worker)
+        try await waitForPass(worker, after: 0)
+        #expect(try rows(health).first?.cleanupOutcome == .unconfirmed)
+        #expect(client.deletions.isEmpty && client.writes.count == 1)
+    }
+
+    // GIVEN a captured upload that aged out while suspended
+    // WHEN automatic processing resumes repeatedly
+    // THEN the worker retains the issue without writing a sample
+    @Test func expiredWatchUploadRemainsStopped() async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        let writes = SharedHistoryWrites(history: history, health: health, client: client)
+        try writes.worker.setEnabled(true)
+        _ = try writes.create(entry())
+        client.earliestCleanupDate = date.addingTimeInterval(1)
+        #expect(await writes.reconcile())
+        client.earliestCleanupDate = date
+        #expect(await writes.reconcile())
+        #expect(client.writes.isEmpty)
+        #expect(try rows(health).first?.failureCategory == "outsideQueryWindow")
+    }
+
+    /// Wait for the scheduled foreground wake without driving the worker from the test.
+    private func waitForPass(_ worker: HealthExportCoordinator, after revision: Int) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while worker.progressRevision == revision && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(worker.progressRevision > revision)
+        #expect(!worker.persistenceFailed)
+    }
+
+    // MARK: - Watch Quick Log
+
+    // GIVEN a Watch with its own switch and current write grants
+    // WHEN Quick Log commits a catalogue drink and receives a second submission
+    // THEN each eligible sample uses the original time and frozen quantity once
+    @Test(arguments: ["still-water", "latte", "beer"])
+    func watchQuickLogExportsCapturedTypes(id: String) async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        client.caffeineAuthorized = true
+        client.alcoholAuthorized = true
+        let session = WatchHealthSession(client: client) { health }
+        session.setActive(true, history: history)
+        defer { session.setActive(false, history: history) }
+        let writes = try #require(session.writes)
+        try writes.worker.setEnabled(true)
+        let draft = WatchQuickLog(unit: .milliliters, enabledDrinkIDs: [id])
+        draft.selectedDrinkID = id
+        let catalogue = try DrinkCatalogueLoader().load()
+        let saved = try draft.save(catalogue: { catalogue }, persist: {
+            try session.save($0, history: history)
+        }, now: { date })
+        #expect(saved)
+        let duplicate = try draft.save(catalogue: { catalogue }, persist: { _ in
+            Issue.record("A completed draft cannot commit again")
+        })
+        #expect(!duplicate)
+        let drink = try #require(draft.savedEntry)
+        try await waitForPass(writes.worker, after: 0)
+        let expected: Set<HealthWriteType> = id == "latte" ? [.water, .caffeine]
+            : id == "beer" ? [.water, .alcohol] : [.water]
+        #expect(Set(client.writes.map(\.type)) == expected)
+        #expect(client.writes.count == expected.count)
+        for sample in client.writes {
+            #expect(sample.entryID == drink.id && sample.loggedAt == date)
+            #expect(sample.quantity > 0)
+            let facts = drink.catalogueSnapshot
+            #expect(sample.source == drink.source && sample.catalogueVersion == facts.catalogueVersion)
+            switch sample.type {
+            case .water:
+                #expect(sample.unit == .milliliters && sample.quantity == facts.waterAmount)
+            case .caffeine:
+                #expect(sample.unit == .milligrams && sample.quantity == facts.caffeineAmount)
+            case .alcohol:
+                let abv = try #require(facts.alcoholABV)
+                let ml = drink.amount.volume.converted(to: .milliliters).value
+                #expect(sample.unit == .count)
+                #expect(abs(sample.quantity - ml * abv * 0.789 / 14) < 1e-9)
+            }
+        }
+    }
+
+    // GIVEN the iPhone is enabled and Watch caffeine access is denied
+    // WHEN Watch consent changes and caffeine is granted after creation
+    // THEN only the eligible Watch water resumes and neither gap is backfilled
+    @Test func watchConsentAndGrantsRemainLocalAtCreation() async throws {
+        let (history, health) = try stores()
+        let (_, phone) = try stores()
+        try HealthExportPersistence.setEnabled(true, in: ModelContext(phone))
+        let client = Client()
+        let session = WatchHealthSession(client: client) { health }
+        session.setActive(true, history: history)
+        defer { session.setActive(false, history: history) }
+        let writes = try #require(session.writes)
+        try session.save(entry(), history: history)
+        try writes.worker.setEnabled(true)
+        let eligible = entry()
+        try session.save(eligible, history: history)
+        try writes.worker.setEnabled(false)
+        client.caffeineAuthorized = true
+        try session.save(entry(), history: history)
+        try await waitForPass(writes.worker, after: 0)
+        #expect(client.writes.isEmpty)
+        let revision = writes.worker.progressRevision
+        try writes.worker.setEnabled(true)
+        try await waitForPass(writes.worker, after: revision)
+        #expect(client.writes.map(\.entryID) == [eligible.id])
+        #expect(client.writes.map(\.type) == [.water])
+        #expect(try writes.visibleDrinks().count == 3)
+        #expect(try rows(phone).isEmpty)
+    }
+
+    // GIVEN no Watch write grants and a Health store that initially cannot open
+    // WHEN logging before and after storage recovery and later granting access
+    // THEN reactivation reuses one worker, preserves all three drinks and infers no upload
+    @Test func watchUnavailableStorageAndPermissionsKeepLoggingAvailable() async throws {
+        let (history, health) = try stores()
+        try HealthExportPersistence.setEnabled(true, in: ModelContext(health))
+        let client = FakeHealthKitClient()
+        let existing = entry()
+        try WatchLocalStore(container: history).save(existing)
+        var attempts = 0
+        let session = WatchHealthSession(client: client) {
+            attempts += 1
+            if attempts == 1 { throw Failure.injected }
+            return health
+        }
+        session.setActive(true, history: history)
+        defer { session.setActive(false, history: history) }
+        #expect(session.failed && session.writes == nil)
+        try session.save(entry(), history: history)
+        session.retry(history: history)
+        let writes = try #require(session.writes)
+        session.setActive(false, history: history)
+        session.setActive(true, history: history)
+        #expect(!session.failed && attempts == 2)
+        #expect(session.writes === writes)
+        try session.save(entry(), history: history)
+        client.statuses[.water] = .authorized
+        try await waitForPass(writes.worker, after: 0)
+        let drinks = try writes.visibleDrinks()
+        #expect(drinks.count == 3 && drinks.contains { $0.id == existing.id })
+        #expect(try rows(health).isEmpty)
+        #expect(client.requestCount == 0)
+    }
+
+    // MARK: - Owner-only Cleanup
+
+    // GIVEN a previously enabled installation with a delayed owner lookup
+    // WHEN a drink is logged and the owner resolves before retry
+    // THEN only that installation sees a dismissible notice and no sample can be sent
+    @Test func delayedOwnerCannotBackfill() async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        let owner = HealthQueueOwner.installation(UUID())
+        client.queueOwner = owner
+        let writes = SharedHistoryWrites(history: history, health: health, client: client)
+        try writes.worker.setEnabled(true)
+        client.queueOwner = .unavailable
+        let drink = entry()
+        _ = try writes.create(drink)
+        #expect(try writes.visibleDrinks().map(\.id) == [drink.id])
+        client.queueOwner = owner
+        let issues = HealthIssueRecords()
+        try issues.refresh(in: ModelContext(health), owner: .installation(UUID()))
+        #expect(issues.records.isEmpty)
+        try issues.refresh(in: ModelContext(health), owner: owner)
+        let notice = try #require(issues.records.first)
+        #expect(notice.canDismiss && !notice.canRetry && notice.sample == nil)
+        #expect(notice.noticeLoggedAt == drink.loggedAt)
+        #expect(try DrinkHealthIssue.read(from: health, owner: owner)[drink.id] == [:])
+        try writes.worker.retryIssues([notice.identity])
+        await writes.worker.process(retryNow: true)
+        #expect(client.writes.isEmpty && client.deletions.isEmpty)
+        try issues.dismiss([notice], in: health)
+        #expect(try rows(health).isEmpty)
+    }
+
+    // GIVEN a restored copy containing both an upload and a possible deletion
+    // WHEN a replacement installation opts in and retries
+    // THEN only its own new drink can produce Health I/O
+    @Test(arguments: [false, true])
+    func copiedWorkCannotTransferBetweenInstallations(unbound: Bool) async throws {
+        let (history, original) = try stores()
+        let (_, copy) = try stores()
+        let first = Client()
+        if !unbound { first.queueOwner = .installation(UUID()) }
+        let source = SharedHistoryWrites(history: history, health: original, client: first)
+        try source.worker.setEnabled(true)
+        let deleted = entry()
+        _ = try source.create(deleted)
+        #expect(await source.reconcile())
+        _ = try source.delete(entryIDs: [deleted.id])
+        _ = try source.create(entry())
+        let restored = ModelContext(copy)
+        let preference = try #require(ModelContext(original).fetch(FetchDescriptor<PersistentHealthSyncPreference>()).first)
+        restored.insert(PersistentHealthSyncPreference(copying: preference))
+        for job in try rows(original) { restored.insert(PersistentHealthExport(copying: job)) }
+        try restored.save()
+        let second = Client()
+        second.queueOwner = .installation(UUID())
+        let replacement = SharedHistoryWrites(history: history, health: copy, client: second)
+        #expect(try !replacement.worker.exportStatus().enabled)
+        #expect(await replacement.reconcile())
+        try replacement.worker.setEnabled(true)
+        let fresh = entry()
+        _ = try replacement.create(fresh)
+        try replacement.worker.retryIssues(Set(try rows(original).map(\.identity)))
+        await replacement.worker.process(retryNow: true)
+        #expect(second.writes.map(\.entryID) == [fresh.id])
+        #expect(second.deletions.isEmpty)
+        #expect(try rows(copy).count == 3)
+    }
+
+    // GIVEN a Health deletion that withholds its reply
+    // WHEN the user saves twice, reads history and deletes again
+    // THEN all local actions finish before the reply and the late result cannot revive a drink
+    @Test(arguments: [false, true])
+    func stalledCleanupLeavesLocalActionsAvailable(enabled: Bool) async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        let writes = SharedHistoryWrites(history: history, health: health, client: client)
+        try writes.worker.setEnabled(true)
+        let old = entry()
+        _ = try writes.create(old)
+        #expect(await writes.reconcile())
+        try writes.worker.setEnabled(enabled)
+        _ = try writes.delete(entryIDs: [old.id])
+        client.pauseDeletion = true
+        let task = Task { await writes.reconcile() }
+        await client.waitForRequest()
+        defer { client.resume() }
+        let first = entry(), second = entry()
+        _ = try writes.create(first)
+        _ = try writes.create(second)
+        #expect(try writes.visibleDrinks().count == 2)
+        _ = try writes.delete(entryIDs: [first.id])
+        #expect(try writes.visibleDrinks().map(\.id) == [second.id])
+        client.resume()
+        #expect(await task.value)
+        #expect(await writes.reconcile())
+        #expect(client.deletions.map(\.entryID) == [old.id])
+        #expect(client.writes.map(\.entryID) == (enabled ? [old.id, second.id] : [old.id]))
+    }
+
+    // GIVEN a possible write before, on or after the Watch visibility boundary
+    // WHEN a deletion marker arrives while uploads are disabled
+    // THEN only a visible sample may reach HealthKit
+    @Test(arguments: [-1.0, 0.0, 1.0])
+    func cleanupChecksCurrentWindow(offset: Double) async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        let writes = SharedHistoryWrites(history: history, health: health, client: client)
+        try writes.worker.setEnabled(true)
+        let drink = entry()
+        _ = try writes.create(drink)
+        #expect(await writes.reconcile())
+        try writes.worker.setEnabled(false)
+        _ = try writes.delete(entryIDs: [drink.id])
+        client.earliestCleanupDate = date.addingTimeInterval(-offset)
+        #expect(await writes.reconcile())
+        #expect(client.deletions.count == (offset < 0 ? 0 : 1))
+        if offset < 0 {
+            let job = try #require(rows(health).first)
+            #expect(job.cleanupOutcome == .unconfirmed)
+            #expect(job.attemptCount == 0)
+            client.earliestCleanupDate = date
+            await writes.worker.process(retryNow: true)
+            #expect(client.deletions.isEmpty)
+            try writes.worker.retryIssues([job.identity])
+            #expect(await writes.reconcile())
+            #expect(client.deletions.count == 1)
+        }
+        #expect(try rows(health).isEmpty)
+    }
+
+    // GIVEN a lost acknowledgement on the final automatic removal attempt
+    // WHEN the worker resumes and a general retry is requested
+    // THEN only an explicit retry of this sample permits another request
+    @Test func interruptedFinalRemovalWaitsForIndividualRetry() async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        let writes = SharedHistoryWrites(history: history, health: health, client: client)
+        try writes.worker.setEnabled(true)
+        let drink = entry()
+        _ = try writes.create(drink)
+        #expect(await writes.reconcile())
+        _ = try writes.delete(entryIDs: [drink.id])
+        let local = ModelContext(health)
+        let job = try #require(local.fetch(FetchDescriptor<PersistentHealthExport>()).first)
+        job.status = "inFlight"
+        job.attemptCount = 3
+        try local.save()
+        await writes.worker.process(retryNow: true)
+        #expect(client.deletions.isEmpty)
+        #expect(try rows(health).first?.cleanupOutcome == .unconfirmed)
+        try writes.worker.retryIssues([job.identity])
+        #expect(await writes.reconcile())
+        #expect(client.deletions.count == 1)
     }
 
     // MARK: - Store Fixtures
@@ -740,15 +1392,21 @@ struct SeparatedHealthWorkerTests {
         var writes: [HealthSampleSpecification] = []
         var deletions: [HealthDeletionTarget] = []
         var caffeineAuthorized = false
+        var alcoholAuthorized = false
+        var queueOwner: HealthQueueOwner = .isolated
+        var pauseDeletion = false
         var pauseUpload = false
         var failUpload = false
+        var earliestCleanupDate: Date?
         var deletionFailure: HealthExportFailure?
         var maximumConcurrent = 0
         private var concurrent = 0
         private var continuation: CheckedContinuation<Void, Never>?
         private var observer: CheckedContinuation<Void, Never>?
         func authorization(for type: HealthWriteType) -> HealthWriteAuthorization {
-            type == .water || (type == .caffeine && caffeineAuthorized) ? .authorized : .denied
+            let allowed = type == .water || (type == .caffeine && caffeineAuthorized)
+                || (type == .alcohol && alcoholAuthorized)
+            return allowed ? .authorized : .denied
         }
         func requestWriteAuthorization() async throws { Issue.record("Unexpected permission request") }
         func save(_ specification: HealthSampleSpecification) async throws {
@@ -767,9 +1425,13 @@ struct SeparatedHealthWorkerTests {
             maximumConcurrent = max(maximumConcurrent, concurrent)
             defer { concurrent -= 1 }
             deletions.append(target)
+            if pauseDeletion {
+                pauseDeletion = false
+                await withCheckedContinuation { continuation = $0; observer?.resume(); observer = nil }
+            }
             if let deletionFailure { throw deletionFailure }
         }
-        func waitForUpload() async {
+        func waitForRequest() async {
             if continuation != nil { return }
             await withCheckedContinuation { observer = $0 }
         }

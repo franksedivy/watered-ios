@@ -15,8 +15,8 @@ All five source and test folders are synchronised with disk. When adding a file,
 
 | Folder | Default membership and exceptions |
 | --- | --- |
-| `iPhone/` | Watered. Keep Health consent and export code here. |
-| `Watch/` | WateredWatch. Include individual files in the iPhone app or Watch complication only when needed. |
+| `iPhone/` | Watered. Owns the iPhone Health preference, export jobs and worker. |
+| `Watch/` | WateredWatch. Owns the Watch Health preference, export jobs and worker. Include individual files in the iPhone app or Watch complication only when needed. |
 | `Shared/` | Both apps. Select each widget that needs the file and deselect any app that does not. |
 | `Widgets/` | Select the appropriate extension for new source files. Each extension uses its own Info.plist through build settings. |
 | `Tests/` | WateredTests. For new UI tests, deselect WateredTests and select WateredUITests. |
@@ -146,22 +146,30 @@ Only authoritative local history permits cleanup based on absence. Cloud replica
 
 `SharedHistorySchema` supplies the three history models to both apps without a
 Health dependency. On device, `WateredWatchApp` opens the private replica for
-the build environment. The simulator instead seeds an in-memory container.
+the build environment. The simulator opens an empty in-memory history with local settings.
 An opening error shows an unavailable state and leaves existing data intact.
 Storage tests can supply an isolated local URL to `WatchLocalStore`.
 
-The Watch save boundary uses a fresh context, rejects duplicate IDs and rolls back
-failed insertions. It preserves resolved snapshots without catalogue lookup or Health
-work. Watch quick logging supplies
-the already-open Today replica to this same save boundary, so local commits become
-available to its configured cloud transport. The complication reads a separate Watch-local summary cache.
+Stats displays the saved `DrinkEntrySource` as **iPhone**, **Apple Watch** or
+**Manual** for earlier entries with no device information. Repeating a drink on
+iPhone creates a new iPhone entry. The source travels with history and never
+authorises Health work. All three sources represent user-entered samples.
+Update both apps before testing. Older builds recognise only `manual` and
+omit newer source values when reading history.
+
+Watch Quick Log passes its resolved snapshot to `WatchHealthSession.save`.
+The shared transaction rejects duplicate IDs and rolls back failed insertions.
+If the Health store could not open, `WatchLocalStore` commits history alone.
+Recovery never creates work for that drink. A failed shared transaction leaves the
+draft available for retry without attempting a second history-only insertion.
+The complication reads a separate Watch-local summary cache.
 
 ### CloudKit history (#176)
 
 On physical devices, Release opens a separate Production history replica. The
 first copy starts from local history, never from the Development replica. Both
 environments reuse device-local Health state. Release iPhone simulators stay local.
-The Watch simulator uses seeded in-memory data. Neither establishes delivery.
+The Watch simulator uses in-memory history. Neither establishes delivery.
 
 The iPhone Debug app can open the shared history schema in the existing private
 Development container. `-enableDevelopmentCloudHistory` copies committed local
@@ -231,13 +239,111 @@ non-alcoholic fraction where offered. Calculation version 5 resolves the selecte
 preparation before saving water; no historical amounts are recalculated.
 
 
-`iPhone/HealthExport/AlcoholExportQuantity.swift` is the pure saved-volume/ABV conversion
+`Shared/HealthExport/AlcoholExportQuantity.swift` is the pure saved-volume/ABV conversion
 for the approved 14 g standard-drink convention (`alcohol-14g-v1`). It returns
 positive, known-zero, unknown or invalid results without catalogue lookup, HealthKit
 calls or changes to saved entries. Sample dates, permissions and durable export
 policy/version context remain integration responsibilities. See the mapping decision.
 
 ## HealthKit authorization boundary
+
+Both apps compile the client and permission controller in `Shared/HealthKit/` and
+the mapping and deletion identity in `Shared/HealthExport/`. Each device exports only
+its own eligible new drinks. The [Watch Debug check](TESTING.md#watch-healthkit-check-288)
+uses synthetic samples and a separate local file for cleanup identities. It never
+queues a drink or processes imported history.
+
+**Device ownership under [#264](https://github.com/franksedivy/watered-ios/issues/264).**
+The two sync paths
+operate independently. Importing a drink through iCloud never creates a Health job.
+
+```mermaid
+flowchart TB
+    subgraph Phone["iPhone"]
+        P[Log drink] --> PH[Drink history]
+        P -->|Eligible types| PJ[Local export jobs]
+        PJ --> PK[iPhone HealthKit]
+    end
+    subgraph Watch["Apple Watch"]
+        W[Log drink] --> WH[Drink history]
+        W -->|Eligible types| WJ[Watch-local Health store]
+        WH -->|History evidence| WW[Watch worker]
+        WW <--> WJ
+        WW --> WK[Watch HealthKit]
+    end
+    PH <--> C[(Watered iCloud history)]
+    WH <--> C
+    PK <--> H[Apple Health sync]
+    WK <--> H
+```
+
+For example, deleting a Watch drink on iPhone will send a deletion marker through
+iCloud. When the Watch receives it, the Watch will cancel pending work or request
+cleanup of its own samples. Cleanup can therefore lag behind the visible deletion.
+
+### Health queue ownership (#293)
+
+The local switch and each new job carry an installation UUID. It never enters
+shared history, HealthKit metadata or logs. A backup-excluded file selects
+a [device-only Keychain item](https://developer.apple.com/documentation/security/ksecattraccessibleafterfirstunlockthisdeviceonly).
+The worker loads it off the main actor. A missing installation marker or a new
+device creates a different identity. An inaccessible Keychain leaves ownership
+unknown and the worker retries later. Logging during that gap creates no job.
+
+Restoring drink history does not create jobs. A copied queue cannot supply its
+own authority. An unmatched preference appears off and unmatched jobs cannot
+upload or delete, even after enabling sync. Unbound pre-release records receive
+no special migration or prompt. Re-pairing can resume pending work only if the
+same installation retains both its identity and local store. After replacement
+or owner loss, check Health on iPhone for the Watered source, quantity and
+original time before manually removing a sample. Another device never takes over.
+
+### Agreed cleanup fallback for #264
+
+The [#288 Debug checks](https://github.com/franksedivy/watered-ios/issues/288)
+established feasibility. Both apps compile the same local Health models, worker,
+status projection and split-store recovery helpers. #289 adds the cleanup states
+and iPhone review controls. #291 attaches the Watch worker. Quick Log and
+consent controls use that worker in #292. Both apps use verified-source cleanup from #293.
+
+On a physical Watch, a sample carried the companion app's bundle ID while
+`HKSource.default()` identified the Watch app. The default source filter found
+nothing. Looking up the exact type and sync ID found the sample. Deletion using
+its verified source and sync ID removed just that sample. Validate ownership
+against the app and configured companion, and reject mismatched or multiple
+results. Never delete by time, quantity or display name alone.
+
+```mermaid
+flowchart TD
+    A[Save deletion and hide drink] --> B{Possible Health write?}
+    B -->|No| C[Cancel unsent work]
+    B -->|Yes| O{Local owner matches?}
+    O -->|No or unknown| P[No automatic Health action]
+    O -->|Yes| D[Query type and sync ID]
+    D -->|One verified match| E[Delete by type, actual source, sync ID and UUID]
+    E -->|One removed| F[Record local removal]
+    D -->|Outside query window or unsafe match| G[Removal unconfirmed]
+    D -->|No visible match| H[Bounded recheck]
+    E -->|Zero removed| H
+    H -->|Still unresolved| G
+    H -->|Retry available| D
+    G -->|Explicit retry after zero matches| D
+    G -->|Dismiss| I[Hide notice locally]
+```
+
+After committing the deletion, let logging continue. Retry temporary failures
+with backoff and pause on revoked access until permission returns. Cleanup
+continues with uploads disabled. For possible writes, retain the minimum local
+identity, original time, quantity, unit and retry state across restarts. Stop
+automatic attempts once removal is unconfirmed. Never hand off another device's
+jobs or request broader Health access.
+
+Show unresolved deletions in **Syncing issues** with the type, quantity and original date and time.
+The local job keeps the original drink name and volume when available before purge.
+Older jobs without those details show the Health quantity only. **Dismiss**
+hides the notice locally without confirming or retrying removal. If the
+owner is permanently lost, provide general manual removal guidance where
+possible. Another device cannot reconstruct its queue from synced history.
 
 `WateredApp` retains `HealthAuthorizationController` and one injected `HealthKitClient`.
 `AppleHealthKitClient` owns a long-lived system store, checks availability before access,
@@ -263,7 +369,7 @@ Local saving remains independent. Isolated tests and app previews use
 
 ## Frozen HealthKit sample mapping (#108)
 
-`iPhone/HealthExport/HealthSampleMapping.swift` maps saved water ml, caffeine mg and the
+`Shared/HealthExport/HealthSampleMapping.swift` maps saved water ml, caffeine mg and the
 reviewed fractional alcohol count independently. The caller must supply the types
 eligible at entry creation; the mapper never consults authorization or infers consent
 from timestamps. Unknown, known zero, ineligible and invalid outcomes are distinct.
@@ -277,7 +383,7 @@ representation is persisted by #109's pending-work storage.
 Retries must reuse that payload instead of mapping again. Policy versions are separate
 from HealthKit sync version, which must not increase on retry.
 
-`iPhone/HealthKit/HealthSampleFactory.swift` validates the frozen specification and constructs
+`Shared/HealthKit/HealthSampleFactory.swift` validates the frozen specification and constructs
 an HKQuantitySample with equal loggedAt start/end dates, the reviewed units, manual
 metadata and sync identity/version. It rejects unsupported policies rather than
 reinterpreting them. It does not open a Health store or perform writes. #109 owns
@@ -293,6 +399,37 @@ per-type grants synchronously in the new drink transaction. Both form and Recent
 use that boundary. Existing entries, disabled gaps and newly granted types are
 never scanned into the queue. Unknown/zero quantities omit work; invalid quantities
 persist independent invalid records. Backdated new entries keep `loggedAt`.
+
+**Current iPhone save across separate stores.** The app stages eligible work
+before saving history. Only a confirmed drink can release that work for upload.
+
+```mermaid
+sequenceDiagram
+    participant App as iPhone app
+    participant Jobs as Local export worker and store
+    participant History as Drink history
+    participant HK as HealthKit
+    opt Health sync enabled
+        App->>HK: Check write grants per type
+        App->>Jobs: Stage eligible samples with original logged time
+    end
+    App->>History: Save drink locally
+    alt Save succeeds
+        History-->>App: Confirm commit
+        App->>Jobs: Activate any staged work
+        Note over App,History: Logging can finish before Health responds
+        opt Eligible work is ready
+            Jobs->>HK: Recheck grant and write sample
+            HK-->>Jobs: Return result
+            Jobs->>Jobs: Record outcome for this type
+        end
+    else History rolls back
+        App->>Jobs: Discard only this attempt’s staged work
+        Note over App: Keep draft for retry with the same ID
+    else Interrupted before the outcome is known
+        Note over Jobs,History: Wait for a visible drink or deletion marker on a replica
+    end
+```
 
 `PersistentHealthExport` stores a frozen Codable specification, stable per-type
 identity, policy/sync versions, desired operation, status, attempt count, retry date,
@@ -317,23 +454,63 @@ success does not await Health. Raw Health errors and payloads are not logged.
 
 Deletion hides history before local cleanup. Recovery cancels never-started work and queues cleanup for possible writes. The serialized
 worker settles late uploads before cleanup, including when exports are disabled.
-`HealthDeletionTarget` carries only the stable entry/type identity; cleanup does not
-need an intact upload payload, current catalogue or returned sample UUID.
-`AppleHealthKitClient.delete` constrains `deleteObjects` by quantity type, default app
-source and sync identifier. It performs no read query and requests no new permissions.
-A successful zero-match result resolves cleanup; denial retains blocked work indefinitely.
+`HealthDeletionTarget` carries the stable identity and frozen sample. The
+production adapter runs the HealthKit lookup and deletion off the main actor.
+It requests no additional permissions. A type and sync ID query returns at most
+two matches. Exactly one must belong to Watered or its configured companion.
+The worker verifies type, sync ID and version, quantity and both timestamps.
+It pins the returned source and sample UUID in the deletion predicate, alongside
+the type and sync ID. Missing facts or ambiguous results stop automatic cleanup.
+One deletion confirms removal. With zero results the worker retries with backoff
+until the persisted cleanup attempt count reaches three, including interrupted
+requests. Temporary failures still use ordinary backoff. On Watch the worker
+checks the frozen sample time against HealthKit’s current earliest permitted
+date before upload or deletion. A pending upload older than that date stops
+with `outsideQueryWindow` so it cannot create a sample beyond the local
+cleanup window. A sample exactly at the boundary remains eligible.
+An unavailable timestamp or an expired window stops
+automatic Watch cleanup. See the [agreed fallback](#agreed-cleanup-fallback-for-264).
 
-Each type persists its own deletion acknowledgement. The split-store worker can retire completed local jobs independently of the history marker. The legacy combined-store path uses `purgeCompletedDeletions` to remove both together. Profile displays
-pending/blocked cleanup feedback. Individual/reset confirmations mention Health only
-when the selected drinks have eligible or possibly-written records, independently of
-the current switch. Queued work is included because it can finish while confirmation
-is open. Physical ownership and lifecycle checks remain required.
+The existing local status field preserves earlier `succeeded` acknowledgements.
+`removalUnconfirmed` waits for an individual decision even during a general retry.
+An explicit retry preserves the attempt count. Legacy `userResolved` allows retirement
+without reporting HealthKit success. Neither outcome changes history or consent.
+The local preference has two optional fields for the last sync time and result.
+Each write or removal result commits with its job acknowledgement. A failed
+request keeps the whole processing pass unsuccessful. Idle checks, permission
+checks and manual dismissal leave the timestamp alone. Existing stores start
+without a timestamp. The iPhone footer shows only the date and time of the
+last local request result, including failures. It does not confirm delivery to another device.
+
+Each type persists its own deletion acknowledgement. The split-store worker can retire completed local jobs independently of the history marker. The legacy combined-store path uses `purgeCompletedDeletions` to remove both together. Profile → Apple Health → **Syncing issues** appears for upload problems, skipped exports or failed, blocked or unconfirmed removals. The Apple Health and Syncing issues badges count distinct drinks with unread issues.
+After a visit the Profile badge clears and Syncing issues shows the unresolved drink count in grey. New issues restore the red unread count on both rows.
+Opening Syncing issues marks the displayed entry/type operations as seen in the local
+Health store. **Review permissions** uses the existing permission flow. **Try again**
+bypasses backoff for the selected drink. Repeated temporary failures offer **Dismiss**
+alongside retry. Dismissal hides only the displayed problems from this device’s
+badges, list and Stats. It leaves the worker, permission, retry deadlines and
+acknowledgements unchanged. A new permission problem, different quantity or later
+removal can flag the same drink again. Exhausting automatic removal attempts also
+creates a fresh warning, even if the temporary failure was dismissed.
+
+Both apps start loading installation identity asynchronously when the real Health
+client is created. If identity is still unavailable, logging commits history without
+creating an upload. With a previously enabled, installation-bound preference, Watered
+then tries to save a local notice without a sample. Only the matching installation can
+display it once identity resolves. Dismissing it removes the notice. Later permission
+or identity changes cannot trigger a backfill.
+
+Stats marks affected drinks with `heart.slash.fill`. Detail shows the affected types or
+a drink-level explanation for skipped exports. Deletion confirmations check selected
+records owned by this installation, including queued uploads that may finish during
+confirmation. If the lookup fails, the confirmation asks the user to check Apple Health.
+Actual history deletion errors still surface separately.
 
 `HealthSyncView` shows the persisted switch and final Privacy & information row
-while disabled. Enabling reveals per-type permissions and an Export status link. `HealthExportStatusView` owns the
+while disabled. Enabling reveals per-type permissions and, in Debug only, an Export status link. `HealthExportStatusView` owns the
 per-type summaries and Retry now on that subpage. The main view’s bottom
 Privacy & information row always opens `HealthSyncInformationView`, which presents explanatory/privacy prose without duplicate controls.
-Pending cleanup stays actionable on the main screen even while uploads are off. Permission labels
+Cleanup issues stay actionable in **Syncing issues** even while uploads are off. Permission labels
 retain their text and accessibility values alongside green Allowed and amber Not allowed.
 Fresh contexts refresh the preference and value summaries after worker activity and
 foreground entry; failed reads disable preference edits, and failed writes preserve
@@ -392,7 +569,7 @@ for verification and the current-source/iCloud limitations.
 `ViewData` and `PreviewData`. The `WateredWatch` target explicitly compiles these
 files with the existing `HydrationSnapshot`, `DrinkBreakdown`, `VolumeCalculation`,
 `ProgressFormatter`, `LiquidUnit` and `VolumeFormatter` sources. The iPhone target excludes the Watch entry point,
-views and simulator seed. It includes presentation and storage logic for unit coverage.
+views and simulator settings. It includes presentation and storage logic for unit coverage.
 
 The Watch scheme targets watchOS 27.0+ and runs directly from Xcode.
 The Watch Today UI reads from a dedicated shared-history replica. Debug uses
@@ -407,9 +584,9 @@ arrive, the screen shows that it is waiting for iCloud history.
 Add keeps Today mounted. The Crown steps through shared serving presets in the saved unit. Touch selects an enabled drink beneath the amount when more than one is available. `WatchQuickLog` resolves the bundled
 catalogue through the shared loader/resolver and retains the entry identity,
 timestamps and captured facts on failure. Changing the amount creates a new draft
-entry. `WatchLocalStore(container:)` commits to the same replica before the draft
+entry. `WatchHealthSession` commits to the same replica before the draft
 reports success, Today reloads, or Add closes with a success haptic.
-A completed draft ignores repeated submissions. No Health work is created.
+A completed draft ignores repeated submissions. HealthKit I/O runs after commit.
 Logging needs the initial synced preferences, but no network for subsequent local
 saves. Cloud delivery and physical offline/reconnect acceptance remain #216 checks.
 
@@ -435,7 +612,7 @@ dismisses the logging sheet and selects the overview without logging a drink.
 The extension supports only `accessoryCircular`. Frank confirmed physical signing
 and final appearance; refresh timing and navigation use the #217 device checklist.
 
-`WatchSimulatorHistory` supplies example drinks only on the simulator. The same
+`WatchSimulatorHistory` prepares only the settings needed to open Today on the simulator. The same
 Today and Add views run on the simulator and on device.
 The iPhone app embeds WateredWatch under `Watch/`. Both apps and their widgets
 inherit the project marketing version. Each app shares its own generated build
@@ -479,7 +656,28 @@ tracked separately in #222 for 0.9.
 
 ### Shared-history write boundary (#176)
 
-`iPhone/Persistence/SharedHistoryWrites.swift` binds an explicitly supplied history/local-Health
+The iPhone and Watch targets share the replica transaction code. On Watch,
+**Today’s Drinks → Apple Health** controls local consent. The switch never
+prompts. **Review permissions** requests write access only on user action.
+The worker checks current grants when staging and again before upload.
+Watch status, retries and dismissal read the same local issue model as iPhone.
+A missing device leaves pending work on that device. Manual recovery guidance
+appears on Watch and under **Privacy & information** on iPhone.
+
+`WatchHealthSession` opens a separate SwiftData store on activation. Debug uses
+`WatchDevelopmentHealth` and Release uses `WatchProductionHealth`. Both use
+`StorageModelOwnership.deviceLocalModels`, no app group and no CloudKit database.
+Missing consent means off. The simulator uses an in-memory store and a fake
+client. The explicit Debug Health test remains separate.
+
+Watch Today forwards completed imports and local saves to the same worker.
+Activation reads fresh history, so a change while inactive needs no retained
+notification. Suspension cancels scheduled retries and prevents queued wakes
+from starting. An outstanding request can still record its result. Reopening
+uses the existing jobs and acknowledgements. A failed open allows retry without
+resetting either store or replacing history with fixtures.
+
+`Shared/Persistence/SharedHistoryWrites.swift` binds an explicitly supplied history/local-Health
 pair to one owned `HealthExportCoordinator` with `.incompleteReplica` semantics. It
 reuses the separate-store create and deletion transactions; callers cannot select
 absence-as-deletion or automatic history purge. Creation rejects any existing UUID,

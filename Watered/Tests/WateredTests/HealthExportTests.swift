@@ -529,7 +529,8 @@ struct HealthExportTests {
     #endif
 
     // GIVEN selected drinks with local-only, queued, invalid or possibly-written export state,
-    // THEN deletion wording follows those selected records independently of the sync switch or unrelated cleanup.
+    // WHEN confirmation reads the local queue or the lookup fails
+    // THEN wording reflects only owned work and only the fallback emits an event
     @Test func deletionNoticeFollowsSelectedExportStateAcrossSwitchChanges() throws {
         let container = try container()
         let client = TestExportClient()
@@ -541,8 +542,16 @@ struct HealthExportTests {
         func notice(_ ids: Set<UUID>) throws -> Bool {
             try HealthExportPersistence.needsCleanupNotice(for: ids, in: ModelContext(container))
         }
-        #expect(try !notice([localOnly.id])) // switch on cannot backfill this drink
-        #expect(try notice([eligible.id])) // queued work may finish during confirmation
+        let analytics = HealthPreferenceAnalyticsRecorder()
+        #expect(HealthDeletionNotice.resolve(analytics: analytics) { try notice([localOnly.id]) } == .none)
+        #expect(HealthDeletionNotice.resolve(analytics: analytics) { try notice([eligible.id]) } == .cleanup)
+        #expect(try !HealthExportPersistence.needsCleanupNotice(
+            for: [eligible.id], in: ModelContext(container), owner: .installation(UUID())))
+        #expect(analytics.events.isEmpty)
+        #expect(HealthDeletionNotice.resolve(analytics: analytics) {
+            throw HealthQueueOwner.Failure.unavailable
+        } == .unavailable)
+        #expect(analytics.events == [.appleHealthDeletionNoticeFallback])
         try enable(container, false)
         #expect(try !notice([localOnly.id]))
         #expect(try notice([eligible.id]))
@@ -604,30 +613,110 @@ struct HealthExportTests {
         #expect(try verify.fetch(FetchDescriptor<PersistentHydrationGoalChange>()).first?.id == goalID)
     }
 
-    // GIVEN cleanup targets for each type sent through a system-store test double,
-    // THEN deletion is scoped by app source and sync identity, accepts zero matches and sanitizes failures without prompting.
-    @Test func platformCleanupScopesOwnershipTypeAndIdentityAndAcceptsZeroMatches() async throws {
+    #if DEBUG
+    // GIVEN Watch, companion and unrelated source identifiers
+    // WHEN the probe checks deletion ownership
+    // THEN only exact configured Watered sources qualify
+    @Test func watchProbeRequiresAnExactWateredSourceForCleanup() {
+        for id in ["watch", "phone"] {
+            #expect(HealthProbeSample.permitsDeletion(sourceID: id, appID: "watch", companionID: "phone"))
+        }
+        for id in ["", "other", "phone.widget", "watch.extra"] {
+            #expect(!HealthProbeSample.permitsDeletion(sourceID: id, appID: "watch", companionID: "phone"))
+        }
+        #expect(!HealthProbeSample.permitsDeletion(sourceID: "phone", appID: "watch", companionID: nil))
+        #expect(!HealthProbeSample.permitsDeletion(sourceID: "phone", appID: nil, companionID: "phone"))
+    }
+
+    // GIVEN a saved probe with a stable identifier and time
+    // WHEN verification builds the diagnostic queries
+    // THEN each predicate restricts only its intended fields
+    @Test func watchProbeSeparatesVerificationPredicates() {
+        let sample = HealthProbeSample(type: .water, date: date)
+        let source = ExportSystemStore().appSourcePredicate
+        let identity = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier,
+                                                   allowedValues: [sample.target.syncIdentifier])
+        let window = HKQuery.predicateForSamples(withStart: date.addingTimeInterval(-1),
+            end: date.addingTimeInterval(1), options: [.strictStartDate, .strictEndDate])
+        #expect(sample.predicate(for: .identifier, appSource: source).isEqual(identity))
+        #expect(sample.predicate(for: .sourceAndTime, appSource: source).isEqual(
+            NSCompoundPredicate(andPredicateWithSubpredicates: [source, window])))
+        #expect(sample.predicate(for: .combined, appSource: source).isEqual(
+            NSCompoundPredicate(andPredicateWithSubpredicates: [source, identity])))
+    }
+
+    // GIVEN current and legacy probe records for each type
+    // WHEN the Watch restores and verifies samples
+    // THEN only one exact match retains the original cleanup identity
+    @Test func watchProbeRetainsOnlyItsOwnCleanupIdentityAcrossRestart() throws {
+        for type in HealthWriteType.allCases {
+            let original = HealthProbeSample(type: type, date: date)
+            let sample = try original.specification()
+            let data = try JSONEncoder().encode(original)
+            let restored = try JSONDecoder().decode(HealthProbeSample.self, from: data)
+            #expect(restored.session == HealthProbeSample.currentSession)
+            var legacy = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            legacy.removeValue(forKey: "session")
+            let previous = try JSONDecoder().decode(HealthProbeSample.self,
+                from: JSONSerialization.data(withJSONObject: legacy))
+            #expect(previous.session == nil)
+            #expect(previous.target == original.target)
+            #expect(restored.target.isValid)
+            #expect(restored.target.syncIdentifier == sample.syncIdentifier)
+            #expect(restored.target != HealthProbeSample(type: type, date: date).target)
+            #expect(sample.loggedAt == date)
+            #expect(sample.type == type)
+            let expected: Double = switch type {
+            case .water: 213
+            case .caffeine: 37
+            case .alcohol: 13.0185 / 14
+            }
+            #expect(abs(sample.quantity - expected) < 1e-9)
+            let saved = try HealthSampleFactory.makeSample(from: sample)
+            #expect(try restored.verify([saved]) == .matched)
+            #expect(try restored.verify([]) == .missing)
+            #expect(try restored.verify([saved, saved]) == .multiple)
+            let other = HealthProbeSample(type: type, date: date)
+            #expect(try other.verify([saved]) == .mismatch)
+            let late = HKQuantitySample(type: saved.quantityType, quantity: saved.quantity,
+                                        start: date.addingTimeInterval(60), end: date.addingTimeInterval(60),
+                                        metadata: saved.metadata)
+            #expect(try restored.verify([late]) == .mismatch)
+        }
+    }
+    #endif
+
+    // GIVEN matching Watered samples attributed to the companion app
+    // WHEN cleanup verifies a single frozen sample
+    // THEN only its actual source, sync identity, UUID and type can be deleted
+    @Test func platformCleanupScopesOwnershipTypeAndIdentityAndRejectsZeroMatches() async throws {
         let store = ExportSystemStore()
         let client = AppleHealthKitClient(store: store)
-        let id = UUID()
+        let drink = entry()
+        let mapping = HealthSampleMapping.resolve(drink, eligibleTypes: Set(HealthWriteType.allCases))
         for type in HealthWriteType.allCases {
-            let target = HealthDeletionTarget(entryID: id, type: type,
-                syncIdentifier: HealthSampleSpecification.syncIdentifier(entryID: id, type: type))
-            try await client.delete(target) // store returns zero, still success
+            guard case .sample(let sample) = mapping[type] else { Issue.record("Missing fixture"); return }
+            let target = HealthDeletionTarget(entryID: drink.id, type: type,
+                syncIdentifier: sample.syncIdentifier, sample: sample)
+            let saved = try HealthSampleFactory.makeSample(from: sample)
+            store.matches = [.init(sample: saved, sourceID: "phone", sourcePredicate: store.appSourcePredicate)]
+            store.deletedCount = 0
+            await #expect(throws: HealthExportFailure.unconfirmedRemoval) { try await client.delete(target) }
+            store.deletedCount = 1
+            try await client.delete(target)
             let request = try #require(store.deletions.last)
-            let compound = try #require(request.1 as? NSCompoundPredicate)
-            #expect(compound.compoundPredicateType == .and)
-            #expect(compound.subpredicates.count == 2)
-            #expect(compound.subpredicates.contains { ($0 as? NSPredicate)?.isEqual(store.appSourcePredicate) == true })
-            #expect(compound.subpredicates.contains { ($0 as? NSPredicate)?.isEqual(HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier, allowedValues: [target.syncIdentifier])) == true })
-            let expected: [HealthWriteType: HKQuantityTypeIdentifier] = [.water: .dietaryWater, .caffeine: .dietaryCaffeine, .alcohol: .numberOfAlcoholicBeverages]
-            #expect(request.0 == HKQuantityType(try #require(expected[type])))
+            let expected = NSCompoundPredicate(andPredicateWithSubpredicates: [
+                store.appSourcePredicate, VerifiedHealthDeletion.identity(target),
+                HKQuery.predicateForObject(with: saved.uuid)
+            ])
+            #expect(request.1.isEqual(expected))
+            #expect(request.0 == saved.quantityType)
         }
-        let target = HealthDeletionTarget(entryID: id, type: .water,
-            syncIdentifier: HealthSampleSpecification.syncIdentifier(entryID: id, type: .water))
+        guard case .sample(let water) = mapping[.water] else { Issue.record("Missing fixture"); return }
+        let target = HealthDeletionTarget(entryID: drink.id, type: .water, syncIdentifier: water.syncIdentifier, sample: water)
         store.status = .sharingDenied
         await #expect(throws: HealthExportFailure.authorization) { try await client.delete(target) }
-        #expect(store.deletions.count == 3)
+        #expect(store.deletions.count == 6)
         store.status = .sharingAuthorized
         store.failure = NSError(domain: HKErrorDomain, code: HKError.Code.errorAuthorizationDenied.rawValue)
         await #expect(throws: HealthExportFailure.authorization) { try await client.delete(target) }
@@ -637,6 +726,37 @@ struct HealthExportTests {
         await #expect(throws: HealthExportFailure.invalidPayload) { try await client.delete(corrupt) }
         #expect(store.requests == 0)
         #expect(store.saved.isEmpty)
+    }
+
+    // GIVEN missing, ambiguous, unrelated or changed candidates
+    // WHEN cleanup queries the same identity
+    // THEN the adapter never issues a destructive request
+    @Test func verifiedCleanupRejectsUnsafeMatches() async throws {
+        let store = ExportSystemStore()
+        let client = AppleHealthKitClient(store: store)
+        let drink = entry()
+        let mapping = HealthSampleMapping.resolve(drink, eligibleTypes: [.water, .caffeine])
+        guard case .sample(let spec) = mapping[.water], case .sample(let other) = mapping[.caffeine]
+        else { Issue.record("Missing fixtures"); return }
+        let target = HealthDeletionTarget(entryID: drink.id, type: .water, syncIdentifier: spec.syncIdentifier, sample: spec)
+        let saved = try HealthSampleFactory.makeSample(from: spec)
+        func match(_ sample: HKQuantitySample, source: String = "watch") -> VerifiedHealthDeletion.Match {
+            .init(sample: sample, sourceID: source, sourcePredicate: store.appSourcePredicate)
+        }
+        await #expect(throws: HealthExportFailure.unconfirmedRemoval) { try await client.delete(target) }
+        let changed = HKQuantitySample(type: saved.quantityType, quantity: HKQuantity(unit: .literUnit(with: .milli), doubleValue: 1),
+                                       start: date, end: date, metadata: saved.metadata)
+        let late = HKQuantitySample(type: saved.quantityType, quantity: saved.quantity,
+                                    start: date.addingTimeInterval(10), end: date.addingTimeInterval(10), metadata: saved.metadata)
+        let wrongID = HKQuantitySample(type: saved.quantityType, quantity: saved.quantity, start: date, end: date,
+                                       metadata: [HKMetadataKeySyncIdentifier: "another", HKMetadataKeySyncVersion: 1])
+        let wrongType = try HealthSampleFactory.makeSample(from: other)
+        for candidates in [[match(saved), match(saved)], [match(saved, source: "other")],
+                           [match(changed)], [match(late)], [match(wrongID)], [match(wrongType)]] {
+            store.matches = candidates
+            await #expect(throws: HealthExportFailure.invalidPayload) { try await client.delete(target) }
+        }
+        #expect(store.deletions.isEmpty && store.requests == 0)
     }
 
     #if DEBUG
@@ -920,12 +1040,21 @@ private enum TestFailure: Error { case failed }
 
 @MainActor
 private final class ExportSystemStore: HealthAuthorizationStore, HealthSampleStore, HealthDeletionStore {
+    var earliestCleanupDate: Date?
+    var deletedCount = 0
     let appSourcePredicate = NSPredicate(format: "sourceBundleIdentifier == %@", "synthetic-watered")
     var deletions: [(HKObjectType, NSPredicate)] = []
-    func deleteObjects(of type: HKObjectType, predicate: NSPredicate) async throws -> Int {
+    var matches: [VerifiedHealthDeletion.Match] = []
+    func cleanupAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?) {
+        (status == .sharingAuthorized, earliestCleanupDate)
+    }
+    func deleteVerified(_ target: HealthDeletionTarget) async throws {
+        guard status == .sharingAuthorized else { throw HealthExportFailure.authorization }
         if let failure { throw failure }
-        deletions.append((type, predicate))
-        return 0
+        let predicate = try VerifiedHealthDeletion.verifiedPredicate(target, matches: matches,
+            appID: "watch", companionID: "phone")
+        deletions.append((AppleHealthKitClient.quantityType(for: target.type), predicate))
+        try VerifiedHealthDeletion.confirm(deletedCount)
     }
     var isAvailable = true
     var status: HKAuthorizationStatus = .sharingAuthorized

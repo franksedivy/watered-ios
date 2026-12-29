@@ -37,6 +37,78 @@ Cache writes and timeline reload requests do not confirm rendering. Capture exte
 
 Historical synthetic sync results are in the [Development evidence record](review/176/development-cloudkit-evidence.md).
 
+### Watch HealthKit check (#288)
+
+The shared **WateredWatch** scheme defaults to Release. Temporarily select
+**Edit Scheme → Run → Info → Build Configuration → Debug**. Restore Release after the check
+and keep the scheme change out of the commit. Wait for Today to load, scroll to Drinks
+and tap **Health test** directly below **Today’s Drinks**. The tool is absent from
+Release. The probe is independent of the Watch sync switch and Quick Log queue.
+
+**Simulator first.** Look for **Simulator Health store**. Request write access,
+refresh permissions, then save one Water sample and verify it locally. Relaunch
+and verify the same record again. Delete it and check for no visible match.
+Simulator drink history is separate from these HealthKit samples. Record
+the runtime and any restricted operations separately from signed results.
+
+**Signed pair.** Use a physical Watch with a HealthKit-enabled provisioning
+profile for the cross-device and offline checks below.
+
+**These are real Apple Health writes.** Use a test account or device suitable
+for synthetic data. The tool bypasses Watered's normal sync preference only for
+the sample you explicitly confirm. It never writes drink history. Leave the app
+installed until cleanup is verified. Local records survive relaunch.
+On physical Watch, **Show previous samples** reveals records from before the
+fresh test session. Starting this session leaves Apple Health data intact.
+
+1. Record the revision, both builds, OS versions and connection state. Tap
+   **Request write access** on Watch. Grant Water only. Refresh permissions and
+   record the states on both devices. A completed prompt alone proves no grant.
+2. Save Water (213 ml). Under **Test samples**, tap **Verify sample** on the
+   existing record before writing another. Record all four results for that type.
+   **Sync ID** uses the stored identifier alone. **Source + time** checks the app
+   source within one second either side of the logged time. **Combined** uses the
+   default source and identifier together. **Actual source + ID**
+   repeats that query with the source returned by the verified Sync ID match.
+   It skips the query unless exactly one sample verifies. These queries request no new
+   permissions. “1 verified” confirms identity, amount and time. “1 differs”
+   means a result failed those checks. “0 visible” cannot prove absence and
+   “2+ visible” is ambiguous. A local match cannot establish iPhone delivery.
+   When **Sync ID** verifies one sample, scroll below the results to compare its
+   HealthKit source with the default source used by the filter. Record source
+   equality and bundle ID equality separately. Matching names alone cannot
+   establish that the source filter will match.
+   If missing or uncertain, keep the record and investigate before continuing.
+   Once confirmed on both devices, save another at a distinct time. In iPhone Health, check the
+   source, amount and original time for each. Delete one by its time and short ID
+   on Watch. Record the local match count and verify the other sample remains.
+   Debug deletion repeats the lookup and requires one verified sample from
+   the Watch app or its configured companion. It uses that actual source,
+   type and sync ID. Repeat deletion of the first to confirm a missing match
+   stops the operation without issuing a second delete.
+3. Allow Caffeine and Alcohol. Check 37 mg and approximately 0.93 drinks
+   (330 ml at 5% ABV). Revoke one grant, refresh, regrant and refresh again.
+   Record where changes propagate. No previous test should be replayed.
+4. Disconnect Watch from iPhone and the network. Save a sample, relaunch the
+   app and delete a different previously synced sample while offline. Reconnect.
+   Verify one new sample at the original time and removal of only the selected
+   sample. Check Health directly, independently of Watered's iPhone status.
+5. Remove remaining test samples, then confirm removal on iPhone. Record the
+   earliest Watch sample date, local counts, observed delays and any untested
+   cases in #288. Keep personal Health data out of screenshots and issue text.
+
+Apple [limits the dates available on Watch](https://developer.apple.com/documentation/healthkit/hkhealthstore/earliestpermittedsampledate%28%29).
+A zero count cannot prove deletion on the phone. If cleanup is uncertain,
+retain the test identity, check the exact sample in Health and remove it manually
+if necessary. Record older samples as unverified unless actually exercised.
+For #293, test the [agreed fallback](ARCHITECTURE.md#agreed-cleanup-fallback-for-264)
+with a controllable earliest date and fake Health store. Check dates before, at
+and after the boundary. An older sample skips automatic attempts. Within the
+window, exhaust bounded retries for missing results and zero deletions across
+restart. Ambiguous matches must never trigger deletion. Verify permission
+recovery, transient retries and explicit retry independently
+of confirmed removal. No genuinely aged-out sample was available in #288.
+
 ### Health import and deletion-cleanup boundary (#176, #215, #177)
 
 `SeparatedHealthWorkerTests` uses cloud-disabled synthetic stores and a fake Health
@@ -92,10 +164,10 @@ In a signed Debug build, open **Profile → Developer Tools → Verify reminders
 
 ## Watch quick logging (#213, #211)
 
-Run the WateredWatch scheme on a watchOS simulator for seeded, in-memory history.
+Run the WateredWatch scheme on a watchOS simulator and verify Today starts with no drinks in both Debug and Release.
 Check that Today reflects saved drinks and the Crown changes the amount only in
 Add. Try Add from both pages, cancel once, then save. Relaunching the simulator
-app starts a fresh fixture. Use a paired device for persistence and cloud delivery.
+app clears the in-memory drinks. Use a paired device for persistence and cloud delivery.
 
 `WatchQuickLogTests` runs in the hosted iOS unit target using the actual Watch draft,
 shared catalogue resolver and storage boundary. It checks all display units, Today
@@ -376,8 +448,9 @@ harness does not claim a new device route for that #112 scenario.
 `HealthExportTests` exercises deletion before upload and during a suspended upload,
 independent type outcomes, denied cleanup without permission prompts, retry/backoff,
 retention across a disk reopen and years of simulated time, and recovery from commit
-failure before I/O or before acknowledgement. A successful zero-match platform response
-is accepted; the seam verifies quantity type plus app-source and sync-identity predicates.
+failure before I/O or before acknowledgement. A zero deletion count remains unconfirmed. The seam verifies quantity type,
+actual source, sync identity, version, frozen facts and sample UUID. `SeparatedHealthWorkerTests` checks the three-attempt
+limit across disk reopens, individual review and the Watch date boundary.
 These assertions do not establish real HealthKit ownership behavior.
 
 Reset tests combine older failed cleanup, exported entries and never-started entries;
@@ -418,7 +491,15 @@ first establish that the entire selected visible history is disposable.
    verify cleanup/purge without another upload. Manual deletion in Health while blocked
    does not itself acknowledge cleanup.
 5. Remove an acknowledged test sample directly in Health, then delete its Watered
-   drink: successful zero-match cleanup must purge without recreating it.
+   drink. Confirm the drink stays hidden and the sample is never recreated.
+   Check the footer shows an unsuccessful local sync after zero removals.
+   After three zero results, open **Profile → Apple Health → Syncing issues**.
+   Verify the original drink name and volume appear inline. Both badges should
+   count the drink once, even with multiple affected types. Tap **Dismiss**.
+   Confirm the notice slides out, or fades with Reduce Motion. On relaunch it
+   stays hidden without a HealthKit removal acknowledgement. For a temporary
+   upload failure, verify **Try again** retries the selected drink and a second
+   failure offers **Dismiss** without cancelling automatic retries.
 6. Exercise injected cleanup failure, retry, and stop/relaunch after successful cleanup
    but before acknowledgement. Verify no false purge before acknowledgement and safe
    repeated cleanup afterward, with unrelated controls unchanged.
@@ -447,7 +528,7 @@ Final-screen review still required on a controlled device:
 
 - Profile → Sync with Apple Health: off by default, showing the switch and bottom Privacy & information
   row. Privacy & information contains the explanation/privacy text. Enabling reveals
-  permissions and the Export status link; disabling hides those controls. Opening and toggling must not request authorization. Review permissions
+  permissions and the Debug-only Export status link; disabling hides those controls. Opening and toggling must not request authorization. Review permissions
   alone may request undecided types; completion never implies all types allowed.
 - Decline, enable with mixed grants, disable, reopen and change permissions externally.
   Verify preference and permissions remain independent and local logging still works.
@@ -572,6 +653,20 @@ checks passed. The CI workflow, runner guard and test plan are unchanged; hosted
 still selects only `WateredTests`. This local UI pass is not a full app suite,
 physical-device authorization test, VoiceOver assessment or Release signing check.
 
+### Device-owned Health regression checks (#264)
+
+- Use the existing deletion notice scenario for owned, unrelated and unavailable
+  work. Only a failed lookup emits `apple_health_deletion_notice_fallback`.
+  Verify the confirmation remains cancellable and a failed history write still reports an error.
+- Exercise the same rolled-back identity through import and explicit resubmission.
+  Only the new local commit can capture eligibility. A delayed installation lookup
+  must leave a dismissible notice with no retry or sample for the original owner.
+- Check removal before, at and after the visibility boundary. Verify that dismissing
+  a temporary failure leaves retries active and exhaustion restores the unread badge.
+- Use the existing Health UI journeys for badge changes and permission review.
+  Confirm propagation separately on a signed pair, since a local acknowledgement
+  cannot establish when Apple Health on the other device displays the sample.
+
 ### Sync enablement analytics (#111)
 
 Frank approved the property-free `apple_health_sync_enabled` event on 24 November
@@ -585,8 +680,8 @@ adoption reporting or a count of unique people without a separately approved pro
 
 ### Simplified Apple Health layout — 24 November 2026
 
-The main screen shows the sync toggle and a final Privacy & information navigation
-row. Enabling reveals write permissions and an Export status link; that subpage owns
+The main screen shows the sync toggle, Syncing issues only for affected drinks and a final Privacy & information navigation
+row. Enabling reveals write permissions and a Debug-only Export status link; that subpage owns
 Water/Caffeine/Alcohol outcomes and Retry now. Allowed is green and Not allowed is
 amber, with explicit text/accessibility values and light/dark colour variants.
 
@@ -979,6 +1074,93 @@ Frank reported the local settings smoke check looked good on 6 December: changin
 goal/display units, reopening, Today/widget agreement and display-unit independence.
 The installed build/device was not independently identified. This is user-reported
 local acceptance, not duplicate-restoration or cross-device sync verification.
+
+### Owner-only Health cleanup (#293)
+
+`HealthExportTests` uses synthetic HealthKit quantities and injected source
+attribution. Reject unrelated sources, multiple matches, changed quantities,
+dates, types and identifiers. Zero matches or zero deletions never prove success.
+`SeparatedHealthWorkerTests` covers copied and unbound queues, interrupted final
+attempts, explicit retry, dismissal and the dates either side of the Watch
+boundary. A controlled client holds deletion open while two saves, history
+reads and a second deletion commit with uploads enabled and disabled.
+
+For #294, use one signed pair and synthetic drinks. Record both builds,
+permissions, Health source, time and amount. Enable sync on each test device
+after installing the first owner-aware build. Old development queues are inert.
+
+1. Log two similar Watch drinks and confirm both in Health. Disconnect the Watch,
+   delete one on iPhone and reconnect. Verify only the targeted sample disappears.
+   Repeat with Watch sync off and again with a revoked grant restored later.
+2. Check missing samples, Try again and Dismiss. Inspect Health independently.
+   Keep an untested real aged-out sample distinct from simulated boundary coverage.
+3. Check relaunch with the original identity, restored history on an additional
+   phone and re-pairing where available. Confirm no takeover. Record missing
+   scenarios and check the manual guidance without resetting a personal store.
+4. Verify repeated saving and navigation during a controlled stall under #300.
+   The worker test alone cannot establish signed UI responsiveness.
+
+### Watch Quick Log and Apple Health (#292)
+
+Use **Today’s Drinks → Apple Health** for normal Watch logging. The simulator
+uses an isolated fake client. **Health test** is a separate Debug probe.
+`SeparatedHealthWorkerTests` exercises Quick Log with water, latte and beer,
+per-device consent, delayed grants and a failed store open.
+
+For the signed review in #294, record the revision, both build numbers, OS
+versions, iCloud environment and per-type grants. Use synthetic drinks.
+
+1. With iPhone sync on and Watch sync off, log on Watch. Verify no Health
+   sample appears after import. Turn Watch sync on without a permission prompt.
+   Use Review permissions for undecided grants. Existing grants may already
+   appear on Watch. Refresh after changing a permission on iPhone.
+2. With iPhone sync off and Watch sync on, log water, latte and beer offline.
+   Reconnect and verify quantities, original timestamps and one sample per
+   eligible type in Health. Revoking caffeine must leave water independent.
+   Restore access and check that denied and disabled gaps stay empty.
+3. Exercise temporary failures, permission blocks and unresolved removal.
+   Check targeted retry and dismissal. Verify the removal independently
+   in Health after #293, including the companion-source case.
+4. On iPhone, check that the footer below the toggle is absent before the first
+   result and shows only the last local sync date and time thereafter. Check the Stats icon
+   and detail, badge counts before and after viewing issues, and empty state.
+   Check Review permissions, Try again, Dismiss and Reduce Motion. Verify the
+   original drink or labelled fallback quantity, owner-loss instructions and
+   Release absence of Export status.
+
+### Watch Health storage and lifecycle (#291)
+
+`SeparatedHealthWorkerTests` exercises the Watch session with an injected
+opening failure, a recording client and separate synthetic disk stores.
+Check immediate suspension, pending work after relaunch, a completed import,
+the moving cleanup window and retention of unresolved removal after reopening.
+The normal simulator session must use a fake client and start with sync off.
+The separate Debug Health test is an explicit exception for synthetic samples.
+
+On a signed Watch, verify existing settings, Today and offline logging survive
+an upgrade and relaunch. Check that activation does not prompt for permission.
+Confirm the Release provisioning profile supports HealthKit. With an injected
+Health store opening failure, check that Today remains usable and Try again
+opens the original store. Never delete a development store to provoke failure.
+With Watch sync enabled, verify a pending eligible sample resumes once
+after suspension and that an imported drink produces no new work.
+
+### Replica save and deletion recovery (#290)
+
+Use `SeparatedDrinkSaveTests` and `SeparatedHealthWorkerTests` with independent
+history and Health stores and a fake Health client.
+
+- Roll back history after staging. Retry the same draft ID, interrupt activation
+  and change grants. Expect one write with the original time and captured quantity.
+  In a separate run, import the failed ID without retrying. Expect no write.
+- Reopen with an interrupted job and missing replica history. Expect no Health
+  activity until a matching row arrives. A deletion marker wins over a visible copy.
+- Fail the marker save, then fail cleanup preparation on retry. Only the second
+  attempt hides the drink. Save another drink before recovery and verify that
+  cleanup targets only the original sample.
+
+After Watch wiring, repeat on a signed pair with the Watch offline. Verify one
+sample after reconnect, then delete while offline and verify removal after sync.
 
 ### Separate-store save recovery — 6 December 2026 (#175, #210)
 

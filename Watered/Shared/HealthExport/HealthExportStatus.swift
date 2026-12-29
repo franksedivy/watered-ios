@@ -16,6 +16,8 @@ struct HealthExportStatus {
     /// Work that cannot be sent automatically, including unrecognised persisted states.
     var invalid = 0
 
+    var hasWork: Bool { sent + pending + blocked + failed + invalid > 0 }
+
     /// Separates mutually exclusive outcomes for the requested type and excludes cleanup.
     init(records: [PersistentHealthExport], type: HealthWriteType) {
         for record in records where record.typeID == type.rawValue && record.operation == "upload" {

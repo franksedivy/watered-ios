@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 /// Presents independent per-type outcomes away from the primary sync controls.
@@ -64,3 +65,4 @@ struct HealthExportStatusView: View {
         }
     }
 }
+#endif

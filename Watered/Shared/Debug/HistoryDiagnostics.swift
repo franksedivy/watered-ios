@@ -84,7 +84,7 @@ final class HistoryDiagnostics {
         previous = (trigger, result)
         let outcome = recovered ? "read recovered" : result.rawValue
         let retained = result == .loaded ? "" : ", current display retained"
-        log("iPhone | Today | \(trigger.rawValue) | \(subject) \(outcome)\(retained)")
+        log("\(healthWorkerPlatform) | Today | \(trigger.rawValue) | \(subject) \(outcome)\(retained)")
     }
     #endif
 }

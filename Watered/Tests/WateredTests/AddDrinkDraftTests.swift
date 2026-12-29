@@ -4,7 +4,8 @@ import Testing
 
 @MainActor
 struct AddDrinkDraftTests {
-    // GIVEN selected catalogue values and a log date, when a draft is submitted,
+    // GIVEN selected catalogue values and a log date
+    // WHEN a draft is submitted on iPhone and restored from history
     // THEN the new entry captures those values and the catalogue versions.
     @Test func draftCreatesEntryFromSelectedCatalogueValues() throws {
         let catalogue = try DrinkCatalogueLoader().load()
@@ -18,6 +19,9 @@ struct AddDrinkDraftTests {
 
         let entry = try draft.drinkEntry(using: resolver, date: date)
 
+        let restored = try #require(PersistentDrinkEntry(drinkEntry: entry).drinkEntry())
+        #expect(restored.source == .iPhone)
+        #expect(restored.source.displayName == "iPhone")
         #expect(entry.drinkID == "still-water")
         #expect(entry.amount.value == 330)
         #expect(entry.amount.unit == .milliliters)
