@@ -1151,12 +1151,18 @@ Use `SeparatedDrinkSaveTests` and `SeparatedHealthWorkerTests` with independent
 history and Health stores and a fake Health client.
 
 - In Debug, `Health | Local queue work committed` confirms only the device-local
-  queue save. `Health | HealthKit sample saved` appears once per successful system
-  save. `Health worker | upload acknowledged` confirms the local acknowledgement.
+  queue save. Each successful HealthKit write logs its measurement type, for
+  example `Health | Water sample saved` or `Health | Caffeine sample saved`.
+  No amount, drink name or identifier is logged. `Health worker | upload acknowledged` confirms the local acknowledgement.
   Identical worker outcomes can share one line per pass.
 - Hold a permission refresh on iPhone and Watch with sync on and off. Log two
   drinks, open history and delete one before releasing the refresh. Expect no
   permission checks from logging and no exports for types granted only later.
+- Hold the worker access check, upload and removal separately. Save two drinks
+  and delete the original before releasing each response. A deletion before
+  submission cancels the write. A late successful write requires verified cleanup.
+- Hold a scheduled retry during its access check and save another drink. Release
+  the check and verify that the original retry and the new upload each finish once.
 - Roll back history, then retry the same draft ID. Expect one entry and only the
   types eligible when saved. Import the failed ID without retrying in a separate
   run and expect no write.

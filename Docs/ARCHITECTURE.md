@@ -435,10 +435,14 @@ sanitized failure and possible-write flag. The app adds these entities and optio
 `PersistentDrinkEntry.deletedAt` without resetting storage. Only history syncs through CloudKit.
 These leases, acknowledgements and preferences must not become cross-device state.
 
-One app-lifetime `HealthExportCoordinator` serializes writes on MainActor, persists
-in-flight intent before I/O and acknowledges each type afterward. Each attempt and
-acknowledgement reads a fresh context to observe preference/deletion commits without
-saving or rolling back unrelated UI edits. Uncertain in-flight work retries its
+One app-lifetime `HealthExportCoordinator` serializes attempts. HealthKit permission
+and Watch visibility checks, sample writes and verified deletion run off the main
+actor. After an access check the worker reloads the job and history in fresh contexts,
+checks ownership and honours any deletion or change of sync preference. Cleanup
+remains eligible while uploads are disabled. The worker commits the in-flight
+identity before submission and checks the attempt again before acknowledging it.
+A new save can wake the worker without cancelling an already running retry.
+Uncertain in-flight work retries its
 original payload, identity and sync version 1. Acknowledged work is never resent or
 queried for existence, including after manual deletion in Health.
 

@@ -3,45 +3,33 @@ import HealthKit
 /// Narrow system seam allows authorization tests without opening a personal Health store.
 @MainActor
 protocol HealthAuthorizationStore: AnyObject {
-    var isAvailable: Bool { get }
     func availableForRequest() async -> Bool
     func permissionStatus(for type: HealthWriteType) async -> HKAuthorizationStatus?
-    func authorizationStatus(for type: HKObjectType) -> HKAuthorizationStatus
     func requestAuthorization(toShare: Set<HKSampleType>, read: Set<HKObjectType>) async throws
-}
-
-extension HealthAuthorizationStore {
-    func availableForRequest() async -> Bool { isAvailable }
-    func permissionStatus(for type: HealthWriteType) async -> HKAuthorizationStatus? {
-        guard isAvailable else { return nil }
-        return authorizationStatus(for: AppleHealthKitClient.quantityType(for: type))
-    }
 }
 
 @MainActor
 private final class AppleHealthAuthorizationStore: HealthAuthorizationStore, HealthSampleStore, HealthDeletionStore {
     private let store = HKHealthStore()
-    var earliestCleanupDate: Date? {
-        #if os(watchOS)
-        store.earliestPermittedSampleDate()
-        #else
-        nil
-        #endif
-    }
-    func save(_ sample: HKQuantitySample) async throws {
+    @concurrent func save(_ sample: HKQuantitySample, type: HealthWriteType) async throws {
         try await store.save(sample)
-        wateredLog("Health | HealthKit sample saved")
+        #if DEBUG
+        wateredLog("Health | \(type.rawValue.capitalized) sample saved")
+        #endif
     }
 
     func deleteVerified(_ target: HealthDeletionTarget) async throws {
         try await VerifiedHealthDeletion.remove(target, store: store)
     }
 
-    func cleanupAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?) {
+    func writeAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?) {
         await Self.access(type, store: store)
     }
 
     @concurrent private static func access(_ type: HealthWriteType, store: HKHealthStore) async -> (Bool, Date?) {
+        wateredLog("Health | Worker access check started")
+        defer { wateredLog("Health | Worker access check finished") }
+        guard HKHealthStore.isHealthDataAvailable() else { return (false, nil) }
         let allowed = store.authorizationStatus(for: AppleHealthKitClient.quantityType(for: type)) == .sharingAuthorized
         #if os(watchOS)
         return (allowed, store.earliestPermittedSampleDate())
@@ -61,12 +49,6 @@ private final class AppleHealthAuthorizationStore: HealthAuthorizationStore, Hea
         return store.authorizationStatus(for: AppleHealthKitClient.quantityType(for: type))
     }
 
-    var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
-
-    func authorizationStatus(for type: HKObjectType) -> HKAuthorizationStatus {
-        store.authorizationStatus(for: type)
-    }
-
     @concurrent func requestAuthorization(toShare: Set<HKSampleType>, read: Set<HKObjectType>) async throws {
         try await store.requestAuthorization(toShare: toShare, read: read)
     }
@@ -74,13 +56,12 @@ private final class AppleHealthAuthorizationStore: HealthAuthorizationStore, Hea
 
 @MainActor
 protocol HealthSampleStore: AnyObject {
-    func save(_ sample: HKQuantitySample) async throws
+    func save(_ sample: HKQuantitySample, type: HealthWriteType) async throws
 }
 
 @MainActor
 protocol HealthDeletionStore: AnyObject {
-    var earliestCleanupDate: Date? { get }
-    func cleanupAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?)
+    func writeAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?)
     func deleteVerified(_ target: HealthDeletionTarget) async throws
 }
 
@@ -121,13 +102,6 @@ final class AppleHealthKitClient: HealthExportClient {
     }
 
     init(store: any HealthAuthorizationStore) { self.store = store }
-
-    func authorization(for type: HealthWriteType) -> HealthWriteAuthorization {
-        let status: HealthWriteAuthorization = store.isAvailable
-            ? Self.map(store.authorizationStatus(for: Self.quantityType(for: type))) : .unavailable
-        if status != .authorized { knownWriteGrants.remove(type) }
-        return status
-    }
 
     func permissionStatus(for type: HealthWriteType) async -> HealthWriteAuthorization {
         guard let status = await store.permissionStatus(for: type) else { return .unavailable }
@@ -177,20 +151,30 @@ final class AppleHealthKitClient: HealthExportClient {
     ///   `.invalidPayload` for factory rejection or a platform invalid-argument error, and `.temporary`
     ///   for an unavailable writer or other platform errors. Raw platform errors do not escape.
     func save(_ specification: HealthSampleSpecification) async throws {
-        guard authorization(for: specification.type) == .authorized else { throw HealthExportFailure.authorization }
+        guard await writeAccess(for: specification.type).allowed else { throw HealthExportFailure.authorization }
+        try await saveAuthorized(specification)
+    }
+
+    /// The worker has just refreshed access and committed the in-flight identity.
+    /// Do not suspend for a second permission check between that commit and submission.
+    func saveAuthorized(_ specification: HealthSampleSpecification) async throws {
         let sample: HKQuantitySample
         do { sample = try HealthSampleFactory.makeSample(from: specification) }
         catch { throw HealthExportFailure.invalidPayload }
         guard let writer = store as? any HealthSampleStore else { throw HealthExportFailure.temporary }
-        do { try await writer.save(sample) }
-        catch { throw Self.exportFailure(for: error) }
+        do { try await writer.save(sample, type: specification.type) }
+        catch {
+            let failure = Self.exportFailure(for: error)
+            if failure == .authorization { knownWriteGrants.remove(specification.type) }
+            throw failure
+        }
     }
 
-    var earliestCleanupDate: Date? { (store as? any HealthDeletionStore)?.earliestCleanupDate }
-
-    func cleanupAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?) {
+    func writeAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?) {
         guard let deletionStore = store as? any HealthDeletionStore else { return (false, nil) }
-        return await deletionStore.cleanupAccess(for: type)
+        let access = await deletionStore.writeAccess(for: type)
+        if !access.allowed { knownWriteGrants.remove(type) }
+        return access
     }
 
     /// A missing, ambiguous or mismatched sample never permits a broader deletion.

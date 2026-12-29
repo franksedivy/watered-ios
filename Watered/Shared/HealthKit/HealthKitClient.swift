@@ -27,9 +27,6 @@ protocol HealthKitClient: AnyObject {
     var knownWriteGrants: Set<HealthWriteType> { get }
     func publishPermissions(_ statuses: [HealthWriteType: HealthWriteAuthorization])
     func prepareQueueOwner() async throws
-    /// Returns the current write-permission state without prompting or changing app opt-in.
-    /// An authorized result does not establish export eligibility or successful sample delivery.
-    func authorization(for type: HealthWriteType) -> HealthWriteAuthorization
     /// Refreshes the grant snapshot without blocking the main actor.
     func permissionStatus(for type: HealthWriteType) async -> HealthWriteAuthorization
     /// Requests permission to write water, caffeine and alcoholic-beverage quantities, with no read access.
@@ -43,11 +40,6 @@ protocol HealthKitClient: AnyObject {
 
 extension HealthKitClient {
     func publishPermissions(_ statuses: [HealthWriteType: HealthWriteAuthorization]) {}
-
-    // In-memory clients can read immediately.
-    func permissionStatus(for type: HealthWriteType) async -> HealthWriteAuthorization {
-        authorization(for: type)
-    }
 
     var queueOwner: HealthQueueOwner { .isolated }
     func prepareQueueOwner() async throws {}
@@ -68,7 +60,7 @@ final class FakeHealthKitClient: HealthKitClient {
         Set(statuses.compactMap { $0.value == .authorized ? $0.key : nil })
     }
 
-    func authorization(for type: HealthWriteType) -> HealthWriteAuthorization {
+    func permissionStatus(for type: HealthWriteType) async -> HealthWriteAuthorization {
         statuses[type] ?? .unavailable
     }
 
@@ -84,19 +76,17 @@ nonisolated enum HealthExportFailure: Error, Equatable {
 
 @MainActor
 protocol HealthExportClient: HealthKitClient {
-    /// Writes one frozen type. Never requests permission; raw platform errors stay private.
-    func save(_ specification: HealthSampleSpecification) async throws
-    /// A device limit on local sample visibility. Nil means no window check is needed.
-    var earliestCleanupDate: Date? { get }
-    func cleanupAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?)
+    /// Submit only after checking access and revalidating the frozen intent. HealthKit enforces write access.
+    func saveAuthorized(_ specification: HealthSampleSpecification) async throws
+    /// One off-main check for write access and the Watch sample visibility window.
+    func writeAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?)
     /// Return normally only for confirmed removal. Zero results throw unconfirmedRemoval.
     func delete(_ target: HealthDeletionTarget) async throws
 }
 
 extension HealthExportClient {
-    var earliestCleanupDate: Date? { nil }
-    func cleanupAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?) {
-        (authorization(for: type) == .authorized, earliestCleanupDate)
+    func writeAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?) {
+        (await permissionStatus(for: type) == .authorized, nil)
     }
 }
 
@@ -105,7 +95,7 @@ extension FakeHealthKitClient: HealthExportClient {
         throw HealthExportFailure.authorization
     }
 
-    func save(_ specification: HealthSampleSpecification) async throws {
+    func saveAuthorized(_ specification: HealthSampleSpecification) async throws {
         throw HealthExportFailure.authorization
     }
 }

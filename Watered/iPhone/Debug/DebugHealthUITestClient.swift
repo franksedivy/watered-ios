@@ -32,7 +32,7 @@ final class DebugHealthUITestClient: HealthExportClient {
         Set(statuses.compactMap { $0.value == .authorized ? $0.key : nil })
     }
 
-    func authorization(for type: HealthWriteType) -> HealthWriteAuthorization {
+    func permissionStatus(for type: HealthWriteType) async -> HealthWriteAuthorization {
         statuses[type] ?? .unavailable
     }
 
@@ -46,13 +46,13 @@ final class DebugHealthUITestClient: HealthExportClient {
     }
 
     /// Acknowledges permitted fake writes without constructing or contacting a Health store.
-    func save(_ specification: HealthSampleSpecification) async throws {
-        guard authorization(for: specification.type) == .authorized else { throw HealthExportFailure.authorization }
+    func saveAuthorized(_ specification: HealthSampleSpecification) async throws {
+        guard await permissionStatus(for: specification.type) == .authorized else { throw HealthExportFailure.authorization }
     }
 
     /// Acknowledges permitted fake cleanup; retained details are purged by the real worker.
     func delete(_ target: HealthDeletionTarget) async throws {
-        guard authorization(for: target.type) == .authorized else { throw HealthExportFailure.authorization }
+        guard await permissionStatus(for: target.type) == .authorized else { throw HealthExportFailure.authorization }
     }
 
     /// One failed settings transaction; the next explicit attempt can succeed.

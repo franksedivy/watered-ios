@@ -219,6 +219,7 @@ struct HealthAuthorizationTests {
 @MainActor
 private final class AuthorizationStoreSpy: HealthAuthorizationStore {
     var isAvailable = true
+    func availableForRequest() async -> Bool { isAvailable }
     var statuses: [String: HKAuthorizationStatus] = [:]
     var shared: Set<HKSampleType> = []
     var read: Set<HKObjectType> = []
