@@ -16,10 +16,11 @@ nonisolated private let wateredDebugLogger = Logger(
 )
 #endif
 
-/// Writes a public message to the local unified log in Debug; Release discards it.
+/// Logs the calling thread and a public message in Debug. Release discards it.
 /// Callers must supply non-personal diagnostics because the message is not redacted.
 nonisolated func wateredLog(_ message: String) {
     #if DEBUG
-    wateredDebugLogger.debug("\(message, privacy: .public)")
+    let thread = Thread.isMainThread ? "main" : "background"
+    wateredDebugLogger.debug("[\(thread, privacy: .public)] \(message, privacy: .public)")
     #endif
 }

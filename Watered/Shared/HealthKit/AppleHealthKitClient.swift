@@ -52,6 +52,8 @@ private final class AppleHealthAuthorizationStore: HealthAuthorizationStore, Hea
     }
 
     @concurrent func permissionStatus(for type: HealthWriteType) async -> HKAuthorizationStatus? {
+        wateredLog("Health | Permission lookup started")
+        defer { wateredLog("Health | Permission lookup finished") }
         guard HKHealthStore.isHealthDataAvailable() else { return nil }
         return store.authorizationStatus(for: AppleHealthKitClient.quantityType(for: type))
     }
