@@ -51,6 +51,6 @@ nonisolated struct AddDrinkDraft {
             alcoholABV: alcoholABV
         )
 
-        return DrinkEntry(amount: amount, date: date, catalogueSnapshot: snapshot)
+        return DrinkEntry(amount: amount, date: date, source: .iPhone, catalogueSnapshot: snapshot)
     }
 }

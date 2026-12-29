@@ -127,7 +127,7 @@ final class WatchQuickLog {
             let snapshot = try resolver.resolve(drinkID: selectedDrinkID, amount: amount)
             let date = now()
             pendingEntry = DrinkEntry(amount: amount, date: date, createdAt: date,
-                                     updatedAt: date, catalogueSnapshot: snapshot)
+                                     updatedAt: date, source: .appleWatch, catalogueSnapshot: snapshot)
         }
     }
 }

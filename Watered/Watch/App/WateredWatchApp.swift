@@ -6,7 +6,7 @@ import SwiftUI
 struct WateredWatchApp: App {
     @State private var history = openHistory()
 
-    /// Devices open the replica for the build environment. Only simulators seed in-memory history.
+    /// Devices open the replica for the build environment. Simulators start with settings and no drinks.
     /// An opening failure leaves history unavailable without resetting storage or substituting fixtures.
     private static func openHistory() -> ModelContainer? {
         #if DEBUG
@@ -32,10 +32,10 @@ struct WateredWatchApp: App {
             let container = try ModelContainer(for: schema, configurations: configuration)
             #if targetEnvironment(simulator)
             do {
-                try WatchSimulatorHistory.seed(in: container)
-                wateredLog("Watch | Storage | simulator history opened and seeded")
+                try WatchSimulatorHistory.prepareSettings(in: container)
+                wateredLog("Watch | Storage | simulator history opened with settings")
             } catch {
-                wateredLog("Watch | Storage | simulator history opened but seeding failed")
+                wateredLog("Watch | Storage | simulator history opened but settings failed to save")
                 return nil
             }
             #else

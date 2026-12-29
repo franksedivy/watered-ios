@@ -32,6 +32,7 @@ struct PersistentDrinkEntryTests {
         #expect(restored.createdAt == entry.createdAt)
         #expect(restored.updatedAt == entry.updatedAt)
         #expect(restored.source == entry.source)
+        #expect(restored.source.displayName == "Manual")
         #expect(restored.catalogueSnapshot == entry.catalogueSnapshot)
         #expect(restored.catalogueSnapshot.catalogueSchemaVersion == nil)
     }

@@ -19,7 +19,6 @@ struct HealthSyncView: View {
     /// Last successfully read or committed preference, never inferred from Health grants.
     @State private var enabled = false
     @State private var lastSyncAt: Date?
-    @State private var lastSyncSucceeded: Bool?
     let issues: HealthIssueRecords
     @State private var showingIssues = false
     /// Prevents edits until the persisted preference can be read.
@@ -34,15 +33,11 @@ struct HealthSyncView: View {
                     .accessibilityIdentifier("healthSyncToggle")
                     .accessibilityHint("Sends new eligible drink estimates for the types you allow. Does not request permission.")
             } footer: {
-                Text("This switch and sync status cover drinks logged on this iPhone. Turn on sync separately on your Apple Watch.")
-                if loaded {
-                    if let lastSyncAt, let lastSyncSucceeded {
-                        let result = lastSyncSucceeded ? "Successful" : "Unsuccessful"
-                        Text("Last sync on this iPhone · \(lastSyncAt.formatted(date: .abbreviated, time: .shortened)) · \(result)")
-                            .accessibilityIdentifier("healthLastSync")
-                    } else {
-                        Text("No sync recorded on this iPhone yet.")
-                    }
+                if loaded, let lastSyncAt {
+                    let date = lastSyncAt.formatted(date: .abbreviated, time: .omitted)
+                    let time = lastSyncAt.formatted(date: .omitted, time: .shortened)
+                    Text("Last sync \(date) at \(time)")
+                        .accessibilityIdentifier("healthLastSync")
                 }
             }
 
@@ -137,7 +132,6 @@ struct HealthSyncView: View {
             let preference = try context.fetch(FetchDescriptor<PersistentHealthSyncPreference>()).first { coordinator.client.queueOwner.owns($0.ownerID) }
             enabled = preference?.isEnabled == true
             lastSyncAt = preference?.lastSyncAt
-            lastSyncSucceeded = preference?.lastSyncSucceeded
             try issues.refresh(in: context, owner: coordinator.client.queueOwner)
             loaded = true
             errorMessage = nil

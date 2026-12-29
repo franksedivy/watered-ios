@@ -146,9 +146,16 @@ Only authoritative local history permits cleanup based on absence. Cloud replica
 
 `SharedHistorySchema` supplies the three history models to both apps without a
 Health dependency. On device, `WateredWatchApp` opens the private replica for
-the build environment. The simulator instead seeds an in-memory container.
+the build environment. The simulator opens an empty in-memory history with local settings.
 An opening error shows an unavailable state and leaves existing data intact.
 Storage tests can supply an isolated local URL to `WatchLocalStore`.
+
+Stats displays the saved `DrinkEntrySource` as **iPhone**, **Apple Watch** or
+**Manual** for earlier entries with no device information. Repeating a drink on
+iPhone creates a new iPhone entry. The source travels with history and never
+authorises Health work. All three sources represent user-entered samples.
+Update both apps before testing. Older builds recognise only `manual` and
+omit newer source values when reading history.
 
 Watch Quick Log passes its resolved snapshot to `WatchHealthSession.save`.
 The shared transaction rejects duplicate IDs and rolls back failed insertions.
@@ -162,7 +169,7 @@ The complication reads a separate Watch-local summary cache.
 On physical devices, Release opens a separate Production history replica. The
 first copy starts from local history, never from the Development replica. Both
 environments reuse device-local Health state. Release iPhone simulators stay local.
-The Watch simulator uses seeded in-memory data. Neither establishes delivery.
+The Watch simulator uses in-memory history. Neither establishes delivery.
 
 The iPhone Debug app can open the shared history schema in the existing private
 Development container. `-enableDevelopmentCloudHistory` copies committed local
@@ -472,7 +479,8 @@ The local preference has two optional fields for the last sync time and result.
 Each write or removal result commits with its job acknowledgement. A failed
 request keeps the whole processing pass unsuccessful. Idle checks, permission
 checks and manual dismissal leave the timestamp alone. Existing stores start
-without a timestamp. This records local HealthKit activity only.
+without a timestamp. The iPhone footer shows only the date and time of the
+last local request result, including failures. It does not confirm delivery to another device.
 
 Each type persists its own deletion acknowledgement. The split-store worker can retire completed local jobs independently of the history marker. The legacy combined-store path uses `purgeCompletedDeletions` to remove both together. Profile → Apple Health → **Syncing issues** appears for upload problems, skipped exports or failed, blocked or unconfirmed removals. The Apple Health and Syncing issues badges count distinct drinks with unread issues.
 After a visit the Profile badge clears and Syncing issues shows the unresolved drink count in grey. New issues restore the red unread count on both rows.
@@ -561,7 +569,7 @@ for verification and the current-source/iCloud limitations.
 `ViewData` and `PreviewData`. The `WateredWatch` target explicitly compiles these
 files with the existing `HydrationSnapshot`, `DrinkBreakdown`, `VolumeCalculation`,
 `ProgressFormatter`, `LiquidUnit` and `VolumeFormatter` sources. The iPhone target excludes the Watch entry point,
-views and simulator seed. It includes presentation and storage logic for unit coverage.
+views and simulator settings. It includes presentation and storage logic for unit coverage.
 
 The Watch scheme targets watchOS 27.0+ and runs directly from Xcode.
 The Watch Today UI reads from a dedicated shared-history replica. Debug uses
@@ -604,7 +612,7 @@ dismisses the logging sheet and selects the overview without logging a drink.
 The extension supports only `accessoryCircular`. Frank confirmed physical signing
 and final appearance; refresh timing and navigation use the #217 device checklist.
 
-`WatchSimulatorHistory` supplies example drinks only on the simulator. The same
+`WatchSimulatorHistory` prepares only the settings needed to open Today on the simulator. The same
 Today and Add views run on the simulator and on device.
 The iPhone app embeds WateredWatch under `Watch/`. Both apps and their widgets
 inherit the project marketing version. Each app shares its own generated build

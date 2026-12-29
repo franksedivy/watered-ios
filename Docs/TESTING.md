@@ -48,7 +48,7 @@ Release. The probe is independent of the Watch sync switch and Quick Log queue.
 **Simulator first.** Look for **Simulator Health store**. Request write access,
 refresh permissions, then save one Water sample and verify it locally. Relaunch
 and verify the same record again. Delete it and check for no visible match.
-The simulator’s seeded drinks are separate from these HealthKit samples. Record
+Simulator drink history is separate from these HealthKit samples. Record
 the runtime and any restricted operations separately from signed results.
 
 **Signed pair.** Use a physical Watch with a HealthKit-enabled provisioning
@@ -164,10 +164,10 @@ In a signed Debug build, open **Profile → Developer Tools → Verify reminders
 
 ## Watch quick logging (#213, #211)
 
-Run the WateredWatch scheme on a watchOS simulator for seeded, in-memory history.
+Run the WateredWatch scheme on a watchOS simulator and verify Today starts with no drinks in both Debug and Release.
 Check that Today reflects saved drinks and the Crown changes the amount only in
 Add. Try Add from both pages, cancel once, then save. Relaunching the simulator
-app starts a fresh fixture. Use a paired device for persistence and cloud delivery.
+app clears the in-memory drinks. Use a paired device for persistence and cloud delivery.
 
 `WatchQuickLogTests` runs in the hosted iOS unit target using the actual Watch draft,
 shared catalogue resolver and storage boundary. It checks all display units, Today
@@ -1121,7 +1121,8 @@ versions, iCloud environment and per-type grants. Use synthetic drinks.
 3. Exercise temporary failures, permission blocks and unresolved removal.
    Check targeted retry and dismissal. Verify the removal independently
    in Health after #293, including the companion-source case.
-4. On iPhone, check the device scope, last result below the toggle, Stats icon
+4. On iPhone, check that the footer below the toggle is absent before the first
+   result and shows only the last local sync date and time thereafter. Check the Stats icon
    and detail, badge counts before and after viewing issues, and empty state.
    Check Review permissions, Try again, Dismiss and Reduce Motion. Verify the
    original drink or labelled fallback quantity, owner-loss instructions and

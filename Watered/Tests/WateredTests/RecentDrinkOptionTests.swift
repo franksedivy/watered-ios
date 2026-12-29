@@ -4,15 +4,17 @@ import Testing
 
 @MainActor
 struct RecentDrinkOptionTests {
-    // GIVEN history logged under older rules,
+    // GIVEN Watch history logged under older rules,
     // WHEN its shortcut is repeated under new rules,
     // THEN only the new entry adopts the new estimates and catalogue version.
     @Test func repeatingRecentDrinkResolvesCurrentRulesWithoutChangingHistory() throws {
         let oldCatalogue = makeCatalogue(version: "old", ratio: 1, caffeinePerShot: 60)
         let oldResolver = try DrinkCatalogueSnapshotResolver(catalogue: oldCatalogue)
-        let oldEntry = try AddDrinkDraft(
+        let draftEntry = try AddDrinkDraft(
             drinkID: "test-coffee", volumeValue: 250, unit: .milliliters
         ).drinkEntry(using: oldResolver, date: Date(timeIntervalSince1970: 1000))
+        let oldEntry = DrinkEntry(amount: draftEntry.amount, date: draftEntry.date,
+                                  source: .appleWatch, catalogueSnapshot: draftEntry.catalogueSnapshot)
         let store = WateredStore(entries: [oldEntry])
         let newCatalogue = makeCatalogue(version: "new", ratio: 0.5, caffeinePerShot: 80)
         let newResolver = try DrinkCatalogueSnapshotResolver(catalogue: newCatalogue)
@@ -23,6 +25,8 @@ struct RecentDrinkOptionTests {
         )
 
         #expect(repeated.id != oldEntry.id)
+        #expect(repeated.source == .iPhone)
+        #expect(oldEntry.source == .appleWatch)
         #expect(repeated.loggedAt == Date(timeIntervalSince1970: 2000))
         #expect(repeated.catalogueSnapshot.hydrationContribution == 125)
         #expect(repeated.catalogueSnapshot.caffeineAmount == 80)

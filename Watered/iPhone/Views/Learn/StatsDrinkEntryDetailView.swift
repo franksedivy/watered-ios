@@ -91,7 +91,7 @@ struct StatsDrinkEntryDetailView: View {
                 LabeledContent("Type", value: entry.displayName)
                 LabeledContent("Amount", value: amountText)
                     .accessibilityIdentifier("statsDrinkAmount")
-                LabeledContent("Source", value: entry.source.rawValue)
+                LabeledContent("Source", value: entry.source.displayName)
             }
 
             if let issues = healthIssues() {
