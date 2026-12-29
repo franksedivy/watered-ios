@@ -468,26 +468,41 @@ final class HealthExportCoordinator {
             try commit(context)
             return
         }
+        let identity = record.identity
+        let status = record.status
+        let attempts = record.attemptCount
         let startedActive = active
         let access = await client.cleanupAccess(for: type)
         guard !Task.isCancelled, !startedActive || active else { return }
+
+        // A visit or dismissal can commit while HealthKit checks access. Never save
+        // the pre-await row over those changes or act on a superseded request.
+        let refreshed = ModelContext(context.container)
+        refreshed.autosaveEnabled = false
+        guard let job = try refreshed.fetch(FetchDescriptor<PersistentHealthExport>(
+            predicate: #Predicate { $0.identity == identity })).first,
+              client.queueOwner.owns(job.ownerID), job.operation == "delete",
+              job.entryID == entryID, job.typeID == type.rawValue,
+              job.status == status, job.attemptCount == attempts else { return }
         if let earliest = access.earliest,
-           record.cleanupSample.map({ $0.loggedAt >= earliest }) != true {
-            record.stopCleanup(reason: "outsideQueryWindow")
-            try commit(context)
+           job.cleanupSample.map({ $0.loggedAt >= earliest }) != true {
+            job.stopCleanup(reason: "outsideQueryWindow")
+            try commit(refreshed)
             return
         }
         guard access.allowed else {
-            apply(.authorization, to: record)
-            try commit(context)
+            if job.status != "authorizationBlocked" {
+                apply(.authorization, to: job)
+                try commit(refreshed)
+            }
             return
         }
-        let target = HealthDeletionTarget(entryID: entryID, type: type, syncIdentifier: record.identity,
-                                          sample: record.cleanupSample)
-        record.status = "inFlight"
-        record.attemptCount = min(record.attemptCount, 1_000_000) + 1
-        record.nextAttemptAt = nil
-        try commit(context)
+        let target = HealthDeletionTarget(entryID: entryID, type: type, syncIdentifier: identity,
+                                          sample: job.cleanupSample)
+        job.status = "inFlight"
+        job.attemptCount = min(job.attemptCount, 1_000_000) + 1
+        job.nextAttemptAt = nil
+        try commit(refreshed)
         let failure: HealthExportFailure?
         do {
             #if DEBUG && os(iOS)
@@ -501,7 +516,6 @@ final class HealthExportCoordinator {
         } catch { failure = error as? HealthExportFailure ?? .temporary }
         let acknowledgement = ModelContext(context.container)
         acknowledgement.autosaveEnabled = false
-        let identity = target.syncIdentifier
         guard let current = try acknowledgement.fetch(FetchDescriptor<PersistentHealthExport>(predicate: #Predicate { $0.identity == identity })).first,
               current.operation == "delete" else { throw PersistenceError.missingIntent }
         if failure == .invalidPayload {

@@ -1241,6 +1241,54 @@ struct SeparatedHealthWorkerTests {
         #expect(try rows(copy).count == 3)
     }
 
+    // GIVEN a blocked removal on disk and a suspended permission recheck
+    // WHEN the user reads or dismisses the issue before another denial
+    // THEN the choice survives reopening and a later grant still permits cleanup
+    @Test(arguments: [false, true])
+    func delayedCleanupAccessPreservesIssueState(dismiss: Bool) async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let client = Client()
+        client.queueOwner = .installation(UUID())
+        let drink = entry()
+        do {
+            let (history, health) = try stores(folder: folder)
+            let writes = SharedHistoryWrites(history: history, health: health, client: client)
+            try writes.worker.setEnabled(true)
+            _ = try writes.create(drink)
+            #expect(await writes.reconcile())
+            _ = try writes.delete(entryIDs: [drink.id])
+            client.cleanupAllowed = false
+            #expect(await writes.reconcile())
+            let issues = HealthIssueRecords()
+            try issues.refresh(in: ModelContext(health), owner: client.queueOwner)
+            try #require(issues.unreadCount == 1 && issues.records.first?.needsPermission == true)
+
+            client.pauseCleanupAccess = true
+            let check = Task { await writes.reconcile() }
+            await client.waitForRequest()
+            defer { client.resume() }
+            try issues.refresh(in: ModelContext(health), markSeen: true, owner: client.queueOwner)
+            if dismiss { try issues.dismiss(issues.records, in: health) }
+            client.resume()
+            #expect(await check.value)
+            #expect(client.deletions.isEmpty)
+        }
+
+        let (history, health) = try stores(folder: folder)
+        let reopened = HealthIssueRecords()
+        try reopened.refresh(in: ModelContext(health), owner: client.queueOwner)
+        #expect(reopened.unreadCount == 0)
+        #expect(reopened.affectedCount == (dismiss ? 0 : 1))
+        #expect(try rows(health).first?.status == "authorizationBlocked")
+        client.cleanupAllowed = true
+        let writes = SharedHistoryWrites(history: history, health: health, client: client)
+        #expect(await writes.reconcile())
+        #expect(client.deletions.map(\.entryID) == [drink.id])
+        #expect(try rows(health).isEmpty)
+    }
+
     // GIVEN a Health deletion that withholds its reply
     // WHEN the user saves twice, reads history and deletes again
     // THEN all local actions finish before the reply and the late result cannot revive a drink
@@ -1394,6 +1442,8 @@ struct SeparatedHealthWorkerTests {
         var caffeineAuthorized = false
         var alcoholAuthorized = false
         var queueOwner: HealthQueueOwner = .isolated
+        var cleanupAllowed: Bool?
+        var pauseCleanupAccess = false
         var pauseDeletion = false
         var pauseUpload = false
         var failUpload = false
@@ -1419,6 +1469,13 @@ struct SeparatedHealthWorkerTests {
                 await withCheckedContinuation { continuation = $0; observer?.resume(); observer = nil }
             }
             if failUpload { throw HealthExportFailure.temporary }
+        }
+        func cleanupAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?) {
+            if pauseCleanupAccess {
+                pauseCleanupAccess = false
+                await withCheckedContinuation { continuation = $0; observer?.resume(); observer = nil }
+            }
+            return (cleanupAllowed ?? (authorization(for: type) == .authorized), earliestCleanupDate)
         }
         func delete(_ target: HealthDeletionTarget) async throws {
             concurrent += 1
