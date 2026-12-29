@@ -12,10 +12,15 @@ struct HealthSyncView: View {
     let authorization: HealthAuthorizationController
     let coordinator: HealthExportCoordinator
     var analytics: any AnalyticsClient = NoOpAnalyticsClient()
+    var entries: [DrinkEntry] = []
+    var displayUnit: LiquidUnit = .milliliters
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     /// Last successfully read or committed preference, never inferred from Health grants.
     @State private var enabled = false
+    @State private var lastSyncAt: Date?
+    let issues: HealthIssueRecords
+    @State private var showingIssues = false
     /// Prevents edits until the persisted preference can be read.
     @State private var loaded = false
     @State private var errorMessage: String?
@@ -27,6 +32,13 @@ struct HealthSyncView: View {
                     .disabled(!loaded)
                     .accessibilityIdentifier("healthSyncToggle")
                     .accessibilityHint("Sends new eligible drink estimates for the types you allow. Does not request permission.")
+            } footer: {
+                if loaded, let lastSyncAt {
+                    let date = lastSyncAt.formatted(date: .abbreviated, time: .omitted)
+                    let time = lastSyncAt.formatted(date: .omitted, time: .shortened)
+                    Text("Last sync \(date) at \(time)")
+                        .accessibilityIdentifier("healthLastSync")
+                }
             }
 
             if let errorMessage {
@@ -38,15 +50,45 @@ struct HealthSyncView: View {
 
             if enabled {
                 HealthPermissionsSection(authorization: authorization, analytics: analytics)
+                #if DEBUG
                 Section {
                     NavigationLink("Export status") {
                         HealthExportStatusView(coordinator: coordinator)
                     }
                     .accessibilityIdentifier("healthExportStatusLink")
                 }
+                #endif
             }
 
-            HealthCleanupSection(coordinator: coordinator)
+            let unread = issues.unreadCount
+            let count = unread > 0 ? unread : issues.affectedCount
+            if !issues.records.isEmpty {
+                Section {
+                    Button {
+                        showingIssues = true
+                    } label: {
+                        HStack {
+                            Label {
+                                Text("Syncing issues")
+                            } icon: {
+                                Image(systemName: "heart.slash.fill").foregroundStyle(.orange)
+                            }
+                            Spacer()
+                            HealthIssueBadge(count: count, isUnread: unread > 0)
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                                .accessibilityHidden(true)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(unread > 0
+                        ? (count == 1 ? "1 affected drink" : "\(count) affected drinks")
+                        : (count == 1 ? "1 unresolved drink" : "\(count) unresolved drinks"))
+                    .accessibilityIdentifier("healthSyncIssuesLink")
+                }
+            }
 
             Section {
                 NavigationLink("Privacy & information") {
@@ -54,6 +96,10 @@ struct HealthSyncView: View {
                 }
                 .accessibilityIdentifier("healthSyncInformation")
             }
+        }
+        .navigationDestination(isPresented: $showingIssues) {
+            HealthSyncIssuesView(coordinator: coordinator, authorization: authorization, analytics: analytics, entries: entries,
+                                 displayUnit: displayUnit, issues: issues, container: modelContext.container)
         }
         .navigationTitle("Apple Health")
         .navigationBarTitleDisplayMode(.inline)
@@ -83,8 +129,10 @@ struct HealthSyncView: View {
         do {
             // Read committed preferences without retaining a stale model from another context.
             let context = ModelContext(modelContext.container)
-            let preference = try HealthExportPersistence.isEnabled(in: context)
-            enabled = preference
+            let preference = try context.fetch(FetchDescriptor<PersistentHealthSyncPreference>()).first { coordinator.client.queueOwner.owns($0.ownerID) }
+            enabled = preference?.isEnabled == true
+            lastSyncAt = preference?.lastSyncAt
+            try issues.refresh(in: context, owner: coordinator.client.queueOwner)
             loaded = true
             errorMessage = nil
         } catch {
@@ -94,13 +142,20 @@ struct HealthSyncView: View {
     }
 }
 
-extension HealthWriteType {
-    /// User-facing quantity label; persisted type identifiers remain unchanged.
-    var displayName: String {
-        switch self {
-        case .water: "Water"
-        case .caffeine: "Caffeine"
-        case .alcohol: "Alcoholic beverages"
+/// Only the Syncing issues row retains a muted count after the list is visited.
+struct HealthIssueBadge: View {
+    let count: Int
+    var isUnread = true
+
+    var body: some View {
+        if count > 0 {
+            Text(count.formatted())
+                .font(.caption.bold())
+                .foregroundStyle(.white)
+                .padding(.horizontal, 6)
+                .frame(minWidth: 22, minHeight: 22)
+                .background(isUnread ? Color.red : Color.gray, in: Capsule())
+                .accessibilityHidden(true)
         }
     }
 }

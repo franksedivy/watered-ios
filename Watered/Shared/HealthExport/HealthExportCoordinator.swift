@@ -2,15 +2,23 @@ import Foundation
 import Observation
 import SwiftData
 
+#if os(watchOS)
+nonisolated let healthWorkerPlatform = "Watch"
+#else
+nonisolated let healthWorkerPlatform = "iPhone"
+#endif
+
 /// One app-lifetime executor. MainActor serialization includes preference/creation commits;
 /// a separate context keeps asynchronous acknowledgements away from unrelated UI edits.
 @MainActor @Observable
 final class HealthExportCoordinator {
-    #if DEBUG
+    #if DEBUG && os(iOS)
     let debugHarness = DebugHealthExportHarness()
+    #endif
+    #if DEBUG
     // Coalesce identical outcomes across types and reruns without retaining job data.
     @ObservationIgnored private var reportedOutcomes: Set<WorkerOutcome> = []
-    @ObservationIgnored var logOutcome: (WorkerOutcome) -> Void = { wateredLog($0.rawValue) }
+    @ObservationIgnored var logOutcome: (WorkerOutcome) -> Void = { wateredLog($0.message) }
     #endif
 
     let client: any HealthExportClient
@@ -28,6 +36,7 @@ final class HealthExportCoordinator {
     @ObservationIgnored private var rerunRequested = false
     @ObservationIgnored private var retryRequested = false
     @ObservationIgnored private var active = false
+    @ObservationIgnored private var syncFailed = false
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let jitter: () -> Double
     @ObservationIgnored private let beforeSave: () throws -> Void
@@ -62,7 +71,7 @@ final class HealthExportCoordinator {
 
     // MARK: - Debug Recovery
 
-    #if DEBUG
+    #if DEBUG && os(iOS)
     /// Holds normal upload/cleanup work while an explicit developer recovery owns Health I/O.
     /// A busy worker is never interrupted; the recovery caller must wait and try again.
     private var recoveryInProgress = false
@@ -91,7 +100,7 @@ final class HealthExportCoordinator {
         guard context == nil else { return }
         let context = ModelContext(container)
         context.autosaveEnabled = false
-        #if DEBUG
+        #if DEBUG && os(iOS)
         if let fixture = client as? DebugHealthUITestClient {
             do { try fixture.seed(in: context) }
             catch { preconditionFailure("Could not prepare isolated Health UI fixture") }
@@ -167,8 +176,8 @@ final class HealthExportCoordinator {
     func exportStatus() throws -> (enabled: Bool, statuses: [HealthWriteType: HealthExportStatus]) {
         guard let context else { throw PersistenceError.notAttached }
         let snapshot = ModelContext(context.container)
-        let enabled = try HealthExportPersistence.isEnabled(in: snapshot)
-        let records = try snapshot.fetch(FetchDescriptor<PersistentHealthExport>())
+        let enabled = try HealthExportPersistence.isEnabled(in: snapshot, owner: client.queueOwner)
+        let records = try snapshot.fetch(FetchDescriptor<PersistentHealthExport>()).filter { client.queueOwner.owns($0.ownerID) }
         let statuses = Dictionary(uniqueKeysWithValues: HealthWriteType.allCases.map {
             ($0, HealthExportStatus(records: records, type: $0))
         })
@@ -188,21 +197,16 @@ final class HealthExportCoordinator {
         if active { wake() } else { timer?.cancel(); timer = nil }
     }
 
-    /// Commits the preference before reporting a user-initiated off-to-on transition.
-    /// Profile supplies its analytics client; harness/operational callers default to no-op.
-    /// Permission grants and export outcomes never enter this property-free interaction event.
-    ///
-    /// - Parameters:
-    ///   - enabled: Whether new uploads may start. Disabling uploads still permits cleanup.
-    ///   - analytics: Optional recipient of a committed off-to-on transition.
-    /// - Throws: An unattached worker or a failure reading or saving the preference.
-    func setEnabled(_ enabled: Bool, analytics: (any AnalyticsClient)? = nil) throws {
+    /// Commits the local preference. Disabling uploads still permits cleanup.
+    /// - Returns: True only for a committed off-to-on transition.
+    @discardableResult
+    func setEnabled(_ enabled: Bool) throws -> Bool {
         guard let context else { throw PersistenceError.notAttached }
         let preferenceContext = ModelContext(context.container)
-        let wasEnabled = try HealthExportPersistence.isEnabled(in: preferenceContext)
-        try HealthExportPersistence.setEnabled(enabled, in: preferenceContext, at: now(), beforeSave: beforeSave)
-        if enabled && !wasEnabled { analytics?.track(.appleHealthSyncEnabled) }
+        let wasEnabled = try HealthExportPersistence.isEnabled(in: preferenceContext, owner: client.queueOwner)
+        try HealthExportPersistence.setEnabled(enabled, in: preferenceContext, at: now(), owner: client.queueOwner, beforeSave: beforeSave)
         wake()
+        return enabled && !wasEnabled
     }
 
     /// Requests a retry without prompting for permissions or resubmitting the local drink.
@@ -219,7 +223,11 @@ final class HealthExportCoordinator {
         timer?.cancel()
         timer = nil
         guard active else { return }
-        Task { await process() }
+        Task { [weak self] in
+            // Suspension can happen between queuing the wake and starting this task.
+            guard let self, active, rerunRequested else { return }
+            await process()
+        }
     }
 
     // MARK: - Processing
@@ -236,7 +244,7 @@ final class HealthExportCoordinator {
     ///
     /// - Parameter retryNow: Bypasses pending retry deadlines without overriding other checks.
     func process(retryNow: Bool = false) async {
-        #if DEBUG
+        #if DEBUG && os(iOS)
         guard !recoveryInProgress else { rerunRequested = true; return }
         #endif
         retryRequested = retryRequested || retryNow
@@ -246,6 +254,7 @@ final class HealthExportCoordinator {
         #endif
         let startedActive = active
         isProcessing = true
+        syncFailed = false
         persistenceFailed = false
         defer {
             isProcessing = false
@@ -253,6 +262,8 @@ final class HealthExportCoordinator {
             scheduleNextAttempt()
         }
         do {
+            try await client.prepareQueueOwner()
+            guard client.queueOwner != .unavailable else { throw HealthQueueOwner.Failure.unavailable }
             repeat {
                 rerunRequested = false
                 let force = retryRequested
@@ -264,8 +275,9 @@ final class HealthExportCoordinator {
                     if startedActive && !active { break }
                     let attempt = ModelContext(context.container)
                     attempt.autosaveEnabled = false
-                    let enabled = try HealthExportPersistence.isEnabled(in: attempt)
+                    let enabled = try HealthExportPersistence.isEnabled(in: attempt, owner: client.queueOwner)
                     guard let record = try attempt.fetch(FetchDescriptor<PersistentHealthExport>(predicate: #Predicate { $0.identity == identity })).first else { continue }
+                    guard client.queueOwner.owns(record.ownerID) else { continue }
                     guard ["upload", "delete"].contains(record.operation), ["pending", "inFlight", "authorizationBlocked"].contains(record.status) else { continue }
                     if record.operation == "upload" && !enabled { continue }
                     if !force, record.status == "pending", let due = record.nextAttemptAt, due > now() { continue }
@@ -322,6 +334,7 @@ final class HealthExportCoordinator {
         guard let entry, entry.deletedAt == nil else {
             // Conservative recovery if an older caller removed the drink without a tombstone.
             if record.mayHaveWritten {
+                record.captureCleanupDetails(from: entry)
                 record.operation = "delete"
                 record.attemptCount = 0
                 rerunRequested = true
@@ -344,6 +357,14 @@ final class HealthExportCoordinator {
             try commit(context)
             return
         }
+        // Avoid automatic writes that this device can no longer inspect for cleanup.
+        if let earliest = client.earliestCleanupDate, specification.loggedAt < earliest {
+            record.status = "invalid"
+            record.failureCategory = "outsideQueryWindow"
+            record.nextAttemptAt = nil
+            try commit(context)
+            return
+        }
         guard client.authorization(for: type) == .authorized else {
             record.status = "authorizationBlocked"
             record.failureCategory = "authorization"
@@ -359,11 +380,11 @@ final class HealthExportCoordinator {
 
         let failure: HealthExportFailure?
         do {
-            #if DEBUG
+            #if DEBUG && os(iOS)
             try debugHarness.beforeWrite()
             #endif
             try await client.save(specification)
-            #if DEBUG
+            #if DEBUG && os(iOS)
             await debugHarness.afterSuccessfulWrite(type: specification.type)
             #endif
             failure = nil
@@ -379,6 +400,7 @@ final class HealthExportCoordinator {
         }
         let currentEntry = try historyEntry(id: entryID, for: acknowledgement)
         if current.operation == "delete" || currentEntry?.deletedAt != nil || (currentEntry == nil && historyPolicy == .authoritativeLocal) {
+            current.captureCleanupDetails(from: currentEntry)
             current.operation = "delete"
             current.attemptCount = 0
             rerunRequested = true
@@ -388,7 +410,7 @@ final class HealthExportCoordinator {
         } else {
             apply(failure, to: current)
         }
-        try commit(acknowledgement)
+        try commitSyncResult(failure, in: acknowledgement)
         if historyContainer != nil {
             if current.operation == "delete" {
                 reportOutcome(.lateCleanup)
@@ -401,6 +423,29 @@ final class HealthExportCoordinator {
     }
 
     // MARK: - Cleanup
+
+    /// Bypass backoff only for the selected drink’s unresolved types. Leave the
+    /// automatic attempt budget, permission checks and unrelated deadlines intact.
+    /// - Parameter identities: Local upload or cleanup identities shown on one issue row.
+    /// - Throws: A missing attachment or local storage failure.
+    func retryIssues(_ identities: Set<String>) throws {
+        guard let context else { throw PersistenceError.notAttached }
+        let local = ModelContext(context.container)
+        local.autosaveEnabled = false
+        let enabled = try HealthExportPersistence.isEnabled(in: local, owner: client.queueOwner)
+        let selected = Array(identities)
+        let jobs = try local.fetch(FetchDescriptor<PersistentHealthExport>(
+            predicate: #Predicate { selected.contains($0.identity) }))
+        for job in jobs where client.queueOwner.owns(job.ownerID) {
+            guard job.operation == "delete" || (job.operation == "upload" && enabled) else { continue }
+            if job.cleanupOutcome == .unconfirmed && job.failureCategory != "unsafeMatch" {
+                job.status = "pending"
+            }
+            if job.status == "pending" { job.nextAttemptAt = nil }
+        }
+        if local.hasChanges { try commit(local) }
+        wake()
+    }
 
     /// Attempts cleanup by stable identity, even when new uploads are disabled.
     ///
@@ -418,33 +463,66 @@ final class HealthExportCoordinator {
             try commit(context)
             return
         }
-        guard client.authorization(for: type) == .authorized else {
-            apply(.authorization, to: record)
+        if record.status == "inFlight" && record.attemptCount >= 3 {
+            record.stopCleanup(reason: "unconfirmedRemoval")
             try commit(context)
             return
         }
-        let target = HealthDeletionTarget(entryID: entryID, type: type, syncIdentifier: record.identity)
-        record.status = "inFlight"
-        record.attemptCount = min(record.attemptCount, 1_000_000) + 1
-        record.nextAttemptAt = nil
-        try commit(context)
+        let identity = record.identity
+        let status = record.status
+        let attempts = record.attemptCount
+        let startedActive = active
+        let access = await client.cleanupAccess(for: type)
+        guard !Task.isCancelled, !startedActive || active else { return }
+
+        // A visit or dismissal can commit while HealthKit checks access. Never save
+        // the pre-await row over those changes or act on a superseded request.
+        let refreshed = ModelContext(context.container)
+        refreshed.autosaveEnabled = false
+        guard let job = try refreshed.fetch(FetchDescriptor<PersistentHealthExport>(
+            predicate: #Predicate { $0.identity == identity })).first,
+              client.queueOwner.owns(job.ownerID), job.operation == "delete",
+              job.entryID == entryID, job.typeID == type.rawValue,
+              job.status == status, job.attemptCount == attempts else { return }
+        if let earliest = access.earliest,
+           job.cleanupSample.map({ $0.loggedAt >= earliest }) != true {
+            job.stopCleanup(reason: "outsideQueryWindow")
+            try commit(refreshed)
+            return
+        }
+        guard access.allowed else {
+            if job.status != "authorizationBlocked" {
+                apply(.authorization, to: job)
+                try commit(refreshed)
+            }
+            return
+        }
+        let target = HealthDeletionTarget(entryID: entryID, type: type, syncIdentifier: identity,
+                                          sample: job.cleanupSample)
+        job.status = "inFlight"
+        job.attemptCount = min(job.attemptCount, 1_000_000) + 1
+        job.nextAttemptAt = nil
+        try commit(refreshed)
         let failure: HealthExportFailure?
         do {
-            #if DEBUG
+            #if DEBUG && os(iOS)
             try debugHarness.beforeDeletion()
             #endif
             try await client.delete(target)
-            #if DEBUG
+            #if DEBUG && os(iOS)
             await debugHarness.afterSuccessfulDeletion(type: type)
             #endif
             failure = nil
         } catch { failure = error as? HealthExportFailure ?? .temporary }
         let acknowledgement = ModelContext(context.container)
         acknowledgement.autosaveEnabled = false
-        let identity = target.syncIdentifier
         guard let current = try acknowledgement.fetch(FetchDescriptor<PersistentHealthExport>(predicate: #Predicate { $0.identity == identity })).first,
               current.operation == "delete" else { throw PersistenceError.missingIntent }
-        apply(failure, to: current)
+        if failure == .invalidPayload {
+            current.stopCleanup(reason: "unsafeMatch")
+        } else {
+            apply(failure, to: current)
+        }
         if failure == nil {
             if historyContainer != nil {
                 acknowledgement.delete(current)
@@ -454,7 +532,7 @@ final class HealthExportCoordinator {
                 if entry == nil { acknowledgement.delete(current) }
             }
         }
-        try commit(acknowledgement)
+        try commitSyncResult(failure, in: acknowledgement)
         if historyContainer != nil {
             reportOutcome(failure == nil ? .cleanedUp : .cleanupQueued)
         }
@@ -463,11 +541,18 @@ final class HealthExportCoordinator {
     // MARK: - Outcomes and Persistence
 
     enum WorkerOutcome: String {
-        case stagedWaiting = "iPhone | Storage | staged work waiting for history"
+        var message: String {
+            switch self {
+            case .stagedWaiting, .acknowledged, .failed: "\(healthWorkerPlatform) | \(rawValue)"
+            default: rawValue
+            }
+        }
+
+        case stagedWaiting = "Storage | staged work waiting for history"
         case waiting = "Health upload deferred pending history arrival."
         case lateCleanup = "Separate-store late upload settled into cleanup."
-        case acknowledged = "iPhone | Health worker | upload acknowledged"
-        case failed = "iPhone | Health worker | upload failure recorded"
+        case acknowledged = "Health worker | upload acknowledged"
+        case failed = "Health worker | upload failure recorded"
         case cleanedUp = "Separate-store Health cleanup acknowledged."
         case cleanupQueued = "Separate-store Health cleanup remains queued."
     }
@@ -481,7 +566,7 @@ final class HealthExportCoordinator {
     /// Updates a job after an attempt without committing its context.
     ///
     /// - Parameters:
-    ///   - failure: Nil acknowledges success. Only temporary failures schedule a timed retry.
+    ///   - failure: Nil acknowledges success. Temporary failures and bounded missing results schedule retries.
     ///   - current: The job in the context that will commit the outcome.
     private func apply(_ failure: HealthExportFailure?, to current: PersistentHealthExport) {
         switch failure {
@@ -497,11 +582,32 @@ final class HealthExportCoordinator {
             current.status = "invalid"
             current.failureCategory = "invalidPayload"
             current.nextAttemptAt = nil
-        case .temporary:
+        case .unconfirmedRemoval where current.attemptCount >= 3:
+            // Count durable cleanup attempts across launches, including interrupted requests.
+            current.stopCleanup(reason: "unconfirmedRemoval")
+        case .temporary, .unconfirmedRemoval:
             current.status = "pending"
-            current.failureCategory = "temporary"
-            current.nextAttemptAt = now().addingTimeInterval(Self.retryDelay(attempt: current.attemptCount, jitter: jitter()))
+            current.failureCategory = failure == .temporary ? "temporary" : "unconfirmedRemoval"
+            let delay = Self.retryDelay(attempt: current.attemptCount, jitter: jitter())
+            current.nextAttemptAt = now().addingTimeInterval(delay)
         }
+    }
+
+    /// Save the device-local result atomically with the job acknowledgement, even for
+    /// deletions that retire the job. A later success cannot hide a failure in this pass.
+    private func commitSyncResult(_ failure: HealthExportFailure?, in context: ModelContext) throws {
+        let preference = try context.fetch(FetchDescriptor<PersistentHealthSyncPreference>()).first
+            ?? PersistentHealthSyncPreference()
+        if preference.modelContext == nil { context.insert(preference) }
+        if !client.queueOwner.owns(preference.ownerID) {
+            preference.ownerID = client.queueOwner.id
+            preference.isEnabled = false
+            preference.enabledAt = nil
+        }
+        syncFailed = syncFailed || failure != nil
+        preference.lastSyncAt = now()
+        preference.lastSyncSucceeded = !syncFailed
+        try commit(context)
     }
 
     /// Saves a worker transaction and rolls it back on failure.
@@ -533,7 +639,7 @@ final class HealthExportCoordinator {
         do {
             try beforeSchedulingRead()
             let context = ModelContext(context.container)
-            let enabled = try HealthExportPersistence.isEnabled(in: context)
+            let enabled = try HealthExportPersistence.isEnabled(in: context, owner: client.queueOwner)
             let records = try context.fetch(FetchDescriptor<PersistentHealthExport>())
             // Missing replica rows wait for a caller wake after delivery, not a due-date spin.
             let available: Set<UUID>?
@@ -541,7 +647,8 @@ final class HealthExportCoordinator {
                 available = Set(try historyContext(for: context)
                     .fetch(FetchDescriptor<PersistentDrinkEntry>()).map(\.id))
             } else { available = nil }
-            let due = records.filter { $0.operation == "delete" || available?.contains($0.entryID) != false }
+            let due = records.filter { client.queueOwner.owns($0.ownerID) }
+                .filter { $0.operation == "delete" || available?.contains($0.entryID) != false }
                 .filter { ($0.operation == "delete" || (enabled && $0.operation == "upload")) && $0.status == "pending" }
                 .compactMap(\.nextAttemptAt).min()
             guard persistenceFailed || due != nil else { return }

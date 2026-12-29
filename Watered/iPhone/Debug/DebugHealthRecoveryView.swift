@@ -86,7 +86,8 @@ struct DebugHealthRecoveryView: View {
             let container = modelContext.container
             session = HealthRecoverySession(
                 client: AppleHealthRecoveryClient(enabled: coordinator.client is AppleHealthKitClient),
-                selection: { try HealthRecoverySelectionReader.read(in: container, interval: $0, history: appStores?.history) },
+                selection: { try HealthRecoverySelectionReader.read(in: container, interval: $0, history: appStores?.history,
+                                                                  owner: coordinator.client.queueOwner) },
                 acquire: { coordinator.beginRecovery() }, release: { coordinator.endRecovery() })
         }
         .onChange(of: firstDay) { session?.invalidate() }

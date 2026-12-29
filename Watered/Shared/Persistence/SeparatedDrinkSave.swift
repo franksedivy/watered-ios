@@ -8,7 +8,7 @@ enum HealthHistoryPolicy {
     case incompleteReplica
 }
 
-/// Recoverable save boundary for iPhone creation across history and device-local Health stores.
+/// Recoverable save boundary for drink creation across history and device-local Health stores.
 ///
 /// Accepts separate containers and performs no Health I/O. Save/recovery runs serially
 /// on the main actor between worker operations. There is no suspension between durable writes.
@@ -39,7 +39,8 @@ enum SeparatedDrinkSave {
     ///   - beforeCommit: Optional failure injection immediately before each commit.
     /// - Returns: Durable drink success, indicating whether Health activation needs recovery.
     /// - Throws: A duplicate-entry, existing-Health-work, capture, staging or drink-save error before the drink commits.
-    ///   Staged work after a failed drink save stays blocked while a replica lacks evidence of creation or deletion.
+    ///   A known rollback cancels this attempt’s staging. An interruption with no known
+    ///   outcome leaves staging blocked until recovery has evidence of creation or deletion.
     /// - Important: Callers report success only after return. A pending activation is still success.
     static func save(_ entry: DrinkEntry, history: ModelContainer, health: ModelContainer,
                      client: any HealthKitClient,
@@ -53,6 +54,20 @@ enum SeparatedDrinkSave {
             wateredLog("Separate-store save rejected: duplicate drink.")
             throw DrinkEntryPersistence.SaveError.duplicateEntry
         }
+        if client.queueOwner == .unavailable {
+            try DrinkEntryPersistence.save(entry, in: historyContext, beforeSave: { try beforeCommit(.saveDrink) })
+            // Only the original installation can see this notice after its identity resolves.
+            do {
+                let context = ModelContext(health)
+                context.autosaveEnabled = false
+                if let preference = try context.fetch(FetchDescriptor<PersistentHealthSyncPreference>()).first,
+                   preference.isEnabled, let ownerID = preference.ownerID {
+                    context.insert(PersistentHealthExport(skipped: entry, ownerID: ownerID))
+                    try context.save()
+                }
+            } catch { wateredLog("Could not record skipped Health sync.") }
+            return .saved
+        }
         // Settle previously interrupted saves before staging any new work.
         try recover(history: history, health: health, historyPolicy: historyPolicy)
         let local = ModelContext(health)
@@ -62,16 +77,17 @@ enum SeparatedDrinkSave {
             wateredLog("Separate-store save rejected: existing Health work.")
             throw SaveError.existingHealthWork
         }
+        let captured: [PersistentHealthExport]
         do {
             try HealthExportPersistence.capture(entry, client: client, in: local)
-            let captured = try local.fetch(FetchDescriptor<PersistentHealthExport>(
+            captured = try local.fetch(FetchDescriptor<PersistentHealthExport>(
                 predicate: #Predicate { $0.entryID == id }))
             for row in captured {
                 row.status = row.status == "invalid" ? "awaitingDrinkInvalid" : "awaitingDrink"
             }
             try beforeCommit(.stageHealth)
             try local.save()
-            if !captured.isEmpty { wateredLog("iPhone | Storage | local work staged") }
+            if !captured.isEmpty { wateredLog("\(healthWorkerPlatform) | Storage | local work staged") }
         } catch {
             local.rollback()
             wateredLog("Separate-store Health staging failed.")
@@ -82,9 +98,19 @@ enum SeparatedDrinkSave {
             try DrinkEntryPersistence.save(entry, in: historyContext, beforeSave: {
                 try beforeCommit(.saveDrink)
             })
-            wateredLog("iPhone | Storage | drink committed locally")
+            wateredLog("\(healthWorkerPlatform) | Storage | drink committed locally")
         } catch {
-            wateredLog("Separate-store drink save failed; staging awaits recovery.")
+            // The synchronous history transaction rolled back. Only this call's new,
+            // never-started jobs may be removed. The same draft can then retry its UUID.
+            for job in captured { local.delete(job) }
+            if local.hasChanges {
+                do { try local.save() }
+                catch {
+                    local.rollback()
+                    wateredLog("Could not discard staging after rollback; work remains blocked.")
+                }
+            }
+            wateredLog("Separate-store drink save failed; draft retained.")
             throw error
         }
         do {
@@ -113,7 +139,7 @@ enum SeparatedDrinkSave {
     ///   drinks discard never-started work only when deletion is known. Incomplete absence waits.
     static func recover(history: ModelContainer, health: ModelContainer,
                         historyPolicy: HealthHistoryPolicy = .authoritativeLocal,
-                        reportWaiting: () -> Void = { wateredLog("iPhone | Storage | staged work waiting for history") },
+                        reportWaiting: () -> Void = { wateredLog("\(healthWorkerPlatform) | Storage | staged work waiting for history") },
                         beforeSave: () throws -> Void = {}) throws {
         let local = ModelContext(health)
         local.autosaveEnabled = false
@@ -153,8 +179,8 @@ enum SeparatedDrinkSave {
             try beforeSave()
             try local.save()
             #if DEBUG
-            if activated { wateredLog("iPhone | Storage | staged work activation committed") }
-            if settled { wateredLog("iPhone | Storage | staged work resolved without activation") }
+            if activated { wateredLog("\(healthWorkerPlatform) | Storage | staged work activation committed") }
+            if settled { wateredLog("\(healthWorkerPlatform) | Storage | staged work resolved without activation") }
             if waiting { reportWaiting() }
             #endif
         } catch {

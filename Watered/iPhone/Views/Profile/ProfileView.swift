@@ -24,6 +24,7 @@ struct ProfileView: View {
     /// Closes Profile through the parent's existing goal-commit-on-dismiss boundary.
     @Environment(\.dismiss) private var dismiss
     
+    var entries: [DrinkEntry] = []
     var catalogueResult: Result<DrinkCatalogue, Error> = Result { try DrinkCatalogueLoader().load() }
 
     var analytics: any AnalyticsClient = NoOpAnalyticsClient()
@@ -50,14 +51,24 @@ struct ProfileView: View {
 
     @Environment(HealthExportCoordinator.self)
     private var healthExport: HealthExportCoordinator?
+    @State private var healthIssues = HealthIssueRecords()
+
+    private func refreshHealthIssues() {
+        guard let healthExport else { return }
+        do {
+            try healthIssues.refresh(in: ModelContext(appStores?.health ?? modelContext.container), owner: healthExport.client.queueOwner)
+        } catch {
+            wateredLog("Could not refresh Apple Health issue count.")
+        }
+    }
 
     #if DEBUG
     // MARK: - Developer Actions
 
     /// Requests history deletion; nil hides the control and a thrown error presents feedback.
     var onDeleteAllDrinks: (() throws -> Void)? = nil
-    var needsHealthCleanupNoticeForReset: () throws -> Bool = { false }
-    @State private var showsHealthCleanupNotice = false
+    var needsHealthCleanupNoticeForReset: () -> HealthDeletionNotice = { .none }
+    @State private var deletionNotice = HealthDeletionNotice.none
     /// Controls confirmation before deleting the entire drink history.
     @State private var isConfirmingDrinkReset = false
     
@@ -132,17 +143,20 @@ struct ProfileView: View {
                         .accessibilityIdentifier("appleWatchPreferencesLink")
                     }
                     if let healthAuthorization, let healthExport {
-                        Section {
-                            NavigationLink("Apple Health") {
-                                HealthSyncView(authorization: healthAuthorization, coordinator: healthExport, analytics: analytics)
-                                    .modelContainer(appStores?.health ?? modelContext.container)
+                        let count = healthIssues.unreadCount
+                        NavigationLink {
+                            HealthSyncView(authorization: healthAuthorization, coordinator: healthExport,
+                                           analytics: analytics, entries: entries, displayUnit: displayUnit,
+                                           issues: healthIssues)
+                                .modelContainer(appStores?.health ?? modelContext.container)
+                        } label: {
+                            HStack {
+                                Text("Apple Health")
+                                Spacer()
+                                HealthIssueBadge(count: count)
                             }
                         }
-                    }
-
-                    if let healthExport {
-                        HealthCleanupSection(coordinator: healthExport)
-                            .modelContainer(appStores?.health ?? modelContext.container)
+                        .accessibilityValue(count == 0 ? "" : (count == 1 ? "1 affected drink" : "\(count) affected drinks"))
                     }
                 }
 
@@ -167,10 +181,8 @@ struct ProfileView: View {
                         }
                         if let deleteAllDrinks = onDeleteAllDrinks {
                             Button("Delete all drinks", role: .destructive) {
-                                do {
-                                    showsHealthCleanupNotice = try needsHealthCleanupNoticeForReset()
-                                    isConfirmingDrinkReset = true
-                                } catch { isShowingDrinkResetError = true }
+                                deletionNotice = needsHealthCleanupNoticeForReset()
+                                isConfirmingDrinkReset = true
                             }
                             .accessibilityIdentifier("deleteAllDrinksButton")
                             .confirmationDialog(
@@ -191,7 +203,9 @@ struct ProfileView: View {
                         
                                 Button("Cancel", role: .cancel) {}
                             } message: {
-                                if showsHealthCleanupNotice {
+                                if deletionNotice == .unavailable {
+                                    Text("This removes all drinks from Watered. Watered couldn’t check sync status. Check Apple Health for any remaining samples. Your settings and goal history stay unchanged. This cannot be undone.")
+                                } else if deletionNotice == .cleanup {
                                     Text("This removes all drinks from Watered. Apple Health cleanup may finish later if permission is unavailable. Your settings and goal history stay unchanged. This cannot be undone.")
                                 } else {
                                     Text("This removes all drinks from Watered. Your settings and goal history stay unchanged. This cannot be undone.")
@@ -222,8 +236,13 @@ struct ProfileView: View {
                 }
             }
             .task { watchPairing.start() }
+            .onAppear { refreshHealthIssues() }
+            .onChange(of: healthExport?.progressRevision) { refreshHealthIssues() }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { watchPairing.start() }
+                if phase == .active {
+                    watchPairing.start()
+                    refreshHealthIssues()
+                }
             }
             .navigationTitle("Profile")
             .accessibilityIdentifier("profileScreen")

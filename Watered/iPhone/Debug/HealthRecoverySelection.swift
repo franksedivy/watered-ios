@@ -27,9 +27,11 @@ enum HealthRecoverySelectionReader {
     ///   - container: Health work container (or the legacy combined container).
     ///   - interval: Half-open date bounds for recorded drinks.
     ///   - history: Separate history container; nil retains combined-store test compatibility.
+    ///   - owner: Ignore imported or unbound jobs, including for manual Debug recovery.
     /// - Returns: Eligible frozen specifications and exclusion counts, without mutation.
     /// - Throws: Fetch, invalid-range or duplicate-identity errors.
-    static func read(in container: ModelContainer, interval: DateInterval, history: ModelContainer? = nil) throws -> HealthRecoverySelection {
+    static func read(in container: ModelContainer, interval: DateInterval, history: ModelContainer? = nil,
+                     owner: HealthQueueOwner = .isolated) throws -> HealthRecoverySelection {
         guard interval.start < interval.end else { throw HealthRecoveryFailure.selectionChanged }
         let context = ModelContext(container)
         context.autosaveEnabled = false
@@ -38,7 +40,7 @@ enum HealthRecoverySelectionReader {
         let rows = try context.fetch(FetchDescriptor<PersistentHealthExport>())
         var selected: [HealthSampleSpecification] = []
         var excluded: [HealthRecoverySelection.Exclusion: Int] = [:]
-        for row in rows {
+        for row in rows where owner.owns(row.ownerID) {
             guard let matches = grouped[row.entryID], matches.count == 1,
                   let drink = matches.first, drink.deletedAt == nil else {
                 excluded[.missingDrink, default: 0] += 1

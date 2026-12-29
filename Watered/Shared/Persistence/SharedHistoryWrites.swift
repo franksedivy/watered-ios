@@ -10,6 +10,7 @@ import CoreData
 final class SharedHistoryWrites {
     /// Invalidates readers after each refresh attempt, including failures. This is no delivery receipt.
     private(set) var importRevision = 0
+    private(set) var refreshFailed = false
     @ObservationIgnored private(set) var refreshRevisions = HistoryDiagnostics.Revisions()
     #if DEBUG
     @ObservationIgnored private var remoteHints = HistoryDiagnostics.RemoteHints()
@@ -35,9 +36,9 @@ final class SharedHistoryWrites {
             Task { @MainActor [weak self] in
                 guard let self, observationGeneration == generation else { return }
                 #if DEBUG
-                if remoteHints.shouldLog() { wateredLog("iPhone | CloudKit | remote change observed") }
+                if remoteHints.shouldLog() { wateredLog("\(healthWorkerPlatform) | CloudKit | remote change observed") }
                 #endif
-                importArrived(.remoteChange)
+                historyChanged(.remoteChange)
             }
         })
         importTokens.append(center.addObserver(forName: NSPersistentCloudKitContainer.eventChangedNotification, object: nil, queue: nil) { [weak self] notification in
@@ -56,7 +57,7 @@ final class SharedHistoryWrites {
                 #endif
                 if ended {
                     activeImports.remove(id)
-                    importArrived(.importEnded)
+                    historyChanged(.importEnded)
                 } else {
                     activeImports.insert(id)
                 }
@@ -76,7 +77,8 @@ final class SharedHistoryWrites {
         importCenter = nil
     }
 
-    private func importArrived(_ trigger: HistoryDiagnostics.Trigger) {
+    /// Hosts with existing import observers can forward a change without registering another observer.
+    func historyChanged(_ trigger: HistoryDiagnostics.Trigger) {
         refreshArrivals(trigger)
         worker.wake()
     }
@@ -138,8 +140,7 @@ final class SharedHistoryWrites {
     /// - Returns: Durable local hiding, with deferred cleanup when a Health request is active.
     /// - Throws: Marker fetch/save errors before local deletion is committed.
     func delete(entryIDs: Set<UUID>) throws -> SeparatedDrinkDeletion.Outcome {
-        let result = try worker.delete(entryIDs: entryIDs)
-        return result
+        try worker.delete(entryIDs: entryIDs)
     }
 
     // MARK: - Reconciliation and Lifecycle
@@ -167,9 +168,11 @@ final class SharedHistoryWrites {
         refreshRevisions.record(trigger, revision: importRevision + 1)
         defer { importRevision += 1 }
         do {
-            try HistoryMigration.reconcileArrivals(in: history)
+            try SeparatedDrinkDeletion.reconcileArrivals(in: history)
+            refreshFailed = false
             return true
         } catch {
+            refreshFailed = true
             wateredLog("Shared-history marker reconciliation failed; retry needed.")
             return false
         }

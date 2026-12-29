@@ -166,6 +166,9 @@ struct WatchQuickLogTests {
 
     // MARK: - Offline Storage
 
+    // GIVEN a drink logged on Apple Watch
+    // WHEN the local history is reopened
+    // THEN the device label and captured facts survive
     @Test func actualQuickLogSurvivesDiskReopen() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -181,6 +184,8 @@ struct WatchQuickLogTests {
         #expect(restored.amount.value == saved.amount.value && restored.amount.unit == saved.amount.unit)
         #expect(restored.loggedAt == saved.loggedAt && restored.createdAt == saved.createdAt)
         #expect(restored.updatedAt == saved.updatedAt && restored.source == saved.source)
+        #expect(restored.source == .appleWatch)
+        #expect(restored.source.displayName == "Apple Watch")
     }
 
     // MARK: - Drink Availability and Selection

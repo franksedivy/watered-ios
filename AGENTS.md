@@ -31,6 +31,8 @@ Preserve these current contracts:
 - Logged drinks retain captured catalogue facts; new catalogue content must not rewrite history.
 - Unknown estimates remain unknown, distinct from zero or negative values.
 - Persistence succeeds before in-memory drink state and success analytics change.
+- [Put local actions first](Docs/PRINCIPLES.md#put-local-actions-first) on iPhone and Watch. Never wait for HealthKit, cloud sync, widget or complication publication, notifications, analytics or any other integration to confirm a local save or accept the next action. Run blocking calls off the main actor. A task that inherits main-actor isolation can still block the UI.
+- When changing integrations, test with a service that never replies. Verify repeated local saves, navigation and failure recovery while it is stalled. Keep retries independent and idempotent. Unknown creation-time eligibility must never become an export through a later grant.
 - Repeating a recent drink creates a new entry under current catalogue rules.
 - Profile goal edits commit once on dismissal when changed; display-unit changes do not create goal history.
 - Never silently reset a user's database. Development-data deletion requires an explicit user action.

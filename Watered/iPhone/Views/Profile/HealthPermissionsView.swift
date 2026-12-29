@@ -20,8 +20,6 @@ struct HealthPermissionsSection: View {
     let authorization: HealthAuthorizationController
     let analytics: any AnalyticsClient
     @Environment(\.colorScheme) private var colorScheme
-    @State private var isShowingHealthGuidance = false
-    @State private var healthGuidanceMessage = ""
     /// Guards the existing property-free event across redraws and returning from Health.
     @State private var hasReportedOpen = false
 
@@ -31,27 +29,7 @@ struct HealthPermissionsSection: View {
             permissionRow("Caffeine", type: .caffeine)
             permissionRow("Alcoholic beverages", type: .alcohol)
 
-            Button(authorization.isRequesting ? "Requesting permissions…" : "Review permissions") {
-                analytics.track(.appleHealthPermissionsReviewTapped)
-                authorization.refreshAuthorization()
-                let statuses = authorization.statuses.values
-                if statuses.contains(.notDetermined) {
-                    Task {
-                        await authorization.requestAuthorizationFromUserAction()
-                    }
-                } else {
-                    if statuses.contains(.unavailable) {
-                        healthGuidanceMessage = "Apple Health is unavailable on this device. You can still log drinks in Watered."
-                    } else if statuses.contains(.unknown) {
-                        healthGuidanceMessage = "Watered couldn’t determine your permissions. Check Watered’s permissions in the Health app."
-                    } else {
-                        healthGuidanceMessage = "Open Health, tap your profile picture, then Apps → Watered to change which data Watered can write."
-                    }
-                    isShowingHealthGuidance = true
-                }
-            }
-            .accessibilityIdentifier("healthReviewPermissions")
-            .disabled(authorization.isRequesting)
+            HealthPermissionReviewButton(authorization: authorization, analytics: analytics)
 
             if let error = authorization.requestError {
                 Label(errorMessage(for: error), systemImage: "exclamationmark.triangle")
@@ -60,11 +38,6 @@ struct HealthPermissionsSection: View {
             }
         } header: {
             Text("Write permissions")
-        }
-        .alert("Apple Health permissions", isPresented: $isShowingHealthGuidance) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(healthGuidanceMessage)
         }
         .onAppear {
             authorization.refreshAuthorization()
@@ -77,7 +50,7 @@ struct HealthPermissionsSection: View {
 
     private func permissionRow(_ title: String, type: HealthWriteType) -> some View {
         LabeledContent {
-            Text(statusLabel(for: authorization.statuses[type]))
+            Text(HealthAuthorizationController.statusLabel(for: authorization.statuses[type]))
                 .foregroundStyle(statusColor(for: authorization.statuses[type]))
                 .multilineTextAlignment(.trailing)
         } label: {
@@ -85,7 +58,7 @@ struct HealthPermissionsSection: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityValue(statusLabel(for: authorization.statuses[type]))
+        .accessibilityValue(HealthAuthorizationController.statusLabel(for: authorization.statuses[type]))
         .accessibilityIdentifier("healthPermission-\(type.rawValue)")
     }
 
@@ -105,17 +78,6 @@ struct HealthPermissionsSection: View {
         }
     }
 
-    private func statusLabel(for status: HealthWriteAuthorization?) -> String {
-        switch status {
-        case .authorized: return "Allowed"
-        case .denied: return "Not allowed"
-        case .notDetermined: return "Not requested"
-        case .unavailable: return "Unavailable"
-        case .unknown: return "Unknown"
-        case nil: return "Checking…"
-        }
-    }
-
     private func errorMessage(for error: HealthAuthorizationError) -> String {
         switch error {
         case .unavailable:
@@ -126,6 +88,49 @@ struct HealthPermissionsSection: View {
             return "Couldn’t complete the permission request. Try again. You can still log drinks in Watered."
         case .requestInProgress:
             return "A permission request is already in progress. Finish that request before trying again."
+        }
+    }
+}
+
+/// The same explicit permission action is available from settings and affected drinks.
+struct HealthPermissionReviewButton: View {
+    let authorization: HealthAuthorizationController
+    let analytics: any AnalyticsClient
+    var types: Set<HealthWriteType> = Set(HealthWriteType.allCases)
+    var retryIfGranted = false
+    var afterReview: () -> Void = {}
+    @State private var isShowingHealthGuidance = false
+    @State private var healthGuidanceMessage = ""
+
+    var body: some View {
+        Button(authorization.isRequesting ? "Requesting permissions…" : "Review permissions") {
+            analytics.track(.appleHealthPermissionsReviewTapped)
+            authorization.refreshAuthorization()
+            let statuses = types.compactMap { authorization.statuses[$0] }
+            if statuses.contains(.notDetermined) {
+                Task {
+                    await authorization.requestAuthorizationFromUserAction()
+                    afterReview()
+                }
+            } else if statuses.allSatisfy({ $0 == .authorized }) && retryIfGranted {
+                afterReview()
+            } else {
+                if statuses.contains(.unavailable) {
+                    healthGuidanceMessage = "Apple Health is unavailable on this device. You can still log drinks in Watered."
+                } else if statuses.contains(.unknown) {
+                    healthGuidanceMessage = "Watered couldn’t determine your permissions. Check Watered’s permissions in the Health app."
+                } else {
+                    healthGuidanceMessage = "Open Health, tap your profile picture, then Apps → Watered to change which data Watered can write."
+                }
+                isShowingHealthGuidance = true
+            }
+        }
+        .accessibilityIdentifier("healthReviewPermissions")
+        .disabled(authorization.isRequesting)
+        .alert("Apple Health permissions", isPresented: $isShowingHealthGuidance) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(healthGuidanceMessage)
         }
     }
 }

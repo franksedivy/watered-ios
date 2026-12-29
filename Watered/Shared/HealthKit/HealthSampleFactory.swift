@@ -47,7 +47,7 @@ nonisolated enum HealthSampleFactory {
         }
         let manuallyEntered: Bool
         switch spec.source {
-        case .manual: manuallyEntered = true
+        case .manual, .iPhone, .appleWatch: manuallyEntered = true
         }
         return HKQuantitySample(type: type, quantity: HKQuantity(unit: unit, doubleValue: spec.quantity),
             start: spec.loggedAt, end: spec.loggedAt, metadata: [

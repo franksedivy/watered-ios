@@ -95,7 +95,7 @@ struct DebugHealthExportView: View {
         do {
             let context = ModelContext(modelContext.container)
             retainedDrinks = try context.fetchCount(FetchDescriptor<PersistentDrinkEntry>(predicate: #Predicate { $0.deletedAt != nil }))
-            enabled = try HealthExportPersistence.isEnabled(in: context)
+            enabled = try HealthExportPersistence.isEnabled(in: context, owner: coordinator.client.queueOwner)
             rows = try context.fetch(FetchDescriptor<PersistentHealthExport>()).map { DebugHealthExportRow($0) }
                 .sorted { ($0.specification?.loggedAt ?? .distantPast) > ($1.specification?.loggedAt ?? .distantPast) }
         } catch { errorMessage = "Could not read export state. No data has been reset." }

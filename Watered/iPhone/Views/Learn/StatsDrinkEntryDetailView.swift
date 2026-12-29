@@ -20,8 +20,9 @@ struct StatsDrinkEntryDetailView: View {
     
     /// Requests deletion by entry ID. A thrown error keeps the view open and presents an alert.
     let onDeleteDrink: (UUID) throws -> Void
-    var needsHealthCleanupNotice: () throws -> Bool = { false }
-    @State private var showsHealthCleanupNotice = false
+    var needsHealthCleanupNotice: () -> HealthDeletionNotice = { .none }
+    var healthIssues: () -> [HealthWriteType: DrinkHealthIssue]? = { nil }
+    @State private var deletionNotice = HealthDeletionNotice.none
     
     /// Returns to Stats after a successful deletion.
     @Environment(\.dismiss) private var dismiss
@@ -90,7 +91,23 @@ struct StatsDrinkEntryDetailView: View {
                 LabeledContent("Type", value: entry.displayName)
                 LabeledContent("Amount", value: amountText)
                     .accessibilityIdentifier("statsDrinkAmount")
-                LabeledContent("Source", value: entry.source.rawValue)
+                LabeledContent("Source", value: entry.source.displayName)
+            }
+
+            if let issues = healthIssues() {
+                Section("Apple Health") {
+                    if issues.isEmpty { Text(DrinkHealthIssue.skippedMessage) }
+                    ForEach(HealthWriteType.allCases, id: \.self) { type in
+                        if let issue = issues[type] {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(type.displayName).font(.headline)
+                                Text(issue.message).foregroundStyle(.secondary)
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("statsHealthIssue-\(type.rawValue)")
+                        }
+                    }
+                }
             }
 
             Section("Hydration") {
@@ -150,10 +167,8 @@ struct StatsDrinkEntryDetailView: View {
             }
             Section {
                 Button(role: .destructive) {
-                    do {
-                        showsHealthCleanupNotice = try needsHealthCleanupNotice()
-                        isConfirmingDeletion = true
-                    } catch { isShowingDeletionError = true }
+                    deletionNotice = needsHealthCleanupNotice()
+                    isConfirmingDeletion = true
                 } label: {
                     Label("Delete drink", systemImage: "trash")
                 }
@@ -177,7 +192,9 @@ struct StatsDrinkEntryDetailView: View {
                     
                     Button("Cancel", role: .cancel) {}
                 } message: {
-                    if showsHealthCleanupNotice {
+                    if deletionNotice == .unavailable {
+                        Text("Delete \(amountText) of \(entry.displayName). This removes it from Watered. Watered couldn’t check sync status. Check Apple Health for any remaining samples. This can't be undone.")
+                    } else if deletionNotice == .cleanup {
                         Text("Delete \(amountText) of \(entry.displayName). This removes it from Watered. Apple Health cleanup may finish later if permission is unavailable. This can't be undone.")
                     } else {
                         Text("Delete \(amountText) of \(entry.displayName). This can't be undone.")

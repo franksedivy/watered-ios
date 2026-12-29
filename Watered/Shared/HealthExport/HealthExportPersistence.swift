@@ -5,8 +5,9 @@ import SwiftData
 /// Capture, deletion preparation and purge leave saving and rollback to their caller.
 @MainActor
 enum HealthExportPersistence {
-    static func isEnabled(in context: ModelContext) throws -> Bool {
-        try context.fetch(FetchDescriptor<PersistentHealthSyncPreference>()).first?.isEnabled == true
+    static func isEnabled(in context: ModelContext, owner: HealthQueueOwner = .isolated) throws -> Bool {
+        guard let preference = try context.fetch(FetchDescriptor<PersistentHealthSyncPreference>()).first else { return false }
+        return preference.isEnabled && owner.owns(preference.ownerID)
     }
 
     /// Stages frozen per-type export intents alongside a newly inserted drink.
@@ -15,18 +16,22 @@ enum HealthExportPersistence {
     /// Runs synchronously without permission prompts or Health writes. The caller must commit
     /// the drink and intents together, or roll back the supplied context if capture or saving fails.
     static func capture(_ entry: DrinkEntry, client: any HealthKitClient, in context: ModelContext) throws {
-        guard try isEnabled(in: ModelContext(context.container)) else { return }
+        guard client.queueOwner != .unavailable,
+              try isEnabled(in: ModelContext(context.container), owner: client.queueOwner) else { return }
         let eligible = Set(HealthWriteType.allCases.filter { client.authorization(for: $0) == .authorized })
         let results = HealthSampleMapping.resolve(entry, eligibleTypes: eligible)
         for type in HealthWriteType.allCases {
+            let job: PersistentHealthExport
             switch results[type] {
             case .sample(let specification):
-                context.insert(PersistentHealthExport(entryID: entry.id, type: type,
-                    payload: try JSONEncoder().encode(specification)))
+                job = PersistentHealthExport(entryID: entry.id, type: type,
+                    payload: try JSONEncoder().encode(specification))
             case .invalid:
-                context.insert(PersistentHealthExport(entryID: entry.id, type: type, payload: nil, invalid: true))
-            default: break
+                job = PersistentHealthExport(entryID: entry.id, type: type, payload: nil, invalid: true)
+            default: continue
             }
+            job.ownerID = client.queueOwner.id
+            context.insert(job)
         }
     }
 
@@ -35,11 +40,18 @@ enum HealthExportPersistence {
     /// Initial save/fetch failures propagate without rollback here. Once the preference is changed,
     /// callback or save failures roll back the context, preserving earlier committed edits.
     static func setEnabled(_ enabled: Bool, in context: ModelContext, at date: Date = Date(),
-                           beforeSave: () throws -> Void = {}) throws {
+                           owner: HealthQueueOwner = .isolated, beforeSave: () throws -> Void = {}) throws {
         if context.hasChanges { try context.save() }
         let preference = try context.fetch(FetchDescriptor<PersistentHealthSyncPreference>()).first
             ?? PersistentHealthSyncPreference()
-        guard preference.isEnabled != enabled else { return }
+        guard owner != .unavailable else { throw HealthQueueOwner.Failure.unavailable }
+        guard preference.isEnabled != enabled || !owner.owns(preference.ownerID) else { return }
+        if !owner.owns(preference.ownerID) {
+            preference.ownerID = owner.id
+            preference.lastSyncAt = nil
+            preference.lastSyncSucceeded = nil
+            preference.enabledAt = nil
+        }
         if preference.modelContext == nil { context.insert(preference) }
         preference.isEnabled = enabled
         if enabled { preference.enabledAt = date }
@@ -54,10 +66,11 @@ enum HealthExportPersistence {
 
     /// Include queued uploads: they may finish while the confirmation is open.
     /// Entries without eligible or possible writes need only local-deletion wording.
-    static func needsCleanupNotice(for entryIDs: Set<UUID>, in context: ModelContext) throws -> Bool {
+    static func needsCleanupNotice(for entryIDs: Set<UUID>, in context: ModelContext,
+                                   owner: HealthQueueOwner = .isolated) throws -> Bool {
         guard !entryIDs.isEmpty else { return false }
         return try context.fetch(FetchDescriptor<PersistentHealthExport>()).contains {
-            entryIDs.contains($0.entryID) && ($0.mayHaveWritten ||
+            owner.owns($0.ownerID) && entryIDs.contains($0.entryID) && ($0.mayHaveWritten ||
                 ($0.operation == "upload" && ["pending", "inFlight", "authorizationBlocked"].contains($0.status)))
         }
     }
@@ -76,6 +89,7 @@ enum HealthExportPersistence {
         for record in records {
             if record.mayHaveWritten {
                 needsCleanup = true
+                record.captureCleanupDetails(from: entry)
                 record.operation = "delete"
                 record.attemptCount = 0
                 record.failureCategory = nil
@@ -99,7 +113,7 @@ enum HealthExportPersistence {
         for entry in deleted {
             let id = entry.id
             let records = try context.fetch(FetchDescriptor<PersistentHealthExport>(predicate: #Predicate { $0.entryID == id }))
-            guard records.allSatisfy({ $0.operation == "delete" && $0.status == "succeeded" }) else { continue }
+            guard records.allSatisfy({ $0.cleanupFinished }) else { continue }
             for record in records { context.delete(record) }
             context.delete(entry)
         }
