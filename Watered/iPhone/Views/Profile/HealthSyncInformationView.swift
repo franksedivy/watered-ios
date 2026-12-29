@@ -24,11 +24,11 @@ struct HealthSyncInformationView: View {
 
                 informationSection("Turning sync off and deleting drinks") {
                     Text("Turning sync off pauses pending uploads and leaves existing Health data in place. An upload already in progress may finish. Turning it back on resumes eligible pending work, without exporting missed history or older entries for newly allowed types.")
-                    Text("The device that logged the drink removes its samples after it receives the deletion. If it’s offline, open Watered on that device after it reconnects.")
+                    Text("The device that logged the drink checks for a matching Watered sample before removing it. If it’s offline, open Watered on that device after it reconnects.")
                 }
 
-                informationSection("If you lose a device") {
-                    Text("Another device can’t finish pending syncs or removals. In Health on iPhone, open Water, Caffeine or Alcoholic Beverages and choose Show All Data. Check the time, amount and Watered source before deleting a sample manually.")
+                informationSection("If you lose or replace a device") {
+                    Text("A new installation can’t finish pending syncs or removals, even after re-pairing a Watch. In Health on iPhone, open Water, Caffeine or Alcoholic Beverages and choose Show All Data. Check the time, amount and Watered source before deleting a sample manually.")
                 }
 
                 informationSection("Privacy") {

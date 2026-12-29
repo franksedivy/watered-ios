@@ -18,11 +18,25 @@ private final class AppleHealthAuthorizationStore: HealthAuthorizationStore, Hea
         nil
         #endif
     }
-    var appSourcePredicate: NSPredicate { HKQuery.predicateForObjects(from: HKSource.default()) }
     func save(_ sample: HKQuantitySample) async throws { try await store.save(sample) }
-    func deleteObjects(of type: HKObjectType, predicate: NSPredicate) async throws -> Int {
-        try await store.deleteObjects(of: type, predicate: predicate)
+
+    func deleteVerified(_ target: HealthDeletionTarget) async throws {
+        try await VerifiedHealthDeletion.remove(target, store: store)
     }
+
+    func cleanupAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?) {
+        await Self.access(type, store: store)
+    }
+
+    @concurrent private static func access(_ type: HealthWriteType, store: HKHealthStore) async -> (Bool, Date?) {
+        let allowed = store.authorizationStatus(for: AppleHealthKitClient.quantityType(for: type)) == .sharingAuthorized
+        #if os(watchOS)
+        return (allowed, store.earliestPermittedSampleDate())
+        #else
+        return (allowed, nil)
+        #endif
+    }
+
     var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
     func authorizationStatus(for type: HKObjectType) -> HKAuthorizationStatus {
@@ -41,10 +55,9 @@ protocol HealthSampleStore: AnyObject {
 
 @MainActor
 protocol HealthDeletionStore: AnyObject {
-    /// The production store resolves the app source; isolated tests never open that boundary.
-    var appSourcePredicate: NSPredicate { get }
     var earliestCleanupDate: Date? { get }
-    func deleteObjects(of type: HKObjectType, predicate: NSPredicate) async throws -> Int
+    func cleanupAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?)
+    func deleteVerified(_ target: HealthDeletionTarget) async throws
 }
 
 /// Owns one system store for the app lifetime. App opt-in remains a persistence concern.
@@ -53,7 +66,16 @@ final class AppleHealthKitClient: HealthExportClient {
     private let store: any HealthAuthorizationStore
     private var isRequesting = false
 
-    init() { store = AppleHealthAuthorizationStore() }
+    private(set) var queueOwner: HealthQueueOwner = .isolated
+
+    init() {
+        store = AppleHealthAuthorizationStore()
+        queueOwner = .unavailable
+    }
+
+    func prepareQueueOwner() async throws {
+        if queueOwner == .unavailable { queueOwner = try await HealthQueueOwner.load() }
+    }
     init(store: any HealthAuthorizationStore) { self.store = store }
 
     func authorization(for type: HealthWriteType) -> HealthWriteAuthorization {
@@ -109,28 +131,21 @@ final class AppleHealthKitClient: HealthExportClient {
 
     var earliestCleanupDate: Date? { (store as? any HealthDeletionStore)?.earliestCleanupDate }
 
-    /// Deletes samples of the requested type matching both this app's source and entry/type sync identity.
-    /// Validates identity before checking current write permission; never prompts or checks app opt-in.
-    /// Only a single confirmed removal acknowledges this identity.
-    /// - Parameter target: Stable cleanup identity; no upload payload or sample UUID is required.
-    /// - Throws: `HealthExportFailure.invalidPayload` for invalid identity or a platform invalid-argument
-    ///   error, `.authorization` for missing permission or platform access failures, and `.temporary`
-    ///   for an unavailable deletion store or other platform errors. Raw platform errors do not escape.
+    func cleanupAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?) {
+        guard let deletionStore = store as? any HealthDeletionStore else { return (false, nil) }
+        return await deletionStore.cleanupAccess(for: type)
+    }
+
+    /// A missing, ambiguous or mismatched sample never permits a broader deletion.
     func delete(_ target: HealthDeletionTarget) async throws {
-        guard target.isValid else { throw HealthExportFailure.invalidPayload }
-        guard authorization(for: target.type) == .authorized else { throw HealthExportFailure.authorization }
+        guard target.isValid, let sample = target.sample,
+              (try? HealthSampleFactory.makeSample(from: sample)) != nil else {
+            throw HealthExportFailure.invalidPayload
+        }
         guard let deletionStore = store as? any HealthDeletionStore else { throw HealthExportFailure.temporary }
-        let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
-            deletionStore.appSourcePredicate,
-            HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeySyncIdentifier,
-                                       allowedValues: [target.syncIdentifier])
-        ])
-        let count: Int
-        do {
-            count = try await deletionStore.deleteObjects(of: Self.quantityType(for: target.type), predicate: predicate)
-        } catch { throw Self.exportFailure(for: error) }
-        guard count > 0 else { throw HealthExportFailure.unconfirmedRemoval }
-        guard count == 1 else { throw HealthExportFailure.invalidPayload }
+        do { try await deletionStore.deleteVerified(target) }
+        catch let failure as HealthExportFailure { throw failure }
+        catch { throw Self.exportFailure(for: error) }
     }
 
     private static func exportFailure(for error: Error) -> HealthExportFailure {
@@ -150,7 +165,7 @@ final class AppleHealthKitClient: HealthExportClient {
         return .temporary
     }
 
-    private static func quantityType(for type: HealthWriteType) -> HKQuantityType {
+    nonisolated static func quantityType(for type: HealthWriteType) -> HKQuantityType {
         switch type {
         case .water: return HKQuantityType(.dietaryWater)
         case .caffeine: return HKQuantityType(.dietaryCaffeine)

@@ -22,6 +22,8 @@ nonisolated enum HealthAuthorizationError: Error, Equatable {
 /// Exposes per-type write permission independently of the app's persisted export preference.
 @MainActor
 protocol HealthKitClient: AnyObject {
+    var queueOwner: HealthQueueOwner { get }
+    func prepareQueueOwner() async throws
     /// Returns the current write-permission state without prompting or changing app opt-in.
     /// An authorized result does not establish export eligibility or successful sample delivery.
     func authorization(for type: HealthWriteType) -> HealthWriteAuthorization
@@ -32,6 +34,11 @@ protocol HealthKitClient: AnyObject {
     /// - Throws: A `HealthAuthorizationError` for an unavailable or restricted service,
     ///   a failed request or an overlapping request; denial is represented by per-type status.
     func requestWriteAuthorization() async throws
+}
+
+extension HealthKitClient {
+    var queueOwner: HealthQueueOwner { .isolated }
+    func prepareQueueOwner() async throws {}
 }
 
 /// Controllable, HealthKit-free dependency for previews and isolated tests.
@@ -65,12 +72,16 @@ protocol HealthExportClient: HealthKitClient {
     func save(_ specification: HealthSampleSpecification) async throws
     /// A device limit on local sample visibility. Nil means no window check is needed.
     var earliestCleanupDate: Date? { get }
+    func cleanupAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?)
     /// Return normally only for confirmed removal. Zero results throw unconfirmedRemoval.
     func delete(_ target: HealthDeletionTarget) async throws
 }
 
 extension HealthExportClient {
     var earliestCleanupDate: Date? { nil }
+    func cleanupAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?) {
+        (authorization(for: type) == .authorized, earliestCleanupDate)
+    }
 }
 
 extension FakeHealthKitClient: HealthExportClient {

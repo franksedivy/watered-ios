@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Watered checks only the test sample you select to verify that this Watch saved it.</string>
+	<string>Watered checks its own Apple Health samples to verify a match before removing them.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Watered can save water, caffeine and alcohol amounts to Apple Health when you choose to export them from this Watch.</string>
 	<key>CFBundleDevelopmentRegion</key>

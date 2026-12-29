@@ -147,7 +147,7 @@ final class WatchHealthSession {
     /// Read only the Watch queue, independent of the history environment in SwiftUI.
     func refreshIssues(_ issues: HealthIssueRecords) throws {
         guard let localHealth else { throw HealthExportCoordinator.PersistenceError.notAttached }
-        try issues.refresh(in: ModelContext(localHealth))
+        try issues.refresh(in: ModelContext(localHealth), owner: client.queueOwner)
     }
 
     func dismiss(_ item: HealthIssueRecords.Item, from issues: HealthIssueRecords) throws {

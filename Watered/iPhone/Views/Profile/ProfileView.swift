@@ -54,9 +54,9 @@ struct ProfileView: View {
     @State private var healthIssues = HealthIssueRecords()
 
     private func refreshHealthIssues() {
-        guard healthExport != nil else { return }
+        guard let healthExport else { return }
         do {
-            try healthIssues.refresh(in: ModelContext(appStores?.health ?? modelContext.container))
+            try healthIssues.refresh(in: ModelContext(appStores?.health ?? modelContext.container), owner: healthExport.client.queueOwner)
         } catch {
             wateredLog("Could not refresh Apple Health issue count.")
         }

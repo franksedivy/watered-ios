@@ -274,13 +274,30 @@ For example, deleting a Watch drink on iPhone will send a deletion marker throug
 iCloud. When the Watch receives it, the Watch will cancel pending work or request
 cleanup of its own samples. Cleanup can therefore lag behind the visible deletion.
 
+### Health queue ownership (#293)
+
+The local switch and each new job carry an installation UUID. It never enters
+shared history, HealthKit metadata or logs. A backup-excluded file selects
+a [device-only Keychain item](https://developer.apple.com/documentation/security/ksecattraccessibleafterfirstunlockthisdeviceonly).
+The worker loads it off the main actor. A missing installation marker or a new
+device creates a different identity. An inaccessible Keychain leaves ownership
+unknown and the worker retries later. Logging during that gap creates no job.
+
+Restoring drink history does not create jobs. A copied queue cannot supply its
+own authority. An unmatched preference appears off and unmatched jobs cannot
+upload or delete, even after enabling sync. Unbound pre-release records receive
+no special migration or prompt. Re-pairing can resume pending work only if the
+same installation retains both its identity and local store. After replacement
+or owner loss, check Health on iPhone for the Watered source, quantity and
+original time before manually removing a sample. Another device never takes over.
+
 ### Agreed cleanup fallback for #264
 
 The [#288 Debug checks](https://github.com/franksedivy/watered-ios/issues/288)
 established feasibility. Both apps compile the same local Health models, worker,
 status projection and split-store recovery helpers. #289 adds the cleanup states
 and iPhone review controls. #291 attaches the Watch worker. Quick Log and
-consent controls use that worker in #292. Verified-source cleanup follows in #293.
+consent controls use that worker in #292. Both apps use verified-source cleanup from #293.
 
 On a physical Watch, a sample carried the companion app's bundle ID while
 `HKSource.default()` identified the Watch app. The default source filter found
@@ -293,14 +310,17 @@ results. Never delete by time, quantity or display name alone.
 flowchart TD
     A[Save deletion and hide drink] --> B{Possible Health write?}
     B -->|No| C[Cancel unsent work]
-    B -->|Yes| D[Owner checks local Health store]
-    D -->|One verified match| E[Delete by type, actual source and sync ID]
+    B -->|Yes| O{Local owner matches?}
+    O -->|No or unknown| P[No automatic Health action]
+    O -->|Yes| D[Query type and sync ID]
+    D -->|One verified match| E[Delete by type, actual source, sync ID and UUID]
     E -->|One removed| F[Record local removal]
     D -->|Outside query window or unsafe match| G[Removal unconfirmed]
     D -->|No visible match| H[Bounded recheck]
     E -->|Zero removed| H
     H -->|Still unresolved| G
     H -->|Retry available| D
+    G -->|Explicit retry after zero matches| D
     G -->|Dismiss| I[Hide notice locally]
 ```
 
@@ -427,10 +447,13 @@ success does not await Health. Raw Health errors and payloads are not logged.
 
 Deletion hides history before local cleanup. Recovery cancels never-started work and queues cleanup for possible writes. The serialized
 worker settles late uploads before cleanup, including when exports are disabled.
-`HealthDeletionTarget` carries only the stable entry/type identity; cleanup does not
-need an intact upload payload, current catalogue or returned sample UUID.
-`AppleHealthKitClient.delete` constrains `deleteObjects` by quantity type, default app
-source and sync identifier. It performs no read query and requests no new permissions.
+`HealthDeletionTarget` carries the stable identity and frozen sample. The
+production adapter runs the HealthKit lookup and deletion off the main actor.
+It requests no additional permissions. A type and sync ID query returns at most
+two matches. Exactly one must belong to Watered or its configured companion.
+The worker verifies type, sync ID and version, quantity and both timestamps.
+It pins the returned source and sample UUID in the deletion predicate, alongside
+the type and sync ID. Missing facts or ambiguous results stop automatic cleanup.
 One deletion confirms removal. With zero results the worker retries with backoff
 until the persisted cleanup attempt count reaches three, including interrupted
 requests. Temporary failures still use ordinary backoff. On Watch the worker

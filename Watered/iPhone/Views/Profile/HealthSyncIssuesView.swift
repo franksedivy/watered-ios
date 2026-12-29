@@ -60,7 +60,7 @@ struct HealthSyncIssuesView: View {
 
     private func refresh(markSeen: Bool = false) {
         do {
-            try issues.refresh(in: ModelContext(container), markSeen: markSeen)
+            try issues.refresh(in: ModelContext(container), markSeen: markSeen, owner: coordinator.client.queueOwner)
             refreshFailed = false
         } catch {
             refreshFailed = true

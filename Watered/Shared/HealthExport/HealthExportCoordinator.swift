@@ -176,8 +176,8 @@ final class HealthExportCoordinator {
     func exportStatus() throws -> (enabled: Bool, statuses: [HealthWriteType: HealthExportStatus]) {
         guard let context else { throw PersistenceError.notAttached }
         let snapshot = ModelContext(context.container)
-        let enabled = try HealthExportPersistence.isEnabled(in: snapshot)
-        let records = try snapshot.fetch(FetchDescriptor<PersistentHealthExport>())
+        let enabled = try HealthExportPersistence.isEnabled(in: snapshot, owner: client.queueOwner)
+        let records = try snapshot.fetch(FetchDescriptor<PersistentHealthExport>()).filter { client.queueOwner.owns($0.ownerID) }
         let statuses = Dictionary(uniqueKeysWithValues: HealthWriteType.allCases.map {
             ($0, HealthExportStatus(records: records, type: $0))
         })
@@ -203,8 +203,8 @@ final class HealthExportCoordinator {
     func setEnabled(_ enabled: Bool) throws -> Bool {
         guard let context else { throw PersistenceError.notAttached }
         let preferenceContext = ModelContext(context.container)
-        let wasEnabled = try HealthExportPersistence.isEnabled(in: preferenceContext)
-        try HealthExportPersistence.setEnabled(enabled, in: preferenceContext, at: now(), beforeSave: beforeSave)
+        let wasEnabled = try HealthExportPersistence.isEnabled(in: preferenceContext, owner: client.queueOwner)
+        try HealthExportPersistence.setEnabled(enabled, in: preferenceContext, at: now(), owner: client.queueOwner, beforeSave: beforeSave)
         wake()
         return enabled && !wasEnabled
     }
@@ -262,6 +262,8 @@ final class HealthExportCoordinator {
             scheduleNextAttempt()
         }
         do {
+            try await client.prepareQueueOwner()
+            guard client.queueOwner != .unavailable else { throw HealthQueueOwner.Failure.unavailable }
             repeat {
                 rerunRequested = false
                 let force = retryRequested
@@ -273,8 +275,9 @@ final class HealthExportCoordinator {
                     if startedActive && !active { break }
                     let attempt = ModelContext(context.container)
                     attempt.autosaveEnabled = false
-                    let enabled = try HealthExportPersistence.isEnabled(in: attempt)
+                    let enabled = try HealthExportPersistence.isEnabled(in: attempt, owner: client.queueOwner)
                     guard let record = try attempt.fetch(FetchDescriptor<PersistentHealthExport>(predicate: #Predicate { $0.identity == identity })).first else { continue }
+                    guard client.queueOwner.owns(record.ownerID) else { continue }
                     guard ["upload", "delete"].contains(record.operation), ["pending", "inFlight", "authorizationBlocked"].contains(record.status) else { continue }
                     if record.operation == "upload" && !enabled { continue }
                     if !force, record.status == "pending", let due = record.nextAttemptAt, due > now() { continue }
@@ -429,13 +432,15 @@ final class HealthExportCoordinator {
         guard let context else { throw PersistenceError.notAttached }
         let local = ModelContext(context.container)
         local.autosaveEnabled = false
-        let enabled = try HealthExportPersistence.isEnabled(in: local)
+        let enabled = try HealthExportPersistence.isEnabled(in: local, owner: client.queueOwner)
         let selected = Array(identities)
         let jobs = try local.fetch(FetchDescriptor<PersistentHealthExport>(
             predicate: #Predicate { selected.contains($0.identity) }))
-        for job in jobs {
+        for job in jobs where client.queueOwner.owns(job.ownerID) {
             guard job.operation == "delete" || (job.operation == "upload" && enabled) else { continue }
-            if job.cleanupOutcome == .unconfirmed { job.status = "pending" }
+            if job.cleanupOutcome == .unconfirmed && job.failureCategory != "unsafeMatch" {
+                job.status = "pending"
+            }
             if job.status == "pending" { job.nextAttemptAt = nil }
         }
         if local.hasChanges { try commit(local) }
@@ -458,18 +463,27 @@ final class HealthExportCoordinator {
             try commit(context)
             return
         }
-        guard client.authorization(for: type) == .authorized else {
-            apply(.authorization, to: record)
+        if record.status == "inFlight" && record.attemptCount >= 3 {
+            record.stopCleanup(reason: "unconfirmedRemoval")
             try commit(context)
             return
         }
-        if let earliest = client.earliestCleanupDate,
+        let startedActive = active
+        let access = await client.cleanupAccess(for: type)
+        guard !Task.isCancelled, !startedActive || active else { return }
+        if let earliest = access.earliest,
            record.cleanupSample.map({ $0.loggedAt >= earliest }) != true {
             record.stopCleanup(reason: "outsideQueryWindow")
             try commit(context)
             return
         }
-        let target = HealthDeletionTarget(entryID: entryID, type: type, syncIdentifier: record.identity)
+        guard access.allowed else {
+            apply(.authorization, to: record)
+            try commit(context)
+            return
+        }
+        let target = HealthDeletionTarget(entryID: entryID, type: type, syncIdentifier: record.identity,
+                                          sample: record.cleanupSample)
         record.status = "inFlight"
         record.attemptCount = min(record.attemptCount, 1_000_000) + 1
         record.nextAttemptAt = nil
@@ -490,7 +504,11 @@ final class HealthExportCoordinator {
         let identity = target.syncIdentifier
         guard let current = try acknowledgement.fetch(FetchDescriptor<PersistentHealthExport>(predicate: #Predicate { $0.identity == identity })).first,
               current.operation == "delete" else { throw PersistenceError.missingIntent }
-        apply(failure, to: current)
+        if failure == .invalidPayload {
+            current.stopCleanup(reason: "unsafeMatch")
+        } else {
+            apply(failure, to: current)
+        }
         if failure == nil {
             if historyContainer != nil {
                 acknowledgement.delete(current)
@@ -567,6 +585,11 @@ final class HealthExportCoordinator {
         let preference = try context.fetch(FetchDescriptor<PersistentHealthSyncPreference>()).first
             ?? PersistentHealthSyncPreference()
         if preference.modelContext == nil { context.insert(preference) }
+        if !client.queueOwner.owns(preference.ownerID) {
+            preference.ownerID = client.queueOwner.id
+            preference.isEnabled = false
+            preference.enabledAt = nil
+        }
         syncFailed = syncFailed || failure != nil
         preference.lastSyncAt = now()
         preference.lastSyncSucceeded = !syncFailed
@@ -602,7 +625,7 @@ final class HealthExportCoordinator {
         do {
             try beforeSchedulingRead()
             let context = ModelContext(context.container)
-            let enabled = try HealthExportPersistence.isEnabled(in: context)
+            let enabled = try HealthExportPersistence.isEnabled(in: context, owner: client.queueOwner)
             let records = try context.fetch(FetchDescriptor<PersistentHealthExport>())
             // Missing replica rows wait for a caller wake after delivery, not a due-date spin.
             let available: Set<UUID>?
@@ -610,7 +633,8 @@ final class HealthExportCoordinator {
                 available = Set(try historyContext(for: context)
                     .fetch(FetchDescriptor<PersistentDrinkEntry>()).map(\.id))
             } else { available = nil }
-            let due = records.filter { $0.operation == "delete" || available?.contains($0.entryID) != false }
+            let due = records.filter { client.queueOwner.owns($0.ownerID) }
+                .filter { $0.operation == "delete" || available?.contains($0.entryID) != false }
                 .filter { ($0.operation == "delete" || (enabled && $0.operation == "upload")) && $0.status == "pending" }
                 .compactMap(\.nextAttemptAt).min()
             guard persistenceFailed || due != nil else { return }

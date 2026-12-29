@@ -18,12 +18,12 @@ enum DrinkHealthIssue: Equatable {
     typealias ByDrink = [UUID: [HealthWriteType: DrinkHealthIssue]]
 
     /// Read committed local work once for the list and its open detail page.
-    @MainActor static func read(from container: ModelContainer) throws -> ByDrink {
+    @MainActor static func read(from container: ModelContainer, owner: HealthQueueOwner = .isolated) throws -> ByDrink {
         let context = ModelContext(container)
-        let enabled = try HealthExportPersistence.isEnabled(in: context)
+        let enabled = try HealthExportPersistence.isEnabled(in: context, owner: owner)
         let jobs = try context.fetch(FetchDescriptor<PersistentHealthExport>(predicate: uploadIssuePredicate))
         var issues = ByDrink()
-        for job in jobs where job.dismissedIssueKey != issueKey(job) {
+        for job in jobs where owner.owns(job.ownerID) && job.dismissedIssueKey != issueKey(job) {
             guard let type = HealthWriteType(rawValue: job.typeID),
                   let issue = uploadIssue(job, enabled: enabled) else { continue }
             issues[job.entryID, default: [:]][type] = issue
@@ -83,6 +83,7 @@ final class HealthIssueRecords {
         let message: String
     }
 
+    private var owner: HealthQueueOwner = .isolated
     private(set) var records: [Item] = []
     private(set) var pendingRemovals = 0
     var affectedCount: Int { Set(records.map(\.entryID)).count }
@@ -90,14 +91,15 @@ final class HealthIssueRecords {
 
     /// Only entering the issues list marks its snapshot as seen. Use a fresh local context
     /// so recording a visit cannot commit unrelated edits or change retry eligibility.
-    func refresh(in context: ModelContext, markSeen: Bool = false) throws {
-        let enabled = try HealthExportPersistence.isEnabled(in: context)
+    func refresh(in context: ModelContext, markSeen: Bool = false, owner: HealthQueueOwner = .isolated) throws {
+        self.owner = owner
+        let enabled = try HealthExportPersistence.isEnabled(in: context, owner: owner)
         let uploads = try context.fetch(FetchDescriptor<PersistentHealthExport>(
             predicate: DrinkHealthIssue.uploadIssuePredicate, sortBy: [SortDescriptor(\.identity)]))
         let deletions = try context.fetch(FetchDescriptor<PersistentHealthExport>(
             predicate: #Predicate { $0.operation == "delete" }, sortBy: [SortDescriptor(\.identity)]))
         let jobs = (uploads + deletions.filter { DrinkHealthIssue.requiresReview($0) })
-            .filter { $0.dismissedIssueKey != DrinkHealthIssue.issueKey($0) }
+            .filter { owner.owns($0.ownerID) && $0.dismissedIssueKey != DrinkHealthIssue.issueKey($0) }
         if markSeen {
             for job in jobs where job.seenIssueOperation != DrinkHealthIssue.issueKey(job) {
                 job.seenIssueOperation = DrinkHealthIssue.issueKey(job)
@@ -105,7 +107,8 @@ final class HealthIssueRecords {
             if context.hasChanges { try context.save() }
         }
         let snapshot = jobs.map { job in
-            let canRetry = job.status == "pending" && (job.operation == "delete" || enabled)
+            let canRetry = (job.status == "pending" && (job.operation == "delete" || enabled))
+                || (job.cleanupOutcome == .unconfirmed && job.failureCategory == "unconfirmedRemoval")
             return Item(identity: job.identity, entryID: job.entryID, typeID: job.typeID,
                  sample: job.cleanupSample,
                  drinkName: job.cleanupDrinkName, volumeML: job.cleanupVolumeML,
@@ -116,7 +119,7 @@ final class HealthIssueRecords {
                  message: message(for: job, enabled: enabled))
         }
         pendingRemovals = deletions.filter {
-            !$0.cleanupFinished && !DrinkHealthIssue.requiresReview($0)
+            owner.owns($0.ownerID) && !$0.cleanupFinished && !DrinkHealthIssue.requiresReview($0)
         }.count
         if snapshot != records { records = snapshot }
     }
@@ -129,7 +132,7 @@ final class HealthIssueRecords {
         let ids = items.map(\.identity)
         let jobs = try context.fetch(FetchDescriptor<PersistentHealthExport>(
             predicate: #Predicate { ids.contains($0.identity) }))
-        for job in jobs {
+        for job in jobs where owner.owns(job.ownerID) {
             let key = DrinkHealthIssue.issueKey(job)
             guard items.contains(where: { $0.identity == job.identity && $0.key == key }),
                   DrinkHealthIssue.requiresReview(job) ||
@@ -137,7 +140,7 @@ final class HealthIssueRecords {
             job.dismissedIssueKey = key
         }
         try context.save()
-        try refresh(in: ModelContext(container))
+        try refresh(in: ModelContext(container), owner: owner)
     }
 
     private func message(for job: PersistentHealthExport, enabled: Bool) -> String {

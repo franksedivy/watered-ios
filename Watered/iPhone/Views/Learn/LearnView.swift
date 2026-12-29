@@ -33,9 +33,9 @@ struct LearnView: View {
     @State private var issues = DrinkHealthIssue.ByDrink()
 
     private func refreshIssues() {
-        guard healthExport != nil else { return }
+        guard let healthExport else { return }
         do {
-            issues = try DrinkHealthIssue.read(from: appStores?.health ?? modelContext.container)
+            issues = try DrinkHealthIssue.read(from: appStores?.health ?? modelContext.container, owner: healthExport.client.queueOwner)
         } catch {
             wateredLog("Stats could not refresh Health export issues.")
         }

@@ -36,7 +36,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Watered does not read your Apple Health data.</string>
+	<string>Watered checks its own Apple Health samples to verify a match before removing them.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Watered can add estimated water, caffeine and alcohol amounts from drinks you log to Apple Health when you enable sync.</string>
 	<key>UIApplicationSceneManifest</key>

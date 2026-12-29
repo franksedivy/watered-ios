@@ -6,11 +6,11 @@ import SwiftData
 final class PersistentHealthExport {
     /// Stable entry/type sync identifier shared by upload retries and deletion targets.
     @Attribute(.unique) var identity: String
+    var ownerID: UUID?
     var entryID: UUID
     var typeID: String
     /// Encoded frozen `HealthSampleSpecification`, reused for uploads without remapping.
-    /// Invalid mappings may have no payload. Cleanup uses validated entry/type identity
-    /// instead, so a missing or corrupt upload payload does not itself prevent deletion.
+    /// Missing or corrupt facts prevent automatic HealthKit deletion. Local history can still be hidden.
     var payload: Data?
     var policyVersion: String
     var syncVersion: Int = 1
@@ -39,6 +39,7 @@ final class PersistentHealthExport {
     /// Copies every stored field for the one-time store split, without remapping or saving.
     /// - Parameter record: The original persisted row, including incomplete or hidden facts.
     init(copying record: PersistentHealthExport) {
+        self.ownerID = record.ownerID
         self.identity = record.identity
         self.entryID = record.entryID
         self.typeID = record.typeID
@@ -82,6 +83,7 @@ final class PersistentHealthExport {
 @Model
 final class PersistentHealthSyncPreference {
     @Attribute(.unique) var id: String = "healthSync"
+    var ownerID: UUID?
     var isEnabled: Bool = false
     var enabledAt: Date?
     /// Nil for existing installations until a local Health request has an acknowledged result.
@@ -91,6 +93,7 @@ final class PersistentHealthSyncPreference {
     /// Copies every stored field for the one-time store split, without remapping or saving.
     /// - Parameter record: The original persisted row, including incomplete or hidden facts.
     init(copying record: PersistentHealthSyncPreference) {
+        self.ownerID = record.ownerID
         self.id = record.id
         self.isEnabled = record.isEnabled
         self.enabledAt = record.enabledAt

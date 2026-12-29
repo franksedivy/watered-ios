@@ -134,11 +134,11 @@ struct HealthSyncView: View {
         do {
             // Read committed preferences without retaining a stale model from another context.
             let context = ModelContext(modelContext.container)
-            let preference = try context.fetch(FetchDescriptor<PersistentHealthSyncPreference>()).first
+            let preference = try context.fetch(FetchDescriptor<PersistentHealthSyncPreference>()).first { coordinator.client.queueOwner.owns($0.ownerID) }
             enabled = preference?.isEnabled == true
             lastSyncAt = preference?.lastSyncAt
             lastSyncSucceeded = preference?.lastSyncSucceeded
-            try issues.refresh(in: context)
+            try issues.refresh(in: context, owner: coordinator.client.queueOwner)
             loaded = true
             errorMessage = nil
         } catch {

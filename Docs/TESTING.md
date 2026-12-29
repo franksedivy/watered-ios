@@ -449,7 +449,7 @@ harness does not claim a new device route for that #112 scenario.
 independent type outcomes, denied cleanup without permission prompts, retry/backoff,
 retention across a disk reopen and years of simulated time, and recovery from commit
 failure before I/O or before acknowledgement. A zero deletion count remains unconfirmed. The seam verifies quantity type,
-app source and sync identity. `SeparatedHealthWorkerTests` checks the three-attempt
+actual source, sync identity, version, frozen facts and sample UUID. `SeparatedHealthWorkerTests` checks the three-attempt
 limit across disk reopens, individual review and the Watch date boundary.
 These assertions do not establish real HealthKit ownership behavior.
 
@@ -1060,6 +1060,31 @@ Frank reported the local settings smoke check looked good on 6 December: changin
 goal/display units, reopening, Today/widget agreement and display-unit independence.
 The installed build/device was not independently identified. This is user-reported
 local acceptance, not duplicate-restoration or cross-device sync verification.
+
+### Owner-only Health cleanup (#293)
+
+`HealthExportTests` uses synthetic HealthKit quantities and injected source
+attribution. Reject unrelated sources, multiple matches, changed quantities,
+dates, types and identifiers. Zero matches or zero deletions never prove success.
+`SeparatedHealthWorkerTests` covers copied and unbound queues, interrupted final
+attempts, explicit retry, dismissal and the dates either side of the Watch
+boundary. A controlled client holds deletion open while two saves, history
+reads and a second deletion commit with uploads enabled and disabled.
+
+For #294, use one signed pair and synthetic drinks. Record both builds,
+permissions, Health source, time and amount. Enable sync on each test device
+after installing the first owner-aware build. Old development queues are inert.
+
+1. Log two similar Watch drinks and confirm both in Health. Disconnect the Watch,
+   delete one on iPhone and reconnect. Verify only the targeted sample disappears.
+   Repeat with Watch sync off and again with a revoked grant restored later.
+2. Check missing samples, Try again and Dismiss. Inspect Health independently.
+   Keep an untested real aged-out sample distinct from simulated boundary coverage.
+3. Check relaunch with the original identity, restored history on an additional
+   phone and re-pairing where available. Confirm no takeover. Record missing
+   scenarios and check the manual guidance without resetting a personal store.
+4. Verify repeated saving and navigation during a controlled stall under #300.
+   The worker test alone cannot establish signed UI responsiveness.
 
 ### Watch Quick Log and Apple Health (#292)
 

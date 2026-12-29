@@ -290,7 +290,7 @@ struct SeparatedHealthWorkerTests {
         let drink = entry()
         _ = try writes.create(drink)
         let task = Task { await writes.reconcile() }
-        await client.waitForUpload()
+        await client.waitForRequest()
         #expect(try writes.delete(entryIDs: [drink.id]) == .deletedWithPendingRecovery)
         client.resume()
         #expect(await task.value)
@@ -387,7 +387,7 @@ struct SeparatedHealthWorkerTests {
         let worker = HealthExportCoordinator(client: client)
         worker.attach(history: history, health: health, historyPolicy: .incompleteReplica)
         let running = Task { await worker.process() }
-        await client.waitForUpload()
+        await client.waitForRequest()
         if explicitDeletion {
             _ = try worker.delete(entryIDs: [drink.id])
         } else {
@@ -454,7 +454,7 @@ struct SeparatedHealthWorkerTests {
         let worker = HealthExportCoordinator(client: client)
         worker.attach(history: history, health: health)
         let running = Task { await worker.process() }
-        await client.waitForUpload()
+        await client.waitForRequest()
         try removeHistoryOnly(history)
         try HealthExportPersistence.setEnabled(false, in: ModelContext(health))
         await worker.process()
@@ -675,7 +675,7 @@ struct SeparatedHealthWorkerTests {
         let worker = HealthExportCoordinator(client: client)
         worker.attach(history: history, health: health)
         let running = Task { await worker.process() }
-        await client.waitForUpload()
+        await client.waitForRequest()
         #expect(try worker.delete(entryIDs: [drink.id]) == .deletedWithPendingRecovery)
         #expect(try rows(health).first?.operation == "upload")
         #expect(try ModelContext(history).fetch(FetchDescriptor<PersistentDrinkEntry>()).first?.deletedAt != nil)
@@ -865,7 +865,7 @@ struct SeparatedHealthWorkerTests {
         for _ in 0..<3 { await worker.process(retryNow: true) }
         try issues.refresh(in: ModelContext(health))
         #expect(issues.unreadCount == 1)
-        #expect(issues.records.first?.canRetry == false)
+        #expect(issues.records.first?.canRetry == true)
         try issues.dismiss(issues.records, in: health)
         #expect(issues.records.isEmpty)
         #expect(try rows(health).first?.cleanupOutcome == .unconfirmed)
@@ -1193,6 +1193,120 @@ struct SeparatedHealthWorkerTests {
         #expect(client.requestCount == 0)
     }
 
+    // MARK: - Owner-only Cleanup
+
+    // GIVEN a restored copy containing both an upload and a possible deletion
+    // WHEN a replacement installation opts in and retries
+    // THEN only its own new drink can produce Health I/O
+    @Test(arguments: [false, true])
+    func copiedWorkCannotTransferBetweenInstallations(unbound: Bool) async throws {
+        let (history, original) = try stores()
+        let (_, copy) = try stores()
+        let first = Client()
+        if !unbound { first.queueOwner = .installation(UUID()) }
+        let source = SharedHistoryWrites(history: history, health: original, client: first)
+        try source.worker.setEnabled(true)
+        let deleted = entry()
+        _ = try source.create(deleted)
+        #expect(await source.reconcile())
+        _ = try source.delete(entryIDs: [deleted.id])
+        _ = try source.create(entry())
+        let restored = ModelContext(copy)
+        let preference = try #require(ModelContext(original).fetch(FetchDescriptor<PersistentHealthSyncPreference>()).first)
+        restored.insert(PersistentHealthSyncPreference(copying: preference))
+        for job in try rows(original) { restored.insert(PersistentHealthExport(copying: job)) }
+        try restored.save()
+        let second = Client()
+        second.queueOwner = .installation(UUID())
+        let replacement = SharedHistoryWrites(history: history, health: copy, client: second)
+        #expect(try !replacement.worker.exportStatus().enabled)
+        #expect(await replacement.reconcile())
+        try replacement.worker.setEnabled(true)
+        let fresh = entry()
+        _ = try replacement.create(fresh)
+        try replacement.worker.retryIssues(Set(try rows(original).map(\.identity)))
+        await replacement.worker.process(retryNow: true)
+        #expect(second.writes.map(\.entryID) == [fresh.id])
+        #expect(second.deletions.isEmpty)
+        #expect(try rows(copy).count == 3)
+    }
+
+    // GIVEN a Health deletion that withholds its reply
+    // WHEN the user saves twice, reads history and deletes again
+    // THEN all local actions finish before the reply and the late result cannot revive a drink
+    @Test(arguments: [false, true])
+    func stalledCleanupLeavesLocalActionsAvailable(enabled: Bool) async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        let writes = SharedHistoryWrites(history: history, health: health, client: client)
+        try writes.worker.setEnabled(true)
+        let old = entry()
+        _ = try writes.create(old)
+        #expect(await writes.reconcile())
+        try writes.worker.setEnabled(enabled)
+        _ = try writes.delete(entryIDs: [old.id])
+        client.pauseDeletion = true
+        let task = Task { await writes.reconcile() }
+        await client.waitForRequest()
+        defer { client.resume() }
+        let first = entry(), second = entry()
+        _ = try writes.create(first)
+        _ = try writes.create(second)
+        #expect(try writes.visibleDrinks().count == 2)
+        _ = try writes.delete(entryIDs: [first.id])
+        #expect(try writes.visibleDrinks().map(\.id) == [second.id])
+        client.resume()
+        #expect(await task.value)
+        #expect(await writes.reconcile())
+        #expect(client.deletions.map(\.entryID) == [old.id])
+        #expect(client.writes.map(\.entryID) == (enabled ? [old.id, second.id] : [old.id]))
+    }
+
+    // GIVEN a possible write before, on or after the Watch visibility boundary
+    // WHEN a deletion marker arrives while uploads are disabled
+    // THEN only a visible sample may reach HealthKit
+    @Test(arguments: [-1.0, 0.0, 1.0])
+    func cleanupChecksCurrentWindow(offset: Double) async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        let writes = SharedHistoryWrites(history: history, health: health, client: client)
+        try writes.worker.setEnabled(true)
+        let drink = entry()
+        _ = try writes.create(drink)
+        #expect(await writes.reconcile())
+        try writes.worker.setEnabled(false)
+        _ = try writes.delete(entryIDs: [drink.id])
+        client.earliestCleanupDate = date.addingTimeInterval(-offset)
+        #expect(await writes.reconcile())
+        #expect(client.deletions.count == (offset < 0 ? 0 : 1))
+        if offset < 0 { #expect(try rows(health).first?.cleanupOutcome == .unconfirmed) }
+    }
+
+    // GIVEN a lost acknowledgement on the final automatic removal attempt
+    // WHEN the worker resumes and a general retry is requested
+    // THEN only an explicit retry of this sample permits another request
+    @Test func interruptedFinalRemovalWaitsForIndividualRetry() async throws {
+        let (history, health) = try stores()
+        let client = Client()
+        let writes = SharedHistoryWrites(history: history, health: health, client: client)
+        try writes.worker.setEnabled(true)
+        let drink = entry()
+        _ = try writes.create(drink)
+        #expect(await writes.reconcile())
+        _ = try writes.delete(entryIDs: [drink.id])
+        let local = ModelContext(health)
+        let job = try #require(local.fetch(FetchDescriptor<PersistentHealthExport>()).first)
+        job.status = "inFlight"
+        job.attemptCount = 3
+        try local.save()
+        await writes.worker.process(retryNow: true)
+        #expect(client.deletions.isEmpty)
+        #expect(try rows(health).first?.cleanupOutcome == .unconfirmed)
+        try writes.worker.retryIssues([job.identity])
+        #expect(await writes.reconcile())
+        #expect(client.deletions.count == 1)
+    }
+
     // MARK: - Combined Store Compatibility
 
     /// Existing production attachment still uploads and cleans up atomically in its combined store.
@@ -1281,6 +1395,8 @@ struct SeparatedHealthWorkerTests {
         var deletions: [HealthDeletionTarget] = []
         var caffeineAuthorized = false
         var alcoholAuthorized = false
+        var queueOwner: HealthQueueOwner = .isolated
+        var pauseDeletion = false
         var pauseUpload = false
         var failUpload = false
         var earliestCleanupDate: Date?
@@ -1311,9 +1427,13 @@ struct SeparatedHealthWorkerTests {
             maximumConcurrent = max(maximumConcurrent, concurrent)
             defer { concurrent -= 1 }
             deletions.append(target)
+            if pauseDeletion {
+                pauseDeletion = false
+                await withCheckedContinuation { continuation = $0; observer?.resume(); observer = nil }
+            }
             if let deletionFailure { throw deletionFailure }
         }
-        func waitForUpload() async {
+        func waitForRequest() async {
             if continuation != nil { return }
             await withCheckedContinuation { observer = $0 }
         }
