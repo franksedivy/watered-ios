@@ -4,7 +4,8 @@ import Testing
 
 @MainActor
 struct RecentDrinkOptionTests {
-    // GIVEN history logged under older rules, when its shortcut is repeated under new rules,
+    // GIVEN history logged under older rules,
+    // WHEN its shortcut is repeated under new rules,
     // THEN only the new entry adopts the new estimates and catalogue version.
     @Test func repeatingRecentDrinkResolvesCurrentRulesWithoutChangingHistory() throws {
         let oldCatalogue = makeCatalogue(version: "old", ratio: 1, caffeinePerShot: 60)
@@ -37,7 +38,8 @@ struct RecentDrinkOptionTests {
         #expect(tracker.totalHydrationVolume?.value == 250)
     }
 
-    // GIVEN repeated amounts and different preparations, when shortcuts are built,
+    // GIVEN repeated amounts and different preparations,
+    // WHEN shortcuts are built,
     // THEN caffeine variants, shot counts and original units remain distinct.
     @Test func recentsDeduplicateOnlyMatchingAmountsUnitsAndPreparations() throws {
         let catalogue = makeCatalogue()
@@ -68,7 +70,8 @@ struct RecentDrinkOptionTests {
         #expect(options.contains { $0.amount.value == 8 && $0.amount.unit == .imperialFluidOunces })
     }
 
-    // GIVEN a logged preparation that is no longer available, when Recents is requested,
+    // GIVEN a logged preparation that is no longer available,
+    // WHEN Recents is requested,
     // THEN it is excluded from new submission while saved history remains readable.
     @Test(arguments: ["missing", "retired", "variant", "shots"])
     func recentsExcludeUnavailableSelectionsWithoutRemovingHistory(change: String) throws {
@@ -94,7 +97,8 @@ struct RecentDrinkOptionTests {
         #expect(store.entries.first?.catalogueSnapshot == entry.catalogueSnapshot)
     }
 
-    // GIVEN two available drinks with identical display labels, when shortcuts are built,
+    // GIVEN two available drinks with identical display labels,
+    // WHEN shortcuts are built,
     // THEN each catalogue identity remains individually selectable.
     @Test func equalLabelsDoNotCollapseDifferentDrinkIdentities() throws {
         let drinks = ["first-coffee", "second-coffee"].map { id in
@@ -118,7 +122,8 @@ struct RecentDrinkOptionTests {
         #expect(Set(options.map { $0.label(displayedAs: .milliliters) }).count == 1)
     }
 
-    // GIVEN a prepared recent drink labelled in every supported display unit,
+    // GIVEN a prepared recent drink,
+    // WHEN it is displayed in another unit and repeated,
     // THEN conversion preserves shortcut identity and history while repetition retains exact amount and preparation.
     @Test(arguments: LiquidUnit.allCases, LiquidUnit.allCases)
     func displayConversionPreservesRecentIdentityHistoryAndRepeatedPreparation(

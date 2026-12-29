@@ -70,138 +70,79 @@ final class WateredUITests: XCTestCase {
         XCTAssertTrue(element.exists && element.isHittable)
     }
 
+    // MARK: - Logging and History
+
+    // GIVEN an empty history on Today,
+    // WHEN two 250 ml waters are logged and one deletion is confirmed in Stats,
+    // THEN Today goes from 250 to 500 and back to 250 ml, with one water left in Stats.
     @MainActor
-    func testAppLaunchesToTodayScreen() throws {
-        // Purpose: Proves that Watered launches into the main Today sexperience
-        //
-        // Behavior:
-        // This is intentionally a smoke test. It does not check layout, color,
-        // typography, or exact copy. It only checks for the stable Today screen
-        // accessibility identifier.
+    func testDeletingOneOfTwoIdenticalDrinksKeepsTheOther() throws {
         let app = launchIsolatedApp()
-        
-        let todayScreen = app.otherElements["todayScreen"]
-        XCTAssertTrue(todayScreen.waitForExistence(timeout: 2))
-    }
-    
-    @MainActor
-    func testAddDrinkActionButtonExists() throws {
-        // Purpose:
-        // Proves that the Today screen exposes the add-drink action.
-        //
-        // Behavior:
-        // This test only checks for the stable accessibility identifier on the
-        // floating add-drink button. It does not care where the button sits visually.
-        let app = launchIsolatedApp()
-        
+        XCTAssertTrue(app.otherElements["todayScreen"].waitForExistence(timeout: 3))
         let addDrinkButton = app.buttons["addDrinkActionButton"]
-        XCTAssertTrue(addDrinkButton.waitForExistence(timeout: 2))
-    }
-    
-    @MainActor
-    func testTappingAddDrinkActionShowsAddDrinkSheet() throws {
-        // Purpose:
-        // Proves that the floating add-drink action opens the temporary Add Drink flow.
-        //
-        // Behvaior:
-        // This test checks the navigation from Today into the sheet. It does not add a
-        // drink yet, so failure are easier to understand if sheet presentation breaks.
-        let app = launchIsolatedApp()
-        
-        let addDrinkButton = app.buttons["addDrinkActionButton"]
-        XCTAssertTrue(addDrinkButton.waitForExistence(timeout: 2))
-        
-        addDrinkButton.tap()
-        
-        let addDrinkSubmitButton = app.buttons["addDrinkSubmitButton"]
-        XCTAssertTrue(addDrinkSubmitButton.waitForExistence(timeout: 2))
-    }
-    
-    // GIVEN an empty history, when the default Water serving is saved,
-    // THEN Today shows the exact 330 ml total.
-    @MainActor
-    func testAddingDrinkUpdatesTodayTotalAmount() throws {
-        let app = launchIsolatedApp()
-        
-        let addDrinkButton = app.buttons["addDrinkActionButton"]
-        XCTAssertTrue(addDrinkButton.waitForExistence(timeout: 2))
-        
-        addDrinkButton.tap()
-        selectWaterCategory(in: app)
-        
-        let addDrinkSubmitButton = app.buttons["addDrinkSubmitButton"]
-        XCTAssertTrue(addDrinkSubmitButton.waitForExistence(timeout: 2))
-        
-        addDrinkSubmitButton.tap()
-        
-        let updatedTotalAmount = app.staticTexts["330 ml"]
-        XCTAssertTrue(
-            updatedTotalAmount.waitForExistence(timeout: 2),
-            "Today should show the default Add Drink form submission as 330 ml"
-        )
-    }
-    
-    @MainActor
-    func testAddingDrinkWithSelectedVolumeUpdatesTodayTotalAmount() throws {
-        // Purpose:
-        // Proves that the Add Drink form uses the selected volume, not only the
-        // default form value.
-        //
-        // Behavior:
-        // Opens Add Drink, adjusts the volume wheel from its default value to
-        // 500 ml, submits the drink, and checks that Today shows the selected
-        // amount
-        let app = launchIsolatedApp()
-        
-        let addDrinkButton = app.buttons["addDrinkActionButton"]
-        XCTAssertTrue(addDrinkButton.waitForExistence(timeout: 2))
-        
-        addDrinkButton.tap()
-        selectWaterCategory(in: app)
-        
-        let volumePickerWheel = app.pickerWheels.firstMatch
-        XCTAssertTrue(volumePickerWheel.waitForExistence(timeout: 2))
-        
-        volumePickerWheel.adjust(toPickerWheelValue: "500 ml")
-        
-        let addDrinkSubmitButton = app.buttons["addDrinkSubmitButton"]
-        XCTAssertTrue(addDrinkSubmitButton.waitForExistence(timeout: 2))
-        
-        addDrinkSubmitButton.tap()
-        
-        let updatedTotalAmount = app.staticTexts["500 ml"]
-        XCTAssertTrue(
-            updatedTotalAmount.waitForExistence(timeout: 2),
-            "Today should show the manually selected Add Drink volume as 500 ml"
-        )
-    }
-    
-    // GIVEN an empty history, when Water is added through the form three times,
-    // THEN the Today total remains visible after each submission.
-    @MainActor
-    func testAddingMultipleDrinksKeepsTodayUsable() throws {
-        let app = launchIsolatedApp()
-        
-        for addDrinkAttempt in 1...3 {
-            let addDrinkButton = app.buttons["addDrinkActionButton"]
-            XCTAssertTrue(addDrinkButton.waitForExistence(timeout: 2))
-            
+        let submitButton = app.buttons["addDrinkSubmitButton"]
+        let total = app.staticTexts["todayTotalAmountText"]
+
+        for expectedTotal in ["250 ml", "500 ml"] {
+            XCTAssertTrue(addDrinkButton.wait(for: \.isHittable, toEqual: true, timeout: 3))
             addDrinkButton.tap()
             selectWaterCategory(in: app)
-            
-            let addDrinkSubmitButton = app.buttons["addDrinkSubmitButton"]
-            XCTAssertTrue(addDrinkSubmitButton.waitForExistence(timeout: 2))
-            
-            addDrinkSubmitButton.tap()
-            
-            let totalAmountText = app.staticTexts["todayTotalAmountText"]
-            XCTAssertTrue(
-                totalAmountText.waitForExistence(timeout: 2),
-                "Total amount should exist after add attempt \(addDrinkAttempt)"
-            )
+
+            let volume = app.pickerWheels.firstMatch
+            XCTAssertTrue(volume.waitForExistence(timeout: 3))
+            volume.adjust(toPickerWheelValue: "250 ml")
+            XCTAssertEqual(volume.value as? String, "250 ml")
+            XCTAssertTrue(submitButton.wait(for: \.isHittable, toEqual: true, timeout: 3))
+            submitButton.tap()
+            XCTAssertTrue(submitButton.waitForNonExistence(timeout: 3))
+            XCTAssertTrue(total.waitForExistence(timeout: 3))
+            XCTAssertTrue(total.wait(for: \.label, toEqual: expectedTotal, timeout: 3))
         }
+
+        let statsTab = app.tabBars.buttons["Stats"]
+        XCTAssertTrue(statsTab.wait(for: \.isHittable, toEqual: true, timeout: 3))
+        statsTab.tap()
+
+        let historyRows = app.buttons.matching(identifier: "statsDrinkEntryLink")
+        let first = historyRows.element(boundBy: 0)
+        let second = historyRows.element(boundBy: 1)
+        XCTAssertTrue(second.waitForExistence(timeout: 3))
+        XCTAssertEqual(historyRows.count, 2)
+        for row in [first, second] {
+            XCTAssertTrue(row.label.contains("Still water"))
+            XCTAssertTrue(row.label.contains("250 ml"))
+        }
+        first.tap()
+
+        let deleteButton = app.buttons["deleteDrinkButton"]
+        revealDrinkDetailElement(deleteButton, in: app)
+        XCTAssertTrue(deleteButton.waitForExistence(timeout: 3))
+        deleteButton.tap()
+
+        let confirmationDialog = app.sheets["Delete this drink?"]
+        XCTAssertTrue(confirmationDialog.waitForExistence(timeout: 3))
+
+        // The confirmation action exposes nested buttons with the same identifier.
+        // Select the inner button rather than its accessibility wrapper.
+        let confirmButton = confirmationDialog.buttons
+            .matching(identifier: "confirmDeleteDrinkButton")
+            .children(matching: .button)
+            .element
+
+        XCTAssertTrue(confirmButton.waitForExistence(timeout: 3))
+        confirmButton.tap()
+
+        XCTAssertTrue(deleteButton.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(first.waitForExistence(timeout: 3))
+        XCTAssertTrue(second.waitForNonExistence(timeout: 3))
+        XCTAssertEqual(historyRows.count, 1)
+        XCTAssertTrue(first.label.contains("Still water"))
+        XCTAssertTrue(first.label.contains("250 ml"))
+
+        app.tabBars.buttons["Today"].tap()
+        XCTAssertTrue(total.wait(for: \.label, toEqual: "250 ml", timeout: 3))
     }
-    
+
     // Given an empty history, when a drink is logged and its recent shortcut
     // is tapped in the long-press menu, then another drink is added without opening the sheet.
     @MainActor
@@ -289,74 +230,6 @@ final class WateredUITests: XCTestCase {
         XCTAssertFalse(schema.label.contains("Not recorded"))
     }
 
-    // Given two identical dirnks, when one is deleted from Stats,
-    // then its detail screen closes, one history entry remains,
-    // and Today shows only the remaining drink's volume.
-    @MainActor
-    func testDeletingOneOfTwoIndeticalDrinksKeepsTheOther() throws {
-        let app = launchIsolatedApp()
-        let addDrinkButton = app.buttons["addDrinkActionButton"]
-        let submitButton = app.buttons["addDrinkSubmitButton"]
-        
-        // Submit the default 330ml drink twice.
-        for count in 1...2 {
-            XCTAssertTrue(addDrinkButton.waitForExistence(timeout: 3))
-            XCTAssertTrue(addDrinkButton.wait(for: \.isHittable, toEqual: true, timeout: 3))
-            addDrinkButton.tap()
-            selectWaterCategory(in: app)
-            
-            XCTAssertTrue(submitButton.waitForExistence(timeout: 3))
-            submitButton.tap()
-            XCTAssertTrue(submitButton.waitForNonExistence(timeout: 3))
-            let totalAmount = app.staticTexts["todayTotalAmountText"]
-            XCTAssertTrue(totalAmount.waitForExistence(timeout: 3))
-            XCTAssertTrue(totalAmount.wait(for: \.label, toEqual: "\(count * 330) ml", timeout: 3))
-        }
-        
-        let totalAmountText = app.staticTexts["todayTotalAmountText"]
-        XCTAssertTrue(
-            totalAmountText.wait(for: \.label, toEqual: "660 ml", timeout: 3)
-        )
-        
-        let statsTab = app.tabBars.buttons["Stats"]
-        XCTAssertTrue(statsTab.waitForExistence(timeout: 3))
-        statsTab.tap()
-        
-        let historyRows = app.buttons.matching(identifier: "statsDrinkEntryLink")
-        XCTAssertTrue(statsTab.waitForExistence(timeout: 3))
-        XCTAssertEqual(historyRows.count, 2)
-        historyRows.element(boundBy: 0).tap()
-
-        let deleteButton = app.buttons["deleteDrinkButton"]
-        revealDrinkDetailElement(deleteButton, in: app)
-        XCTAssertTrue(deleteButton.waitForExistence(timeout: 3))
-        deleteButton.tap()
-        
-        let confirmationDialog = app.sheets["Delete this drink?"]
-        XCTAssertTrue(confirmationDialog.waitForExistence(timeout: 3))
-        
-        // The confirmation action exposes nested buttons with the same identifier.
-        // Select the inner button rather than its accessibility wrapper.
-        let confirmButton = confirmationDialog.buttons
-            .matching(identifier: "confirmDeleteDrinkButton")
-            .children(matching: .button)
-            .element
-        
-        XCTAssertTrue(confirmButton.waitForExistence(timeout: 3))
-        confirmButton.tap()
-        
-        // Successful deletion should return to the list with one entry.
-        XCTAssertTrue(deleteButton.waitForNonExistence(timeout: 3))
-        XCTAssertTrue(historyRows.element(boundBy: 0).waitForExistence(timeout: 3))
-        XCTAssertTrue(historyRows.element(boundBy: 1).waitForNonExistence(timeout: 3))
-        XCTAssertEqual(historyRows.count, 1)
-        
-        app.tabBars.buttons["Today"].tap()
-        XCTAssertTrue(
-            totalAmountText.wait(for: \.label, toEqual: "330 ml", timeout: 3)
-        )
-    }
-    
     // Given a saved drink, when deletion is cancelled from its detail screen,
     // then the detail remains open and Today's total stays unchanged.
     @MainActor

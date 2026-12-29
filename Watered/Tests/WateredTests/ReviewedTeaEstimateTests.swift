@@ -26,7 +26,8 @@ struct ReviewedTeaEstimateTests {
     // THEN hydration and caffeine scale correctly while unsupported herbal decaf is rejected.
     @Test(arguments: LiquidUnit.allCases)
     func estimatesScaleWithPhysicalVolume(unit: LiquidUnit) throws {
-        let resolver = try DrinkCatalogueSnapshotResolver(catalogue: DrinkCatalogueLoader().load())
+        let catalogue = try DrinkCatalogueLoader().load()
+        let resolver = try DrinkCatalogueSnapshotResolver(catalogue: catalogue)
         for volume in [250.0, 500.0] {
             let converted = Measurement(value: volume, unit: UnitVolume.milliliters).converted(to: unit.foundationUnit)
             let amount = DrinkAmount(value: converted.value, unit: unit)
@@ -36,7 +37,7 @@ struct ReviewedTeaEstimateTests {
                     #expect(abs(try #require(snapshot.hydrationContribution) - volume * 0.99) < 0.000001)
                     #expect(abs(try #require(snapshot.caffeineAmount) - volume / 250 * (variant == .decaf ? 5 : regular)) < 0.000001)
                     #expect(snapshot.shotCount == nil)
-                    #expect(snapshot.catalogueVersion == "development-25")
+                    #expect(snapshot.catalogueVersion == catalogue.version)
                 }
             }
         }
@@ -82,7 +83,7 @@ struct ReviewedTeaEstimateTests {
         #expect(repeated.catalogueSnapshot.caffeineVariant == .decaf)
         #expect(repeated.catalogueSnapshot.caffeineAmount == 5)
         #expect(repeated.catalogueSnapshot.hydrationContribution == 247.5)
-        #expect(repeated.catalogueSnapshot.catalogueVersion == "development-25")
+        #expect(repeated.catalogueSnapshot.catalogueVersion == catalogue.version)
         #expect(store.entries.first?.catalogueSnapshot == old)
         #expect(record.drinkEntry()?.catalogueSnapshot == old)
     }

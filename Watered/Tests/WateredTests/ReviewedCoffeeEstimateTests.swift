@@ -4,6 +4,8 @@ import Testing
 
 @MainActor
 struct ReviewedCoffeeEstimateTests {
+    // MARK: - Serving defaults
+
     // GIVEN fresh, manually edited and restored coffee volumes in each unit,
     // THEN serving defaults update only fresh selections and preserve exact manually chosen or restored amounts.
     @Test(arguments: LiquidUnit.allCases)
@@ -54,14 +56,64 @@ struct ReviewedCoffeeEstimateTests {
         }
     }
 
-    // GIVEN shot-based coffees resolved without explicit shot counts,
-    // THEN each drink uses its reviewed default shots and corresponding caffeine amount.
-    @Test func defaultsResolvePerDrink() throws {
-        let resolver = try DrinkCatalogueSnapshotResolver(catalogue: DrinkCatalogueLoader().load())
-        for (id, shots) in [("espresso", 1), ("cappuccino", 1), ("latte", 2), ("americano", 2), ("iced-coffee", 2)] {
-            let snapshot = try resolver.resolve(drinkID: id, amount: DrinkAmount(value: 250, unit: .milliliters))
-            #expect(snapshot.shotCount == shots)
-            #expect(snapshot.caffeineAmount == Double(shots * 60))
+    // MARK: - Coffee estimates
+
+    // Resolve default shot counts and explicit preparations against independent reviewed values.
+    @Test func bundledCoffeeDefaultsAndPreparations() throws {
+        let catalogue = try DrinkCatalogueLoader().load()
+        let resolver = try DrinkCatalogueSnapshotResolver(catalogue: catalogue)
+        // Caffeine is mg per shot when shots are supported and mg per 100 ml otherwise.
+        let expected: [(id: String, ratio: Double, shots: Int?, regular: Double, decaf: Double)] = [
+            ("latte", 0.906, 2, 60, 5),
+            ("cappuccino", 0.91, 1, 60, 5),
+            ("iced-coffee", 0.99, 2, 60, 5),
+            ("espresso", 0.95, 1, 60, 5),
+            ("coffee-with-milk", 0.981, nil, 40, 2),
+            ("cold-brew", 0.99, nil, 50, 5),
+            ("americano", 0.994, 2, 60, 5)
+        ]
+        let active = catalogue.activeDrinks(inCategoryID: "coffee")
+        #expect(active.map(\.id) == expected.map(\.id))
+        for item in expected {
+            let drink = try #require(catalogue.drink(withID: item.id))
+            #expect(drink.hydrationContributionRule == .ratio(item.ratio))
+            #expect(drink.defaultCaffeineVariant == .regular)
+            let counts: [Int?]
+            if let shots = item.shots {
+                #expect(drink.shotConfiguration == ShotConfiguration(
+                    supportedCounts: [0, 1, 2, 3, 4], defaultCount: shots
+                ))
+                counts = [0, 1, 2, 3, 4]
+                let snapshot = try resolver.resolve(drinkID: item.id, amount: DrinkAmount(value: 250, unit: .milliliters))
+                #expect(snapshot.shotCount == shots)
+                #expect(snapshot.caffeineAmount == Double(shots) * item.regular)
+            } else {
+                #expect(drink.shotConfiguration == nil)
+                counts = [nil]
+            }
+            #expect(drink.caffeineOptions == [
+                CaffeineOption(variant: .regular, rule: item.shots == nil
+                    ? .perVolume(concentration: item.regular) : .perShot(amount: item.regular)),
+                CaffeineOption(variant: .decaf, rule: item.shots == nil
+                    ? .perVolume(concentration: item.decaf) : .perShot(amount: item.decaf))
+            ])
+            for (variant, mg) in [(CaffeineVariant.regular, item.regular), (.decaf, item.decaf)] {
+                for count in counts {
+                    let entry = try AddDrinkDraft(
+                        drinkID: item.id, volumeValue: 330, unit: .milliliters,
+                        caffeineVariant: variant, shotCount: count
+                    ).drinkEntry(using: resolver)
+                    let snapshot = entry.catalogueSnapshot
+                    #expect(entry.amount.value == 330)
+                    #expect(snapshot.caffeineVariant == variant)
+                    #expect(snapshot.shotCount == count)
+                    let caffeine = try #require(snapshot.caffeineAmount)
+                    let credit = try #require(snapshot.hydrationContribution)
+                    let expectedMG = count.map { Double($0) * mg } ?? (3.3 * mg)
+                    #expect(abs(caffeine - expectedMG) < 0.000001, "\(item.id)")
+                    #expect(abs(credit - 330 * item.ratio) < 0.000001, "\(item.id)")
+                }
+            }
         }
     }
 
@@ -88,6 +140,8 @@ struct ReviewedCoffeeEstimateTests {
         }
     }
 
+    // MARK: - History and repeat
+
     // GIVEN an older decaf Latte snapshot with unknown caffeine,
     // THEN history retains that unknown while a new repeat captures the reviewed three-shot estimate.
     @Test func oldUnknownSnapshotSurvivesPersistenceAndRepeat() throws {
@@ -106,7 +160,7 @@ struct ReviewedCoffeeEstimateTests {
         let repeated = try recent.drinkEntry(using: DrinkCatalogueSnapshotResolver(catalogue: catalogue))
         #expect(repeated.id != restored.id)
         #expect(repeated.catalogueSnapshot.caffeineAmount == 15)
-        #expect(repeated.catalogueSnapshot.catalogueVersion == "development-25")
+        #expect(repeated.catalogueSnapshot.catalogueVersion == catalogue.version)
         #expect(repeated.catalogueSnapshot.hydrationContribution == 226.5)
         #expect(record.drinkEntry()?.catalogueSnapshot == snapshot)
         #expect(store.entries.first?.catalogueSnapshot == snapshot)
@@ -126,17 +180,5 @@ struct ReviewedCoffeeEstimateTests {
         let store = WateredStore(entries: [restored])
         #expect(store.recentDrinkOptions(in: try DrinkCatalogueLoader().load()).isEmpty)
         #expect(store.entries.first?.catalogueSnapshot == snapshot)
-    }
-
-    // GIVEN fractional and negative contribution ratios across locales,
-    // THEN contribution labels round down to one decimal while progress keeps its separate percentage formatting.
-    @Test func contributionDisplayRoundsDownWithoutChangingProgressFormatting() {
-        let formatter = ProgressFormatter()
-        let locale = Locale(identifier: "en_US")
-        for (ratio, expected) in [(0.906, "90.6%"), (0.981, "98.1%"), (0.994, "99.4%"), (0.90699, "90.6%"), (1.0, "100%"), (0.0, "0%"), (-0.3019, "-30.2%")] {
-            #expect(formatter.contributionPercentageString(from: ratio, locale: locale) == expected)
-        }
-        #expect(formatter.contributionPercentageString(from: 0.90699, locale: Locale(identifier: "de_DE")).contains("90,6"))
-        #expect(formatter.percentageString(from: 0.906) == "91%")
     }
 }

@@ -4,441 +4,105 @@ import Testing
 
 @MainActor
 struct HydrationTrackerTests {
-    // MARK: - Totals and Breakdown
+    // MARK: - Totals and progress
 
-    // Given multiple drink entries, when the tracker calculates total volume,
-    // then it sums the raw consumed liquid volume across entries.
-    @Test func hydrationTrackerCalculatesTotalVolume() {
-        let water = DrinkEntryFixture.make(
-            drinkID: "still-water",
-            drinkName: "Water",
-            hydrationRule: .ratio(1),
-            amount: DrinkAmount(value: 250, unit: .milliliters),
-            date: Date()
-        )
-
-        let tea = DrinkEntryFixture.make(
-            drinkID: "test-tea",
-            drinkName: "Tea",
-            hydrationRule: .ratio(0.99),
-            amount: DrinkAmount(value: 300, unit: .milliliters),
-            date: Date()
-        )
-
-        let goal = HydrationGoal(
-            amount: DrinkAmount(value: 2000, unit: .milliliters)
-        )
-
-        let tracker = HydrationTracker(
-            entries: [water, tea],
-            dailyGoal: goal
-        )
-
-        let total = tracker.totalVolume.converted(to: .milliliters)
-
-        #expect(total.value == 550)
+    // GIVEN water, beer and wine totalling 980 ml with 620 ml of captured credit,
+    // WHEN the tracker calculates progress towards a 2,000 ml goal,
+    // THEN progress is 31% and 1,380 ml remains.
+    @Test func mixedTotalsUseCapturedCreditForProgress() {
+        let entries = [
+            makeEntry(drinkID: "water", name: "Water", volume: 500, contribution: 500),
+            makeEntry(drinkID: "beer", name: "Beer", volume: 330, contribution: 165),
+            makeEntry(drinkID: "wine", name: "Wine", volume: 150, contribution: -45)
+        ]
+        let snapshot = HydrationTracker(entries: entries, dailyGoal: goal).snapshot
+        #expect(snapshot.drinkCount == 3)
+        #expect(snapshot.totalVolume.value == 980)
+        #expect(snapshot.totalHydrationVolume?.value == 620)
+        #expect(snapshot.goalVolume.value == 2000)
+        #expect(snapshot.remainingHydrationVolume?.value == 1380)
+        #expect(snapshot.hydrationProgress == 0.31)
+        #expect(snapshot.clampedHydrationProgress == 0.31)
     }
 
-    // Given entries with captured contributions, when the tracker calculates hydration,
-    // then it sums the saved estimates without consulting current catalogue rules.
-    @Test func hydrationTrackerCalculatesTotalHydrationVolume() {
-        let water = DrinkEntryFixture.make(
-            drinkID: "still-water",
-            drinkName: "Water",
-            hydrationRule: .ratio(1),
-            amount: DrinkAmount(value: 250, unit: .milliliters),
-            date: Date()
-        )
-
-        let juice = DrinkEntryFixture.make(
-            drinkID: "test-juice",
-            drinkName: "Juice",
-            hydrationRule: .ratio(0.89),
-            amount: DrinkAmount(value: 100, unit: .milliliters),
-            date: Date()
-        )
-
-        let goal = HydrationGoal(
-            amount: DrinkAmount(value: 2000, unit: .milliliters)
-        )
-
-        let tracker = HydrationTracker(
-            entries: [water, juice],
-            dailyGoal: goal
-        )
-
-        let totalWater = tracker.totalHydrationVolume?.converted(to: .milliliters)
-
-        #expect(totalWater?.value == 339)
+    // GIVEN two teas with one unknown contribution,
+    // WHEN the tracker totals the day and groups the teas,
+    // THEN both retain 350 ml of liquid while credit, remaining volume and progress stay unknown.
+    @Test func unknownCreditPropagatesWithoutLosingRawTotals() throws {
+        let entries = [
+            makeEntry(drinkID: "tea", name: "Tea", volume: 250, contribution: 200),
+            makeEntry(drinkID: "tea", name: "Tea", volume: 100, contribution: nil)
+        ]
+        let snapshot = HydrationTracker(entries: entries, dailyGoal: goal).snapshot
+        #expect(snapshot.totalVolume.value == 350)
+        #expect(snapshot.totalHydrationVolume == nil)
+        #expect(snapshot.remainingHydrationVolume == nil)
+        #expect(snapshot.hydrationProgress == nil)
+        #expect(snapshot.clampedHydrationProgress == nil)
+        #expect(snapshot.drinkBreakdown.count == 1)
+        let tea = try #require(snapshot.drinkBreakdown.first)
+        #expect(tea.totalVolume.value == 350)
+        #expect(tea.totalHydrationVolume == nil)
     }
 
-    // Given a hydration goal and drinks with known contribution rules, when the
-    // tracker calculates remaining hydration, then it subtracts estimated hydration
-    // from the goal.
-    @Test func hydrationTrackerCalculatesRemainingHydrationVolume() {
-        let juice = DrinkEntryFixture.make(
-            drinkID: "test-juice",
-            drinkName: "Juice",
-            hydrationRule: .ratio(0.89),
-            amount: DrinkAmount(value: 100, unit: .milliliters),
-            date: Date()
-        )
+    // GIVEN a drink with zero credit and a historical contribution of −75 ml,
+    // WHEN the tracker adds the negative contribution to the zero balance,
+    // THEN remaining volume rises to 2,075 ml and only visual progress is clamped to zero.
+    @Test func zeroAndNegativeCreditsRemainKnown() {
+        let zero = makeEntry(drinkID: "beer", name: "Beer", volume: 330, contribution: 0)
+        let baseline = HydrationTracker(entries: [zero], dailyGoal: goal).snapshot
+        #expect(baseline.totalHydrationVolume?.value == 0)
+        #expect(baseline.remainingHydrationVolume?.value == 2000)
+        #expect(baseline.hydrationProgress == 0)
 
-        let goal = HydrationGoal(
-            amount: DrinkAmount(value: 500, unit: .milliliters)
-        )
-
-        let tracker = HydrationTracker(
-            entries: [juice],
-            dailyGoal: goal
-        )
-
-        let remainingHydration = tracker.remainingHydrationVolume?.converted(to: .milliliters)
-
-        #expect(remainingHydration?.value == 411)
+        let spirits = makeEntry(drinkID: "spirits", name: "Spirits", volume: 25, contribution: -75)
+        let snapshot = HydrationTracker(entries: [zero, spirits], dailyGoal: goal).snapshot
+        #expect(snapshot.totalHydrationVolume?.value == -75)
+        #expect(snapshot.remainingHydrationVolume?.value == 2075)
+        #expect(snapshot.hydrationProgress == -0.0375)
+        #expect(snapshot.clampedHydrationProgress == 0)
     }
 
-    // Given any entry with unknown hydration contribution, when the tracker
-    // calculates hydration totals, then hydration and remaining values are unknown.
-    @Test func hydrationTrackerHydrationContributionVolumeIsUnknownWhenEntryHydrationContributionVolumeIsUnknown() {
-        let other = DrinkEntryFixture.make(
-            drinkID: "test-other",
-            drinkName: "Other",
-            hydrationRule: .unknown,
-            amount: DrinkAmount(value: 250, unit: .milliliters),
-            date: Date()
-        )
-
-        let goal = HydrationGoal(
-            amount: DrinkAmount(value: 2000, unit: .milliliters)
-        )
-
-        let tracker = HydrationTracker(
-            entries: [other],
-            dailyGoal: goal
-        )
-
-        #expect(tracker.totalHydrationVolume == nil)
-        #expect(tracker.remainingHydrationVolume == nil)
+    // GIVEN 2,500 ml of water against a 2,000 ml goal,
+    // WHEN the tracker calculates progress,
+    // THEN actual progress reaches 125%, visual progress stops at 100% and nothing remains.
+    @Test func exceedingGoalClampsOnlyVisualProgressAndRemainingVolume() {
+        let water = makeEntry(drinkID: "water", name: "Water", volume: 2500, contribution: 2500)
+        let snapshot = HydrationTracker(entries: [water], dailyGoal: goal).snapshot
+        #expect(snapshot.hydrationProgress == 1.25)
+        #expect(snapshot.clampedHydrationProgress == 1)
+        #expect(snapshot.remainingHydrationVolume?.value == 0)
     }
 
-    // Given a tracker with one drink entry and a goal, when it creates a snapshot,
-    // then the snapshot captures totals, goal progress, and drink breakdown values.
-    @Test func hydrationTrackerCreatesSnapshot() {
-        let water = DrinkEntryFixture.make(
-            drinkID: "still-water",
-            drinkName: "Water",
-            hydrationRule: .ratio(1),
-            amount: DrinkAmount(value: 500, unit: .milliliters),
-            date: Date()
-        )
-
-        let goal = HydrationGoal(
-            amount: DrinkAmount(value: 2000, unit: .milliliters)
-        )
-
-        let tracker = HydrationTracker(
-            entries: [water],
-            dailyGoal: goal
-        )
-
-        let snapshot = tracker.snapshot
-        let breakdown = snapshot.drinkBreakdown
-        let firstBreakdown = breakdown.first
-        let firstBreakdownTotal = firstBreakdown?.totalVolume.converted(to: .milliliters)
-
-        #expect(snapshot.drinkCount == 1)
-        #expect(snapshot.totalVolume.converted(to: .milliliters).value == 500)
-        #expect(snapshot.totalHydrationVolume?.converted(to: .milliliters).value == 500)
-        #expect(snapshot.goalVolume.converted(to: .milliliters).value == 2000)
-        #expect(snapshot.remainingHydrationVolume?.converted(to: .milliliters).value == 1500)
-        #expect(breakdown.count == 1)
-        #expect(firstBreakdown?.drinkID == "still-water")
-        #expect(firstBreakdownTotal?.value == 500)
-    }
-
-    // Given multiple drink entries, including two entries with the same drink identity,
-    // when the tracker creates a drink breakdown, then entries of the same identity are
-    // grouped together and their raw liquid volumes are added.
-    @Test func hydrationTrackerCreatesDrinkBreakdownByIdentity() {
-        let firstWater = DrinkEntryFixture.make(
-            drinkID: "still-water",
-            drinkName: "Water",
-            hydrationRule: .ratio(1),
-            amount: DrinkAmount(value: 250, unit: .milliliters),
-            date: Date()
-        )
-
-        let secondWater = DrinkEntryFixture.make(
-            drinkID: "still-water",
-            drinkName: "Water",
-            hydrationRule: .ratio(1),
-            amount: DrinkAmount(value: 500, unit: .milliliters),
-            date: Date()
-        )
-
-        let juice = DrinkEntryFixture.make(
-            drinkID: "test-juice",
-            drinkName: "Juice",
-            hydrationRule: .ratio(0.89),
-            amount: DrinkAmount(value: 300, unit: .milliliters),
-            date: Date()
-        )
-
-        let goal = HydrationGoal(
-            amount: DrinkAmount(value: 2000, unit: .milliliters)
-        )
-
-        let tracker = HydrationTracker(
-            entries: [firstWater, secondWater, juice],
-            dailyGoal: goal
-        )
-
-        let breakdown = tracker.drinkBreakdown
-        let waterBreakdown = breakdown.first { drinkBreakdown in
-            drinkBreakdown.drinkID == "still-water"
+    // GIVEN three US fluid ounces and one imperial fluid ounce of water,
+    // WHEN the tracker sums the entries and calculates progress,
+    // THEN it uses 117.1336 ml throughout and rounds only the displayed total to 117 ml.
+    @Test func mixedUnitsKeepFullPrecisionUntilDisplay() throws {
+        let entries = [LiquidUnit.usFluidOunces, .usFluidOunces, .usFluidOunces, .imperialFluidOunces].map { unit in
+            DrinkEntryFixture.make(
+                drinkID: "water", drinkName: "Water", hydrationRule: .ratio(1),
+                amount: DrinkAmount(value: 1, unit: unit), date: Date(timeIntervalSince1970: 1000)
+            )
         }
-        let juiceBreakdown = breakdown.first { drinkBreakdown in
-            drinkBreakdown.drinkID == "test-juice"
-        }
-
-        let waterTotal = waterBreakdown?.totalVolume.converted(to: .milliliters)
-        let juiceTotal = juiceBreakdown?.totalVolume.converted(to: .milliliters)
-
-        #expect(breakdown.count == 2)
-        #expect(waterTotal?.value == 750)
-        #expect(juiceTotal?.value == 300)
-    }
-
-    // Given water entries in the drink log, when the tracker creates a drink breakdown,
-    // then the water breakdown reports the same value for raw liquid volume and
-    // estimated hydration volume.
-    @Test func hydrationTrackerDrinkBreakdownIncludesHydrationVolumeForWater() {
-        let firstWater = DrinkEntryFixture.make(
-            drinkID: "still-water",
-            drinkName: "Water",
-            hydrationRule: .ratio(1),
-            amount: DrinkAmount(value: 250, unit: .milliliters),
-            date: Date()
-        )
-        let secondWater = DrinkEntryFixture.make(
-            drinkID: "still-water",
-            drinkName: "Water",
-            hydrationRule: .ratio(1),
-            amount: DrinkAmount(value: 500, unit: .milliliters),
-            date: Date()
-        )
-
-        let goal = HydrationGoal(
-            amount: DrinkAmount(value: 2000, unit: .milliliters)
-        )
-
-        let tracker = HydrationTracker(
-            entries: [firstWater, secondWater],
-            dailyGoal: goal
-        )
-        let breakdown = tracker.drinkBreakdown
-        let waterBreakdown = breakdown.first { drinkBreakdown in
-            drinkBreakdown.drinkID == "still-water"
-        }
-
-        let rawTotal = waterBreakdown?.totalVolume.converted(to: .milliliters)
-        let hydrationTotal = waterBreakdown?.totalHydrationVolume?.converted(to: .milliliters)
-
-        #expect(rawTotal?.value == 750)
-        #expect(hydrationTotal?.value == 750)
-    }
-
-    // Given a juice entry in the drink log, when the tracker creates a drink breakdown,
-    // then the juice breakdown reports full raw liquid volume and a lower estimated
-    // hydration volume based on the juice water-content ratio.
-    @Test func hydrationTrackerDrinkBreakdownIncludesHydrationVolumeForJuice() {
-        let juice = DrinkEntryFixture.make(
-            drinkID: "test-juice",
-            drinkName: "Juice",
-            hydrationRule: .ratio(0.89),
-            amount: DrinkAmount(value: 300, unit: .milliliters),
-            date: Date()
-        )
-
-        let goal = HydrationGoal(
-            amount: DrinkAmount(value: 2000, unit: .milliliters)
-        )
-
-        let tracker = HydrationTracker(
-            entries: [juice],
-            dailyGoal: goal
-        )
-        let breakdown = tracker.drinkBreakdown
-        let juiceBreakdown = breakdown.first { drinkBreakdown in
-            drinkBreakdown.drinkID == "test-juice"
-        }
-
-        let rawTotal = juiceBreakdown?.totalVolume.converted(to: .milliliters)
-        let hydrationTotal = juiceBreakdown?.totalHydrationVolume?.converted(to: .milliliters)
-
-        #expect(rawTotal?.value == 300)
-        #expect(hydrationTotal?.value == 267)
-    }
-
-    // Given a drink entry of type Other, when the tracker creates a drink breakdown,
-    // then the raw liquid volume is still known but estimated hydration volume
-    // remains unknown.
-    @Test func hydrationTrackerDrinkBreakdownIncludesTotalVolumeForOther() {
-        let other = DrinkEntryFixture.make(
-            drinkID: "test-other",
-            drinkName: "Other",
-            hydrationRule: .unknown,
-            amount: DrinkAmount(value: 250, unit: .milliliters),
-            date: Date()
-        )
-
-        let goal = HydrationGoal(
-            amount: DrinkAmount(value: 2000, unit: .milliliters)
-        )
-
-        let tracker = HydrationTracker(
-            entries: [other],
-            dailyGoal: goal
-        )
-
-        let breakdown = tracker.drinkBreakdown
-        let otherBreakdown = breakdown.first { drinkBreakdown in
-            drinkBreakdown.drinkID == "test-other"
-        }
-
-        let rawTotal = otherBreakdown?.totalVolume.converted(to: .milliliters)
-
-        #expect(rawTotal?.value == 250)
-        #expect(otherBreakdown?.totalHydrationVolume == nil)
-    }
-
-    // Given drink entries for only one identity, when the tracker creates a drink
-    // breakdown, then only that logged identity appears in the result.
-    @Test func hydrationTrackerDrinkBreakdownIncludesOnlyLoggedIdentities() {
-        let water = DrinkEntryFixture.make(
-            drinkID: "still-water",
-            drinkName: "Water",
-            hydrationRule: .ratio(1),
-            amount: DrinkAmount(value: 250, unit: .milliliters),
-            date: Date()
-        )
-
-        let goal = HydrationGoal(
-            amount: DrinkAmount(value: 2000, unit: .milliliters)
-        )
-
-        let tracker = HydrationTracker(
-            entries: [water],
-            dailyGoal: goal
-        )
-
-        let breakdown = tracker.drinkBreakdown
-
-        #expect(breakdown.count == 1)
-        #expect(breakdown.first?.drinkID == "still-water")
-    }
-
-    // Given entries with captured contributions, when the total is calculated,
-    // then the saved values are summed in the base volume unit.
-    @Test func hydrationTrackerSumsCapturedContributionVolumes() {
-        let water = DrinkEntryFixture.make(
-            drinkID: "still-water",
-            drinkName: "Water",
-            hydrationRule: .ratio(1),
-            amount: DrinkAmount(value: 250, unit: .milliliters),
-            date: Date()
-        )
-        let juice = DrinkEntryFixture.make(
-            drinkID: "test-juice",
-            drinkName: "Juice",
-            hydrationRule: .ratio(0.89),
-            amount: DrinkAmount(value: 100, unit: .milliliters),
-            date: Date()
-        )
-        let goal = HydrationGoal(
-            amount: DrinkAmount(value: 2000, unit: .milliliters)
-        )
-        let tracker = HydrationTracker(
-            entries: [water, juice],
-            dailyGoal: goal
-        )
-        let totalHydration = tracker.totalHydrationVolume?.converted(to: .milliliters)
-
-        #expect(totalHydration?.value == 339)
-    }
-
-    // Given water, beer, and wine entries, when the tracker calculates totals,
-    // then raw liquid includes every drink while hydration sums their saved contributions.
-    @Test func hydrationTrackerCountsAlcoholInRawTotalAndHydrationContribution() {
-        let water = DrinkEntryFixture.make(
-            drinkID: "still-water",
-            drinkName: "Water",
-            hydrationRule: .ratio(1),
-            amount: DrinkAmount(value: 500, unit: .milliliters),
-            date: Date()
-        )
-        let beer = DrinkEntryFixture.make(
-            drinkID: "test-beer",
-            drinkName: "Beer",
-            hydrationRule: .alcohol(defaultABV: 0.05),
-            capturedHydrationContribution: 165,
-            amount: DrinkAmount(value: 330, unit: .milliliters),
-            date: Date()
-        )
-        let wine = DrinkEntryFixture.make(
-            drinkID: "test-wine",
-            drinkName: "Wine",
-            hydrationRule: .alcohol(defaultABV: 0.13),
-            capturedHydrationContribution: -45,
-            amount: DrinkAmount(value: 150, unit: .milliliters),
-            date: Date()
-        )
-        let goal = HydrationGoal(
-            amount: DrinkAmount(value: 2000, unit: .milliliters)
-        )
-        let tracker = HydrationTracker(
-            entries: [water, beer, wine],
-            dailyGoal: goal
-        )
-
-        let totalVolume = tracker.totalVolume.converted(to: .milliliters)
-        let totalHydrationVolume = tracker.totalHydrationVolume?.converted(to: .milliliters)
-
-        #expect(totalVolume.value == 980)
-        #expect(totalHydrationVolume?.value == 620)
-    }
-
-    // Given a spirits entry with negative hydration contribution, when remaining
-    // hydration is calculated, then the remaining amount increases above the goal.
-    @Test func hydrationTrackerNegativeAlcoholContributionIncreasesRemainingHydration() {
-        let spirits = DrinkEntryFixture.make(
-            drinkID: "test-spirits",
-            drinkName: "Spirits",
-            hydrationRule: .alcohol(defaultABV: 0.40),
-            capturedHydrationContribution: -75,
-            amount: DrinkAmount(value: 25, unit: .milliliters),
-            date: Date()
-        )
-        let goal = HydrationGoal(
-            amount: DrinkAmount(value: 500, unit: .milliliters)
-        )
-        let tracker = HydrationTracker(
-            entries: [spirits],
-            dailyGoal: goal
-        )
-
-        let totalHydrationVolume = tracker.totalHydrationVolume?.converted(to: .milliliters)
-        let remainingHydrationVolume = tracker.remainingHydrationVolume?.converted(to: .milliliters)
-
-        #expect(totalHydrationVolume?.value == -75)
-        #expect(remainingHydrationVolume?.value == 575)
+        let snapshot = HydrationTracker(entries: entries, dailyGoal: goal).snapshot
+        let credit = try #require(snapshot.totalHydrationVolume)
+        let remaining = try #require(snapshot.remainingHydrationVolume)
+        let progress = try #require(snapshot.hydrationProgress)
+        // 3 × 29.5735 + 28.4131 = 117.1336 ml. Rounding each entry first would give 118 ml.
+        #expect(snapshot.totalVolume.unit == .milliliters)
+        #expect(abs(snapshot.totalVolume.value - 117.1336) < 0.0001)
+        #expect(abs(credit.value - 117.1336) < 0.0001)
+        #expect(abs(remaining.value - 1882.8664) < 0.0001)
+        #expect(abs(progress - 0.0585668) < 0.00000005)
+        let formatter = VolumeFormatter(locale: Locale(identifier: "en_GB"))
+        #expect(formatter.wholeNumberString(from: credit) == "117 ml")
     }
 
     // MARK: - Catalogue Snapshots
 
-    // GIVEN coffees with distinct catalogue IDs and captured contributions, when
-    // a breakdown is created, then IDs stay separate and stored estimates are summed.
+    // GIVEN two lattes with signed contributions and an espresso with unknown credit,
+    // WHEN the tracker groups entries by catalogue ID,
+    // THEN the lattes contribute 180 ml and the espresso credit stays unknown.
     @Test func breakdownGroupsCatalogueIdentitiesAndPreservesEstimates() throws {
         let entries = [
             makeEntry(drinkID: "latte", name: "Latte", volume: 250, contribution: 200),
@@ -460,8 +124,9 @@ struct HydrationTrackerTests {
         #expect(VolumeCalculation.baseValue(from: hydration) == 180)
     }
 
-    // GIVEN renamed entries with a tied latest timestamp, when their order changes,
-    // then the breakdown keeps the latest name using UUID to resolve the tie.
+    // GIVEN renamed drinks with two entries tied for the latest timestamp,
+    // WHEN the tracker builds the breakdown in either input order,
+    // THEN the higher UUID breaks the tie and supplies the same display name.
     @Test func breakdownUsesLatestNameRegardlessOfEntryOrder() throws {
         let olderEntry = makeEntry(
             drinkID: "latte", name: "Old name", volume: 250, contribution: 200,
@@ -484,6 +149,8 @@ struct HydrationTrackerTests {
             #expect(breakdown.displayName == "Latest name")
         }
     }
+
+    // MARK: - Fixtures
 
     private var goal: HydrationGoal {
         HydrationGoal(amount: DrinkAmount(value: 2000, unit: .milliliters))
