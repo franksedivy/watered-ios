@@ -37,6 +37,70 @@ struct WatchQuickLogTests {
         #expect(draft.fillFraction == 1)
     }
 
+    // GIVEN an untouched Watch draft,
+    // WHEN switching drinks before and after a deliberate Crown change,
+    // THEN defaults follow the drink until the chosen amount takes precedence.
+    @Test(arguments: LiquidUnit.allCases)
+    func espressoAndWaterKeepCrownAligned(unit: LiquidUnit) throws {
+        let catalogue = try DrinkCatalogueLoader().load()
+        let draft = WatchQuickLog(unit: unit, enabledDrinkIDs: ["espresso", "latte"], catalogue: catalogue)
+        let presets = AddDrinkVolumeSelection.presets(for: unit)
+        let espresso = Measurement(value: 30, unit: UnitVolume.milliliters).converted(to: unit.foundationUnit)
+        let latte = Measurement(value: 250, unit: UnitVolume.milliliters).converted(to: unit.foundationUnit)
+        draft.selectedDrinkID = "espresso"
+        #expect(draft.amounts == [espresso.value] + presets)
+        #expect(draft.selectedAmount == espresso.value)
+        #expect(draft.amountIndex == 0)
+        draft.amountIndex = 0
+        draft.selectedDrinkID = "still-water"
+        #expect(draft.selectedAmount == espresso.value)
+        #expect(draft.amounts[draft.amountIndex] == espresso.value)
+        draft.selectedDrinkID = "latte"
+        #expect(draft.selectedAmount == latte.value)
+        #expect(draft.amounts[draft.amountIndex] == latte.value)
+
+        draft.amountIndex = draft.amounts.count - 1
+        draft.selectedDrinkID = "espresso"
+        #expect(draft.selectedAmount == presets.last)
+        #expect(draft.amountIndex == presets.count)
+        draft.amountIndex = 0
+        draft.selectedDrinkID = "latte"
+        #expect(draft.selectedAmount == espresso.value)
+        #expect(draft.amounts[draft.amountIndex] == espresso.value)
+    }
+
+    // GIVEN an enabled drink whose serving is missing from the ml presets,
+    // WHEN its serving is selected on the Crown and saved in any display unit,
+    // THEN history retains the exact catalogue millilitres.
+    @Test(arguments: LiquidUnit.allCases)
+    func catalogueServingsSurviveSave(unit: LiquidUnit) throws {
+        let catalogue = try DrinkCatalogueLoader().load()
+        let store = try WatchLocalStore(inMemory: true)
+        let servings: [String: Double] = [
+            "espresso": 30, "wine": 175, "sparkling-wine": 125,
+            "fortified-wine": 50, "spirits": 25, "liqueur": 25
+        ]
+        for (id, ml) in servings {
+            let draft = WatchQuickLog(unit: unit, enabledDrinkIDs: [id], catalogue: catalogue)
+            draft.selectedDrinkID = id
+            let stop = Measurement(value: ml, unit: UnitVolume.milliliters).converted(to: unit.foundationUnit)
+            #expect(draft.selectedAmount == stop.value)
+            #expect(draft.amounts[draft.amountIndex] == stop.value)
+            if id == "espresso" {
+                draft.amountIndex += 1
+                draft.amountIndex -= 1
+            }
+            #expect(try draft.save(catalogue: { catalogue }, persist: { try store.save($0) }))
+        }
+        let rows = try ModelContext(store.container).fetch(FetchDescriptor<PersistentDrinkEntry>())
+        #expect(rows.count == servings.count)
+        for row in rows {
+            let entry = try #require(row.drinkEntry())
+            #expect(entry.amount.unit == .milliliters)
+            #expect(entry.amount.value == servings[entry.drinkID])
+        }
+    }
+
     // MARK: - Drink Submission
 
     private enum Failure: Error { case interrupted }
