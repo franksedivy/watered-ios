@@ -6,11 +6,21 @@ import Observation
 @Observable
 final class WatchQuickLog {
     let unit: LiquidUnit
-    let amounts: [Double]
+    private let catalogue: DrinkCatalogue?
+    private var selection: AddDrinkVolumeSelection
+    private(set) var amounts: [Double]
     let enabledDrinkIDs: Set<String>
     var selectedDrinkID = "still-water" {
         didSet {
-            if selectedDrinkID != oldValue { pendingEntry = nil }
+            guard selectedDrinkID != oldValue else { return }
+            pendingEntry = nil
+            let serving = self.serving
+            selection.applyServingDefault(serving?.value)
+            amounts = selection.options(in: unit)
+            if let stop = serving?.displayValue(in: unit), !amounts.contains(stop) {
+                amounts.append(stop)
+                amounts.sort()
+            }
         }
     }
 
@@ -23,11 +33,26 @@ final class WatchQuickLog {
             .filter { enabledDrinkIDs.contains($0.id) }
     }
 
+    private var serving: AddDrinkVolumeSelection? {
+        guard let ml = catalogue?.drink(withID: selectedDrinkID)?.defaultVolume,
+              ml.isFinite, ml > 0 else { return nil }
+        return AddDrinkVolumeSelection(value: ml, unit: .milliliters)
+    }
+
     var selectedAmount: Double {
-        didSet {
-            if selectedAmount != oldValue { pendingEntry = nil }
+        get { selection.displayValue(in: unit) }
+        set {
+            guard newValue != selectedAmount else { return }
+            pendingEntry = nil
+            // Returning to a serving by Crown is a manual choice, still exact in ml.
+            if let serving, serving.displayValue(in: unit) == newValue {
+                selection.select(serving.value, displayedAs: .milliliters)
+            } else {
+                selection.select(newValue, displayedAs: unit)
+            }
         }
     }
+
     private(set) var savedEntry: DrinkEntry?
     /// Retry the same UUID, timestamp and facts until a drink or amount change invalidates them.
     private var pendingEntry: DrinkEntry?
@@ -40,11 +65,13 @@ final class WatchQuickLog {
     /// - Parameters:
     ///   - unit: Unit for the initial amount and Crown presets.
     ///   - enabledDrinkIDs: Allowed catalogue identifiers. Still water is always included.
-    init(unit: LiquidUnit, enabledDrinkIDs: Set<String> = ["still-water"]) {
+    ///   - catalogue: Bundled definitions providing drink-specific Crown stops when available.
+    init(unit: LiquidUnit, enabledDrinkIDs: Set<String> = ["still-water"], catalogue: DrinkCatalogue? = nil) {
+        self.catalogue = catalogue
         self.enabledDrinkIDs = enabledDrinkIDs.union(["still-water"])
         self.unit = unit
         amounts = AddDrinkVolumeSelection.presets(for: unit)
-        selectedAmount = unit == .milliliters ? 250 : 8
+        selection = AddDrinkVolumeSelection(value: unit == .milliliters ? 250 : 8, unit: unit)
     }
 
     /// Equal Crown steps select unevenly spaced serving sizes.
@@ -122,7 +149,7 @@ final class WatchQuickLog {
             throw DrinkCatalogueSnapshotResolver.ResolutionError.unavailableDrink(selectedDrinkID)
         }
         if pendingEntry == nil {
-            let amount = DrinkAmount(value: selectedAmount, unit: unit)
+            let amount = selection.amount
             let resolver = try DrinkCatalogueSnapshotResolver(catalogue: catalogue())
             let snapshot = try resolver.resolve(drinkID: selectedDrinkID, amount: amount)
             let date = now()

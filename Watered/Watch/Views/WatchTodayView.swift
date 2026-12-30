@@ -129,7 +129,9 @@ struct WatchTodayView: View {
          drinks: [DrinkEntry], historyContainer: ModelContainer, onRefresh: @escaping (WatchTodayRefresh.Trigger) -> Void) {
         self.snapshot = snapshot
         self.showingSavedHistory = showingSavedHistory
-        _draft = State(initialValue: WatchQuickLog(unit: displayUnit, enabledDrinkIDs: enabledDrinkIDs))
+        _draft = State(initialValue: WatchQuickLog(
+            unit: displayUnit, enabledDrinkIDs: enabledDrinkIDs, catalogue: try? Self.catalogueResult.get()
+        ))
         self.displayUnit = displayUnit
         self.enabledDrinkIDs = enabledDrinkIDs
         self.drinks = drinks
@@ -353,7 +355,9 @@ struct WatchTodayView: View {
     private func toggleAdd() {
         page = .overview
         if !isAdding {
-            draft = WatchQuickLog(unit: displayUnit, enabledDrinkIDs: enabledDrinkIDs)
+            draft = WatchQuickLog(
+                unit: displayUnit, enabledDrinkIDs: enabledDrinkIDs, catalogue: try? Self.catalogueResult.get()
+            )
             wateredLog("Watch | Add Drink | opened")
         } else {
             wateredLog("Watch | Add Drink | cancelled")
