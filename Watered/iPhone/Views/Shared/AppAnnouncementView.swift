@@ -5,6 +5,7 @@ struct AppAnnouncement: Equatable, Sendable {
     let title: String
     let message: String
     let systemImage: String
+    var isDevelopmentBanner = false
 }
 
 private struct AppAnnouncementKey: EnvironmentKey {
@@ -21,6 +22,7 @@ extension EnvironmentValues {
 
 /// Floating notification-style card with wrapping text and one combined accessibility label.
 struct AppAnnouncementView: View {
+    static let cornerRadius: CGFloat = 26
     let announcement: AppAnnouncement
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -42,14 +44,14 @@ struct AppAnnouncementView: View {
         .padding(16)
         .background {
             if reduceTransparency {
-                RoundedRectangle(cornerRadius: 26).fill(Color(white: 0.12))
+                RoundedRectangle(cornerRadius: Self.cornerRadius).fill(Color(white: 0.12))
             } else {
-                RoundedRectangle(cornerRadius: 26).fill(.regularMaterial)
+                RoundedRectangle(cornerRadius: Self.cornerRadius).fill(.regularMaterial)
                     .environment(\.colorScheme, .dark)
             }
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 26).strokeBorder(.white.opacity(0.2), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: Self.cornerRadius).strokeBorder(.white.opacity(0.2), lineWidth: 0.5)
         }
         .shadow(color: .black.opacity(0.16), radius: 12, y: 5)
         .accessibilityElement(children: .combine)

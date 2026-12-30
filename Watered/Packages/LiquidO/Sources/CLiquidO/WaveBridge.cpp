@@ -16,6 +16,42 @@ struct WaveWorld {
     b2ParticleSystem *particles;
     bool glass;
     float screenWidth = 0;
+    ScreenObstacle obstacles[2] = {};
+
+    // Project penetrations out of each rounded rectangle, preserving tangential
+    // motion. A circle is the same shape with its inner rectangle reduced to a point.
+    void resolveObstacles() {
+        for (const auto &shape : obstacles) {
+            if (shape.width <= 0 || shape.height <= 0) continue;
+            const float hw = shape.width / 2, hh = shape.height / 2;
+            const float r = std::min(shape.radius, std::min(hw, hh));
+            auto *positions = particles->GetPositionBuffer();
+            auto *velocities = particles->GetVelocityBuffer();
+            for (int i = 0; i < particles->GetParticleCount(); ++i) {
+                auto &p = positions[i];
+                const float x = p.x - shape.x, y = p.y - shape.y;
+                if (std::abs(x) >= hw || std::abs(y) >= hh) continue;
+                const float dx = std::abs(x) - hw + r, dy = std::abs(y) - hh + r;
+                b2Vec2 normal(std::copysign(std::max(dx, 0.0f), x),
+                              std::copysign(std::max(dy, 0.0f), y));
+                const float distance = normal.Normalize();
+                if (distance >= r) continue;
+                float push = r - distance;
+                if (distance == 0) {
+                    normal = dx > dy ? b2Vec2(std::copysign(1.0f, x), 0) : b2Vec2(0, std::copysign(1.0f, y));
+                    push = r - std::max(dx, dy);
+                }
+                // A scrolling card can cross the top of the simulation.
+                if (p.y + push * normal.y >= 2.90f || p.y + push * normal.y <= 0) {
+                    normal.Set(0, shape.y > 1.45f ? -1 : 1);
+                    push = hh - normal.y * y;
+                }
+                p += push * normal;
+                velocities[i] -= std::min(0.0f, b2Dot(velocities[i], normal)) * normal;
+            }
+        }
+    }
+
     int particleIterations = 1;
     float target = 0;
     float time;
@@ -58,11 +94,12 @@ struct WaveWorld {
         };
         if (fill >= 0) {
             if (fill == 0) return;
-            particleIterations = 3;
+            // Smaller particles need shorter substeps to resist compression under gravity.
+            particleIterations = 6;
             // Upright packing measured for the viscous Today preset. Pressure increases with depth.
             const float stride = b2_particleStride * 2 * water.radius;
             const float depth = height * fill;
-            const float packing = std::sqrt(0.95f + 0.69f * fill);
+            const float packing = std::sqrt(0.95f + 0.79f * fill);
             const int rows = std::max(1, int(std::round(depth * packing / stride)));
             for (int row = 0; row < rows; ++row) {
                 const float t = (row + 0.5f) / rows;
@@ -127,6 +164,7 @@ struct WaveWorld {
     void step() {
         if (glass) joint->SetMotorSpeed(std::max(-1.0f,std::min(1.0f,6.0f*(target-tank->GetAngle()))));
         world.Step(1.0f/60.0f,8,3,particleIterations);
+        if (screenWidth > 0) resolveObstacles();
         time+=1.0f/60.0f;
         if (!glass && joint) joint->SetMotorSpeed(0.05f*cosf(time)*b2_pi);
     }
@@ -137,8 +175,14 @@ WaveWorld *ScreenCreate(float aspect, float radiusFraction, float pressure, floa
 }
 WaveWorld *ScreenCreateFilled(float aspect, float radiusFraction, float fill) {
     const float fraction = std::isfinite(fill) ? std::max(0.0f, std::min(1.0f, fill)) : 0;
-    return new WaveWorld(aspect, radiusFraction, 0.05f, 0.04f, fraction);
+    return new WaveWorld(aspect, radiusFraction, 0.05f, 0.020f, fraction);
 }
+void ScreenSetObstacles(WaveWorld *w, ScreenObstacle card, ScreenObstacle button) {
+    w->obstacles[0] = card;
+    w->obstacles[1] = button;
+    w->resolveObstacles();
+}
+
 void ScreenSetGravityScale(WaveWorld *w, float scale) {
     if (w->screenWidth > 0 && std::isfinite(scale))
         w->particles->SetGravityScale(std::max(0.0f, std::min(2.0f, scale)));
@@ -175,6 +219,54 @@ void GlassSetTilt(WaveWorld *w, float degrees) {
 }
 void WaveDestroy(WaveWorld *world) { delete world; }
 void WaveStep(WaveWorld *world) { world->step(); }
+// Accumulate compact, smooth particle footprints on a low-resolution grid.
+// Only the renderer reads this field. No positions or velocities are changed.
+float ScreenDensityField(WaveWorld *w, float *field, unsigned char *pixels, int width, int height) {
+    std::fill_n(field, width * height, 0.0f);
+    const float sx = width / w->screenWidth;
+    const float sy = height / 2.90f;
+    const float radius = w->particles->GetRadius();
+    auto stamp = [&](b2Vec2 p, float reach) {
+        const float cx = (p.x + w->screenWidth / 2) * sx - 0.5f;
+        const float cy = p.y * sy - 0.5f;
+        const float rx = sx * reach, ry = sy * reach;
+        const int right = std::min(width - 1, int(cx + rx));
+        const int top = std::min(height - 1, int(cy + ry));
+        for (int y = std::max(0, int(cy - ry)); y <= top; ++y) {
+            const float dy = (y - cy) / ry;
+            for (int x = std::max(0, int(cx - rx)); x <= right; ++x) {
+                const float dx = (x - cx) / rx;
+                const float t = std::max(0.0f, 1 - dx * dx - dy * dy);
+                auto &value = field[y * width + x];
+                value += t * t * t;
+            }
+        }
+    };
+    const auto *positions = w->particles->GetPositionBuffer();
+    for (int i = 0; i < w->particles->GetParticleCount(); ++i)
+        stamp(positions[i], 3.25f * radius);
+    // Stop the soft particle footprints bleeding through translucent controls.
+    for (const auto &shape : w->obstacles) {
+        if (shape.width <= 0 || shape.height <= 0) continue;
+        const float hw = shape.width / 2, hh = shape.height / 2;
+        const float r = std::min(shape.radius, std::min(hw, hh));
+        for (int y = 0; y < height; ++y) {
+            const float dy = std::abs((y + 0.5f) / sy - shape.y);
+            if (dy > hh) continue;
+            const float arc = std::max(0.f, dy - hh + r);
+            const float half = hw - r + std::sqrt(std::max(0.f, r * r - arc * arc));
+            const float cx = shape.x + w->screenWidth / 2;
+            const int start = std::max(0, int(std::round((cx - half) * sx)));
+            const int end = std::min(width, int(std::round((cx + half) * sx)));
+            if (start < end) std::fill(field + y * width + start, field + y * width + end, 0.f);
+        }
+    }
+    // Use a filterable, single-channel texture on all iPhones.
+    for (int i = 0; i < width * height; ++i)
+        pixels[i] = static_cast<unsigned char>(std::min(255.0f, field[i] * 51.0f));
+    return 2 * radius / 2.90f;
+}
+
 int WaveCopyLines(WaveWorld *w, WavePoint *out, int capacity) {
     int count=0;
     auto line=[&](b2Vec2 a,b2Vec2 b) {
@@ -396,6 +488,7 @@ static bool checkScreenProgress() {
         auto *screen = ScreenCreateFilled(0.46f, 0.07f, fill);
         ScreenSetMaterial(screen, 0.2f, false, true);
         const int count = screen->particles->GetParticleCount();
+        if (screen->particles->GetRadius() != 0.020f) { WaveDestroy(screen); return false; }
         for (int i = 0; i < 180; ++i) screen->step();
         float top = 0;
         for (int i = 0; i < count; ++i) {
@@ -411,7 +504,24 @@ static bool checkScreenProgress() {
     return true;
 }
 
+// GIVEN settled water and a dry upper half
+// WHEN the iPhone renderer samples the particle field
+// THEN it covers the submerged centre and leaves the simulation unchanged
+static bool checkDensityField() {
+    WaveWorld screen(0.46f, 0.07f);
+    const int count = screen.particles->GetParticleCount();
+    const auto *positions = screen.particles->GetPositionBuffer();
+    std::vector<b2Vec2> before(positions, positions + count);
+    std::vector<float> field(100 * 216);
+    std::vector<unsigned char> pixels(field.size());
+    ScreenDensityField(&screen, field.data(), pixels.data(), 100, 216);
+    if (pixels[50 * 100 + 50] <= 39 || pixels[195 * 100 + 50] != 0) return false;
+    return count == screen.particles->GetParticleCount() &&
+        std::equal(before.begin(), before.end(), screen.particles->GetPositionBuffer());
+}
+
 int GlassRunChecks(void) {
+    if (!checkDensityField()) return 17;
     if (!checkScreenProgress()) return 16;
     if (!checkCornerMotion()) return 13;
     if (!checkScreenGravity()) return 12;

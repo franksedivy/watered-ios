@@ -9,7 +9,8 @@ private enum RenderError: LocalizedError {
 }
 
 final class WaveRenderer: NSObject, MTKViewDelegate {
-    private var world: OpaquePointer
+    private var world: OpaquePointer?
+    private let surface: SpringSurface?
     private let glass: Bool
     private let screenAspect: Float?
     private let radiusFraction: Float
@@ -17,6 +18,15 @@ final class WaveRenderer: NSObject, MTKViewDelegate {
     private var pending: DispatchWorkItem?
     private var revision = 0
     private var activeGrid = ParticleSettings()
+    private var card = ScreenObstacle()
+    private var button = ScreenObstacle()
+
+    func setObstacles(card: ScreenObstacle, button: ScreenObstacle) {
+        guard let world, screenAspect != nil else { return }
+        self.card = card
+        self.button = button
+        ScreenSetObstacles(world, card, button)
+    }
 
     private static func makeScreen(_ aspect: Float, _ corner: Float, _ settings: ParticleSettings) -> OpaquePointer {
         if let fill = settings.fill { return ScreenCreateFilled(aspect, corner, fill)! }
@@ -24,28 +34,31 @@ final class WaveRenderer: NSObject, MTKViewDelegate {
     }
 
     init(glass: Bool = true, screenAspect: Float? = nil, radiusFraction: Float = 0,
-         settings: ParticleSettings = ParticleSettings()) {
+         springs: Bool = false, settings: ParticleSettings = ParticleSettings()) {
         activeGrid = settings
         appliedSettings = settings
+        self.surface = springs ? SpringSurface() : nil
         self.radiusFraction = radiusFraction
         self.glass = glass
         self.screenAspect = screenAspect
-        if let screenAspect {
-            // Six vertices per particle, with the tightest supported grid spacing.
-            let rows = Int(ceil(2.90 / (1.5 * 0.020)))
-            let columns = Int(ceil(Double(screenAspect) * 2.90 / (1.5 * 0.020)))
-            vertices = Array(repeating: WavePoint(x: 0, y: 0), count: 6 * rows * columns)
+        if springs {
+            vertices = Array(repeating: WavePoint(x: 0, y: 0), count: SpringSurface.count * 2)
+        } else if let screenAspect {
+            vertices = []
             world = Self.makeScreen(screenAspect, radiusFraction, settings)
         } else {
             world = glass ? GlassCreate()! : WaveCreate()!
         }
         super.init()
-        if screenAspect != nil { applyLiveSettings() }
+        surface?.fill = settings.fill ?? 0.5
+        if screenAspect != nil && !springs { applyLiveSettings() }
     }
     private var appliedSettings = ParticleSettings()
 
+    func setFill(_ fill: Float) { surface?.fill = fill }
+
     func setPhysics(_ settings: ParticleSettings) {
-        guard let aspect = screenAspect, settings != appliedSettings else { return }
+        guard surface == nil, let aspect = screenAspect, settings != appliedSettings else { return }
         let previous = appliedSettings
         appliedSettings = settings
         applyLiveSettings()
@@ -71,6 +84,7 @@ final class WaveRenderer: NSObject, MTKViewDelegate {
                 self.world = replacement
                 self.activeGrid = settings
                 self.applyLiveSettings()
+                ScreenSetObstacles(replacement, self.card, self.button)
                 self.pending = nil
             }
         }
@@ -92,13 +106,19 @@ final class WaveRenderer: NSObject, MTKViewDelegate {
     private var pipeline: MTLRenderPipelineState!
     private var vertices = [WavePoint](repeating: WavePoint(x: 0, y: 0), count: 30000)
     private var buffers: [MTLBuffer] = []
+    private var fields: [MTLTexture] = []
+    private var density: [Float] = []
+    private var pixels: [UInt8] = []
     private var index = 0
     private let inFlight = DispatchSemaphore(value: 3)
     var framePresented: ((Double, Double) -> Void)?
     var playing = true
     var resetToken = 0
     var stepToken = 0
-    deinit { WaveDestroy(world) }
+    deinit {
+        pending?.cancel()
+        if let world { WaveDestroy(world) }
+    }
     func resetWorld() {
         guard screenAspect == nil else { return }
         WaveDestroy(world)
@@ -106,7 +126,13 @@ final class WaveRenderer: NSObject, MTKViewDelegate {
     }
     var gravity: (() -> SIMD2<Float>)?
     func advance() {
-        if let sample = gravity?() { ScreenSetGravity(world, sample.x, sample.y) }
+        if let surface {
+            surface.step(gravity: gravity?() ?? SIMD2(0, -1))
+            return
+        }
+        if let sample = gravity?() {
+            ScreenSetGravity(world, sample.x, sample.y)
+        }
         WaveStep(world)
     }
     func prepare(view: MTKView) throws {
@@ -114,7 +140,14 @@ final class WaveRenderer: NSObject, MTKViewDelegate {
         try prepare(device: device)
         view.device = device
         view.colorPixelFormat = .bgra8Unorm
-        view.clearColor = screenAspect == nil ? MTLClearColorMake(0.94, 0.94, 0.94, 1) : MTLClearColorMake(1, 1, 1, 1)
+        view.clearColor = screenAspect == nil ? MTLClearColorMake(0.94, 0.94, 0.94, 1) : MTLClearColorMake(0, 0, 0, 0)
+        #if os(iOS)
+        if screenAspect != nil {
+            view.isOpaque = false
+            view.backgroundColor = .clear
+            view.layer.isOpaque = false
+        }
+        #endif
         view.preferredFramesPerSecond = 60
         view.delegate = self
     }
@@ -124,10 +157,29 @@ final class WaveRenderer: NSObject, MTKViewDelegate {
         self.queue = queue
         let library = try device.makeLibrary(source: String(contentsOf: url, encoding: .utf8), options: nil)
         let desc = MTLRenderPipelineDescriptor()
-        desc.vertexFunction = library.makeFunction(name: screenAspect == nil ? "waveLines" : "screenLines")
-        desc.fragmentFunction = library.makeFunction(name: "waveInk")
+        let lines = screenAspect == nil ? "waveLines" : "fluidQuad"
+        desc.vertexFunction = library.makeFunction(name: surface == nil ? lines : "springStrip")
+        let ink = screenAspect == nil ? "waveInk" : "fluidInk"
+        desc.fragmentFunction = library.makeFunction(name: surface == nil ? ink : "springInk")
         desc.colorAttachments[0].pixelFormat = .bgra8Unorm
         pipeline = try device.makeRenderPipelineState(descriptor: desc)
+        if let screenAspect, surface == nil {
+            let height = 216
+            let width = max(1, Int((Float(height) * screenAspect).rounded()))
+            let field = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm,
+                width: width, height: height, mipmapped: false)
+            field.storageMode = .shared
+            field.usage = .shaderRead
+            density = Array(repeating: 0, count: width * height)
+            pixels = Array(repeating: 0, count: width * height)
+            for _ in 0..<3 {
+                guard let texture = device.makeTexture(descriptor: field) else {
+                    throw RenderError.unavailable("Cannot allocate water density field")
+                }
+                fields.append(texture)
+            }
+            return
+        }
         for _ in 0..<3 {
             guard let buffer = device.makeBuffer(length: vertices.count*MemoryLayout<WavePoint>.stride, options: .storageModeShared) else { throw RenderError.unavailable("Cannot allocate line buffer") }
             buffers.append(buffer)
@@ -154,21 +206,51 @@ final class WaveRenderer: NSObject, MTKViewDelegate {
             }
         }
         inFlight.wait()
-        index = (index+1)%buffers.count
+        index = (index + 1) % (fields.isEmpty ? buffers.count : fields.count)
         encode(command: command, pass: pass, width: drawable.texture.width, height: drawable.texture.height)
         let semaphore = inFlight
         command.addCompletedHandler { _ in semaphore.signal() }
         command.present(drawable); command.commit()
     }
     private func encode(command: MTLCommandBuffer, pass: MTLRenderPassDescriptor, width: Int, height: Int) {
-        let count = Int(WaveCopyLines(world, &vertices, Int32(vertices.count)))
+        if !fields.isEmpty, let screenAspect {
+            let field = fields[index]
+            let radius = ScreenDensityField(world, &density, &pixels, Int32(field.width), Int32(field.height))
+            pixels.withUnsafeBytes {
+                field.replace(region: MTLRegionMake2D(0, 0, field.width, field.height), mipmapLevel: 0,
+                              withBytes: $0.baseAddress!, bytesPerRow: field.width)
+            }
+            guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return }
+            var parameters = SIMD2<Float>(screenAspect, radius)
+            var corner = radiusFraction
+            encoder.setRenderPipelineState(pipeline)
+            encoder.setFragmentTexture(field, index: 0)
+            encoder.setFragmentBytes(&parameters, length: MemoryLayout<SIMD2<Float>>.stride, index: 0)
+            encoder.setFragmentBytes(&corner, length: MemoryLayout<Float>.stride, index: 1)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.endEncoding()
+            return
+        }
+        let count: Int
+        if let surface, let screenAspect {
+            surface.writeStrip(aspect: screenAspect) { i, point in
+                vertices[i] = WavePoint(x: point.x, y: point.y)
+            }
+            count = vertices.count
+        } else {
+            count = Int(WaveCopyLines(world, &vertices, Int32(vertices.count)))
+        }
         vertices.withUnsafeBytes { buffers[index].contents().copyMemory(from: $0.baseAddress!, byteCount: count*MemoryLayout<WavePoint>.stride) }
         guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return }
         var size = SIMD2(Float(width), Float(height))
         encoder.setRenderPipelineState(pipeline)
         encoder.setVertexBuffer(buffers[index], offset: 0, index: 0)
         encoder.setVertexBytes(&size, length: MemoryLayout<SIMD2<Float>>.stride, index: 1)
-        encoder.drawPrimitives(type: .line, vertexStart: 0, vertexCount: count)
+        if let surface {
+            var water = SIMD4<Float>(surface.spread, surface.ripple, surface.phase, radiusFraction)
+            encoder.setFragmentBytes(&water, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+        }
+        encoder.drawPrimitives(type: surface == nil ? .line : .triangleStrip, vertexStart: 0, vertexCount: count)
         encoder.endEncoding()
     }
     #if os(macOS)

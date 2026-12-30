@@ -20,6 +20,15 @@ struct ProfileToolbar: ToolbarContent {
         self.onOpenProfile = onOpenProfile
     }
     
+    #if DEBUG
+    private var onFrame: ((CGRect) -> Void)?
+
+    init(onOpenProfile: @escaping () -> Void, onFrame: @escaping (CGRect) -> Void) {
+        self.onOpenProfile = onOpenProfile
+        self.onFrame = onFrame
+    }
+    #endif
+
     // MARK: - Body
     var body: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
@@ -30,6 +39,16 @@ struct ProfileToolbar: ToolbarContent {
             .accessibilityLabel("Profile")
             .accessibilityHint("Opens Profile settings.")
             .accessibilityIdentifier("profileButton")
+            #if DEBUG
+            .onGeometryChange(for: CGRect.self) { proxy in
+                let frame = proxy.frame(in: .global)
+                // The toolbar can report just the label inside the glass button.
+                let side = max(44, min(frame.width, frame.height))
+                return CGRect(x: frame.midX - side / 2, y: frame.midY - side / 2, width: side, height: side)
+            } action: { frame in
+                onFrame?(frame)
+            }
+            #endif
         }
     }
 }

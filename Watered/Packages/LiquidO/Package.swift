@@ -29,7 +29,7 @@ let package = Package(
             name: "LiquidO",
             dependencies: ["CLiquidO"],
             path: "Sources/LiquidO",
-            sources: ["LiquidOView.swift", "WaveRenderer.swift", "LiquidODiagnostics.swift"],
+            sources: ["LiquidOView.swift", "WaveRenderer.swift", "SpringSurface.swift", "LiquidODiagnostics.swift"],
             resources: [.copy("Wave.metal.txt")]
         )
     ],

@@ -65,6 +65,7 @@ struct ProfileView: View {
     #if DEBUG
     // MARK: - Developer Actions
 
+    @AppStorage(TodayLiquidExperiment.springsKey) private var springs = false
     @AppStorage(TodayLiquidExperiment.key) private var liquidEnabled = false
 
     /// Requests history deletion; nil hides the control and a thrown error presents feedback.
@@ -166,6 +167,13 @@ struct ProfileView: View {
                 if reminders != nil || healthExport != nil || onDeleteAllDrinks != nil {
                     Section("Developer Tools") {
                         Toggle("LiquidO on Today", isOn: $liquidEnabled)
+                        if liquidEnabled {
+                            Picker("Water simulation", selection: $springs) {
+                                Text("LiquidFun").tag(false)
+                                Text("Springs").tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                        }
                         if let reminders {
                             NavigationLink("Verify reminders") {
                                 DebugReminderView(controller: reminders)

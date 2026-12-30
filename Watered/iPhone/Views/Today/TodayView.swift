@@ -12,6 +12,8 @@ struct TodayView: View {
     @Environment(\.appAnnouncement) private var announcement
 
     #if DEBUG
+    @State private var bannerFrame = CGRect.zero
+    @State private var profileFrame = CGRect.zero
     @AppStorage(TodayLiquidExperiment.key) private var liquidEnabled = false
     #endif
 
@@ -59,10 +61,6 @@ struct TodayView: View {
     
     // MARK: - Today Screen State
     
-    private var screenBackgroundGradient: LinearGradient {
-        appearance.backgroundGradient(for: todayScreenMode)
-    }
-    
     /// Selects empty state first, then goal reached, then first drink or in progress.
     /// Unknown progress cannot select the goal-reached state.
     private var todayScreenMode: TodayScreenMode {
@@ -89,13 +87,15 @@ struct TodayView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                screenBackgroundGradient
+                appearance.sky
                     .ignoresSafeArea()
                 
                 #if DEBUG
                 if liquidEnabled, !entries.isEmpty,
                    let progress = summary.actualProgressValue, progress.isFinite, progress > 0 {
-                    TodayLiquidExperiment(progress: progress)
+                    TodayLiquidExperiment(progress: progress,
+                                          bannerFrame: announcement?.isDevelopmentBanner == true ? bannerFrame : .zero,
+                                          profileFrame: profileFrame)
                         .ignoresSafeArea()
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
@@ -106,6 +106,11 @@ struct TodayView: View {
                     VStack(alignment: .leading, spacing: 24) {
                         if let announcement {
                             AppAnnouncementView(announcement: announcement)
+                                #if DEBUG
+                                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                                    bannerFrame = frame
+                                }
+                                #endif
                         }
                         todayContentSection
                     }
@@ -118,7 +123,11 @@ struct TodayView: View {
             .navigationTitle("Today")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
+                #if DEBUG
+                ProfileToolbar(onOpenProfile: onOpenProfile) { profileFrame = $0 }
+                #else
                 ProfileToolbar(onOpenProfile: onOpenProfile)
+                #endif
             }
             .toolbarBackground(Color.clear, for: .navigationBar)
         }

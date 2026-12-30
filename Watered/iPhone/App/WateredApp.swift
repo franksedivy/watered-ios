@@ -203,7 +203,7 @@ struct WateredApp: App {
         if usesDevelopmentHistory {
             return AppAnnouncement(title: "iCloud Development",
                 message: "Local history was copied to the sync store. Your original database was kept.",
-                systemImage: "icloud")
+                systemImage: "icloud", isDevelopmentBanner: true)
         }
         #endif
         return nil

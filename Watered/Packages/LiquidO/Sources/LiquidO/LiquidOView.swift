@@ -1,5 +1,6 @@
 import SwiftUI
 import MetalKit
+import CLiquidO
 
 /// The fixed half-filled glass study. The simulation owns its particle state.
 public struct LiquidOView: View {
@@ -42,12 +43,15 @@ private struct GlassSurface: PlatformView {
     let onFrame: ((Double, Double) -> Void)?
     let onFailure: (String) -> Void
 
+    var card = ScreenObstacle()
+    var button = ScreenObstacle()
+    var springs = false
     var screenAspect: Float? = nil
     var radiusFraction: Float = 0
     var settings = ParticleSettings()
     var gravity: (() -> SIMD2<Float>)? = nil
 
-    func makeCoordinator() -> WaveRenderer { WaveRenderer(screenAspect: screenAspect, radiusFraction: radiusFraction, settings: settings) }
+    func makeCoordinator() -> WaveRenderer { WaveRenderer(screenAspect: screenAspect, radiusFraction: radiusFraction, springs: springs, settings: settings) }
 
     #if os(macOS)
     func makeNSView(context: Context) -> MTKView { makeView(context) }
@@ -79,7 +83,16 @@ private struct GlassSurface: PlatformView {
         renderer.framePresented = onFrame
         renderer.playing = playing
         if renderer.resetToken != reset { renderer.resetToken = reset; renderer.resetWorld() }
-        if screenAspect != nil { renderer.setPhysics(settings) }
+        if springs {
+            renderer.setFill(settings.fill ?? 0.5)
+            view.isPaused = !playing
+            if !playing { view.draw() }
+            return
+        }
+        if screenAspect != nil {
+            renderer.setObstacles(card: card, button: button)
+            renderer.setPhysics(settings)
+        }
         renderer.setParticleIterations(Int32(clamping: particleIterations))
         if renderer.stepToken != step { renderer.stepToken = step; renderer.advance() }
         renderer.setTilt(Float(tilt))
@@ -102,16 +115,20 @@ public struct ParticleSettings: Equatable {
     /// Calibrated viscous water for an upright portrait screen. Values above goal fill the tank.
     public init(progress: Double) {
         fill = progress.isFinite ? Float(min(1, max(0, progress))) : 0
-        particleRadius = 0.04
+        particleRadius = 0.020
         viscosity = true
     }
 
     public init() {}
 }
 
-/// Particle outlines in an edge-to-edge portrait container, without a visible vessel.
+/// Blue water in an edge-to-edge portrait container, driven by particles or springs.
 public struct LiquidOParticleView: View {
     private let playing: Bool
+    private let cardFrame: CGRect
+    private let cardRadius: CGFloat
+    private let buttonFrame: CGRect
+    private let springs: Bool
     private let settings: ParticleSettings
     private let gravity: (() -> SIMD2<Float>)?
     @State private var cornerRadius: CGFloat? = {
@@ -124,17 +141,35 @@ public struct LiquidOParticleView: View {
 
     /// - Parameters:
     ///   - playing: Advance while the playground is visible.
+    ///   - springs: Use a spring surface instead of the particle world.
     ///   - settings: Pressure and radius rebuild the water. Other settings apply live.
     ///   - gravity: Latest screen-plane gravity in g, positive right and up, sampled before each step.
+    ///   - cardFrame: Global bounds of the optional LiquidFun obstacle.
+    ///   - cardRadius: Card corner radius in points.
+    ///   - buttonFrame: Global bounds of the circular LiquidFun obstacle.
     ///   - onFrame: Presentation time and CPU step duration in seconds. Simulator uses draw time.
     public init(
-        playing: Bool = true, settings: ParticleSettings = ParticleSettings(), gravity: (() -> SIMD2<Float>)? = nil,
+        playing: Bool = true, springs: Bool = false, settings: ParticleSettings = ParticleSettings(), gravity: (() -> SIMD2<Float>)? = nil,
+        cardFrame: CGRect = .zero, cardRadius: CGFloat = 0, buttonFrame: CGRect = .zero,
         onFrame: ((Double, Double) -> Void)? = nil
     ) {
+        self.cardFrame = cardFrame
+        self.cardRadius = cardRadius
+        self.buttonFrame = buttonFrame
         self.playing = playing
+        self.springs = springs
         self.settings = settings
         self.gravity = gravity
         self.onFrame = onFrame
+    }
+
+    private func obstacle(_ frame: CGRect, radius: CGFloat, in bounds: CGRect) -> ScreenObstacle {
+        guard !frame.isEmpty, frame.intersects(bounds) else { return ScreenObstacle() }
+        let scale = 2.90 / bounds.height
+        return ScreenObstacle(x: Float((frame.midX - bounds.midX) * scale),
+                              y: Float((bounds.maxY - frame.midY) * scale),
+                              width: Float(frame.width * scale), height: Float(frame.height * scale),
+                              radius: Float(radius * scale))
     }
 
     public var body: some View {
@@ -142,10 +177,14 @@ public struct LiquidOParticleView: View {
             if let cornerRadius, proxy.size.width > 0 && proxy.size.height > 0 {
                 let aspect = Float(proxy.size.width / proxy.size.height)
                 let radiusFraction = Float(cornerRadius / proxy.size.height)
+                let bounds = proxy.frame(in: .global)
                 GlassSurface(tilt: 0, particleIterations: 2, playing: playing, reset: 0, step: 0,
-                             onFrame: onFrame, onFailure: { print($0) }, screenAspect: aspect,
+                             onFrame: onFrame, onFailure: { print($0) },
+                             card: obstacle(cardFrame, radius: cardRadius, in: bounds),
+                             button: obstacle(buttonFrame, radius: buttonFrame.width / 2, in: bounds),
+                             springs: springs, screenAspect: aspect,
                              radiusFraction: radiusFraction, settings: settings, gravity: gravity)
-                    .id(SIMD2(aspect, radiusFraction))
+                    .id(SIMD3(aspect, radiusFraction, springs ? 1 : 0))
             }
         }
         #if os(iOS)
