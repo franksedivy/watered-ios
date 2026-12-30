@@ -23,20 +23,24 @@ nonisolated enum HealthAuthorizationError: Error, Equatable {
 @MainActor
 protocol HealthKitClient: AnyObject {
     var queueOwner: HealthQueueOwner { get }
+    /// Memory only. Drink creation must never ask the system for permission.
+    var knownWriteGrants: Set<HealthWriteType> { get }
+    func publishPermissions(_ statuses: [HealthWriteType: HealthWriteAuthorization])
     func prepareQueueOwner() async throws
-    /// Returns the current write-permission state without prompting or changing app opt-in.
-    /// An authorized result does not establish export eligibility or successful sample delivery.
-    func authorization(for type: HealthWriteType) -> HealthWriteAuthorization
+    /// Refreshes the grant snapshot without blocking the main actor.
+    func permissionStatus(for type: HealthWriteType) async -> HealthWriteAuthorization
     /// Requests permission to write water, caffeine and alcoholic-beverage quantities, with no read access.
     /// Call only in response to an explicit permission action, never launch, save or retry.
     /// Successful completion does not imply any grant; callers must refresh each type with
-    /// `authorization(for:)`. This request does not change the persisted app opt-in preference.
+    /// `permissionStatus(for:)`. This request does not change the persisted app opt-in preference.
     /// - Throws: A `HealthAuthorizationError` for an unavailable or restricted service,
     ///   a failed request or an overlapping request; denial is represented by per-type status.
     func requestWriteAuthorization() async throws
 }
 
 extension HealthKitClient {
+    func publishPermissions(_ statuses: [HealthWriteType: HealthWriteAuthorization]) {}
+
     var queueOwner: HealthQueueOwner { .isolated }
     func prepareQueueOwner() async throws {}
 }
@@ -52,7 +56,11 @@ final class FakeHealthKitClient: HealthKitClient {
         self.statuses = statuses
     }
 
-    func authorization(for type: HealthWriteType) -> HealthWriteAuthorization {
+    var knownWriteGrants: Set<HealthWriteType> {
+        Set(statuses.compactMap { $0.value == .authorized ? $0.key : nil })
+    }
+
+    func permissionStatus(for type: HealthWriteType) async -> HealthWriteAuthorization {
         statuses[type] ?? .unavailable
     }
 
@@ -68,19 +76,17 @@ nonisolated enum HealthExportFailure: Error, Equatable {
 
 @MainActor
 protocol HealthExportClient: HealthKitClient {
-    /// Writes one frozen type. Never requests permission; raw platform errors stay private.
-    func save(_ specification: HealthSampleSpecification) async throws
-    /// A device limit on local sample visibility. Nil means no window check is needed.
-    var earliestCleanupDate: Date? { get }
-    func cleanupAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?)
+    /// Submit only after checking access and revalidating the frozen intent. HealthKit enforces write access.
+    func saveAuthorized(_ specification: HealthSampleSpecification) async throws
+    /// One off-main check for write access and the Watch sample visibility window.
+    func writeAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?)
     /// Return normally only for confirmed removal. Zero results throw unconfirmedRemoval.
     func delete(_ target: HealthDeletionTarget) async throws
 }
 
 extension HealthExportClient {
-    var earliestCleanupDate: Date? { nil }
-    func cleanupAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?) {
-        (authorization(for: type) == .authorized, earliestCleanupDate)
+    func writeAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?) {
+        (await permissionStatus(for: type) == .authorized, nil)
     }
 }
 
@@ -89,7 +95,7 @@ extension FakeHealthKitClient: HealthExportClient {
         throw HealthExportFailure.authorization
     }
 
-    func save(_ specification: HealthSampleSpecification) async throws {
+    func saveAuthorized(_ specification: HealthSampleSpecification) async throws {
         throw HealthExportFailure.authorization
     }
 }

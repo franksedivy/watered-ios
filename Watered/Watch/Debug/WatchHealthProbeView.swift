@@ -123,6 +123,7 @@ private final class WatchHealthProbe {
     private let store = HKHealthStore()
     private(set) var results: [UUID: String] = [:]
     private(set) var samples: [HealthProbeSample] = []
+    @ObservationIgnored private var checkingEarliest = false
     private(set) var earliest: Date?
     private(set) var busy = false
     private(set) var loaded = false
@@ -134,10 +135,19 @@ private final class WatchHealthProbe {
         permissions = HealthAuthorizationController(client: client)
     }
 
+    @concurrent private static func earliestDate(in store: HKHealthStore) async -> Date? {
+        guard HKHealthStore.isHealthDataAvailable() else { return nil }
+        return store.earliestPermittedSampleDate()
+    }
+
     func refresh() {
         permissions.refreshAuthorization()
-        if HKHealthStore.isHealthDataAvailable() {
-            earliest = store.earliestPermittedSampleDate()
+        if !checkingEarliest {
+            checkingEarliest = true
+            Task {
+                earliest = await Self.earliestDate(in: store)
+                checkingEarliest = false
+            }
         }
         guard !loaded else { return }
         do {
@@ -153,9 +163,10 @@ private final class WatchHealthProbe {
     }
 
     func write(_ type: HealthWriteType) async {
-        guard loaded, !busy, permissions.currentAuthorization(for: type) == .authorized else { return }
+        guard loaded, !busy else { return }
         busy = true
         defer { busy = false }
+        guard await permissions.currentAuthorization(for: type) == .authorized else { return }
         let sample = HealthProbeSample(type: type)
         do {
             let specification = try sample.specification()
@@ -174,12 +185,12 @@ private final class WatchHealthProbe {
     /// Query only on demand. A local match says nothing about delivery to iPhone.
     func verify(_ sample: HealthProbeSample) async {
         guard !busy else { return }
-        guard permissions.currentAuthorization(for: sample.type) == .authorized else {
+        busy = true
+        defer { busy = false }
+        guard await permissions.currentAuthorization(for: sample.type) == .authorized else {
             results[sample.id] = "Check Watch write access."
             return
         }
-        busy = true
-        defer { busy = false }
         results[sample.id] = "Checking Watch…"
         do {
             let expected = try HealthSampleFactory.makeSample(from: sample.specification())
@@ -252,13 +263,13 @@ private final class WatchHealthProbe {
     /// Resolve the source afresh. A missing or ambiguous match never authorises a broader delete.
     func delete(_ sample: HealthProbeSample) async {
         guard !busy, let index = samples.firstIndex(where: { $0.id == sample.id }) else { return }
-        guard permissions.currentAuthorization(for: sample.type) == .authorized else {
+        busy = true
+        defer { busy = false }
+        guard await permissions.currentAuthorization(for: sample.type) == .authorized else {
             results[sample.id] = "Not deleted. Check Watch write access."
             return
         }
         results[sample.id] = "Checking before deletion…"
-        busy = true
-        defer { busy = false }
         do {
             let expected = try HealthSampleFactory.makeSample(from: sample.specification())
             let query = HKSampleQueryDescriptor(

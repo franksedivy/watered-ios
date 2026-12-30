@@ -10,29 +10,14 @@ struct SeparatedDrinkSaveTests {
 
     // MARK: - Save Interruption
 
-    /// A failure before local staging cannot leave either a drink or an export intent.
-    @Test func stagingFailureLeavesNoDrinkOrWork() throws {
-        try withStores { (history, health) throws in
-            let drink = entry()
-            #expect(throws: Failure.self) {
-                try SeparatedDrinkSave.save(drink, history: history, health: health, client: client()) {
-                    if case .stageHealth = $0 { throw Failure.interrupted }
-                }
-            }
-            #expect(try ModelContext(history).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 0)
-            #expect(try rows(health).isEmpty)
-        }
-    }
-
-    // GIVEN a staged export in a separate disk store
-    // WHEN the history transaction rolls back
-    // THEN no work remains before or after reopening
+    // GIVEN a history save that fails before commit
+    // WHEN the store is reopened
+    // THEN there is neither a visible drink nor queued work
     @Test func historyRollbackDiscardsStagingImmediately() throws {
         try withDiskRecovery { (history, health) throws in
             #expect(throws: Failure.self) {
-                try SeparatedDrinkSave.save(entry(), history: history, health: health, client: client()) {
-                    if case .saveDrink = $0 { throw Failure.interrupted }
-                }
+                let writes = SharedHistoryWrites(history: history, health: health, client: client())
+                try writes.create(entry()) { throw Failure.interrupted }
             }
             #expect(try rows(health).isEmpty)
         } reopened: { (history, health) throws in
@@ -43,15 +28,14 @@ struct SeparatedDrinkSaveTests {
         }
     }
 
-    /// Once history commits, failed activation reports success and recovery reuses frozen eligibility.
+    // GIVEN a legacy installation interrupted after committing history
+    // WHEN recovery runs twice after reopening
+    // THEN it activates the original frozen work exactly once
     @Test func interruptionAfterDrinkCommitRecoversFrozenWorkExactlyOnce() throws {
         let drink = entry()
         var frozen: Data?
         try withDiskRecovery { (history, health) throws in
-            let result = try SeparatedDrinkSave.save(drink, history: history, health: health, client: client()) {
-                if case .activateHealth = $0 { throw Failure.interrupted }
-            }
-            #expect(result == .savedWithPendingHealthActivation)
+            try seedCommittedDrink(drink, history: history, health: health, client: client(), legacyBlocked: true)
             frozen = try #require(rows(health).first).payload
             #expect(try rows(health).first?.status == "awaitingDrink")
         } reopened: { (history, health) throws in
@@ -75,7 +59,7 @@ struct SeparatedDrinkSaveTests {
             #expect(saved.catalogueSnapshot == drink.catalogueSnapshot)
             #expect(saved.loggedAt == drink.loggedAt)
             #expect(throws: DrinkEntryPersistence.SaveError.self) {
-                try SeparatedDrinkSave.save(drink, history: history, health: health, client: client())
+                try seedCommittedDrink(drink, history: history, health: health, client: client())
             }
             #expect(try rows(health).count == 1)
         }
@@ -87,8 +71,9 @@ struct SeparatedDrinkSaveTests {
     @Test func disabledConsentDoesNotBackfill() throws {
         try withStores { (history, health) throws in
             try HealthExportPersistence.setEnabled(false, in: ModelContext(health))
-            #expect(try SeparatedDrinkSave.save(entry(), history: history, health: health,
-                client: client()) == .saved)
+            let writes = SharedHistoryWrites(history: history, health: health, client: client())
+            try writes.create(entry())
+            #expect(writes.worker.pendingHandoff == nil)
             try HealthExportPersistence.setEnabled(true, in: ModelContext(health))
             try SeparatedDrinkSave.recover(history: history, health: health)
             #expect(try rows(health).isEmpty)
@@ -99,11 +84,10 @@ struct SeparatedDrinkSaveTests {
     @Test func invalidAndAcknowledgedWorkRetainsState() throws {
         try withStores { (history, health) throws in
             let invalid = entry(water: -1)
-            #expect(try SeparatedDrinkSave.save(invalid, history: history, health: health,
-                client: client()) == .saved)
+            try seedCommittedDrink(invalid, history: history, health: health, client: client())
             #expect(try rows(health).first?.status == "invalid")
             let valid = entry()
-            _ = try SeparatedDrinkSave.save(valid, history: history, health: health, client: client())
+            try seedCommittedDrink(valid, history: history, health: health, client: client())
             let context = ModelContext(health)
             let row = try #require(context.fetch(FetchDescriptor<PersistentHealthExport>()).first { $0.entryID == valid.id })
             row.status = "succeeded"
@@ -114,24 +98,6 @@ struct SeparatedDrinkSaveTests {
             let saved = try #require(rows(health).first { $0.entryID == valid.id })
             #expect(saved.status == "succeeded")
             #expect(saved.mayHaveWritten && saved.attemptCount == 3)
-        }
-    }
-
-    /// Reusing an identity cannot overwrite existing local acknowledgements or retry state.
-    @Test func existingHealthWorkRejectsNewSave() throws {
-        try withStores { (history, health) throws in
-            let drink = entry()
-            let context = ModelContext(health)
-            let existing = PersistentHealthExport(entryID: drink.id, type: .water, payload: nil)
-            existing.status = "succeeded"
-            existing.mayHaveWritten = true
-            context.insert(existing)
-            try context.save()
-            #expect(throws: SeparatedDrinkSave.SaveError.self) {
-                try SeparatedDrinkSave.save(drink, history: history, health: health, client: client())
-            }
-            #expect(try rows(health).first?.status == "succeeded")
-            #expect(try ModelContext(history).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 0)
         }
     }
 
@@ -199,4 +165,20 @@ struct SeparatedDrinkSaveTests {
                 url: folder.appendingPathComponent("health.store"), cloudKitDatabase: .none))
         try operation(history, health)
     }
+}
+
+/// Creates existing work for recovery and worker tests without scheduling a live worker.
+@MainActor
+func seedCommittedDrink(_ entry: DrinkEntry, history: ModelContainer, health: ModelContainer,
+                        client: any HealthKitClient, legacyBlocked: Bool = false) throws {
+    try DrinkEntryPersistence.save(entry, in: ModelContext(history))
+    let local = ModelContext(health)
+    guard try HealthExportPersistence.isEnabled(in: local, owner: client.queueOwner) else { return }
+    try HealthExportPersistence.capture(entry, eligible: client.knownWriteGrants, owner: client.queueOwner, in: local)
+    if legacyBlocked {
+        for row in try local.fetch(FetchDescriptor<PersistentHealthExport>()) where row.entryID == entry.id {
+            row.status = "awaitingDrink"
+        }
+    }
+    try local.save()
 }

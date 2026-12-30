@@ -506,6 +506,10 @@ struct WateredTabView: View {
     ///
     /// - Parameter option: Shortcut containing the amount and preparation to resolve against the current catalogue.
     private func addRecentDrink(_ option: RecentDrinkOption) {
+        #if DEBUG
+        DebugDrinkTiming.begin()
+        defer { DebugDrinkTiming.end() }
+        #endif
         guard case .success(let catalogue) = catalogueResult else {
             isShowingRecentDrinkError = true
             return
@@ -536,7 +540,6 @@ struct WateredTabView: View {
                 save: persistDrinkEntry
             )
             navigation.didSave(method: method)
-            healthExport?.wake()
         } catch {
             wateredLog("Drink save failed.")
             if navigation.isShowingAddDrinkSheet {
@@ -547,36 +550,17 @@ struct WateredTabView: View {
         }
     }
     
-    /// Delegates drink insertion and saving to the persistence layer.
-    ///
-    /// Forwards the callback supplied at app startup without interpreting test configuration
-    /// or tracking simulated failures.
-    ///
-    /// - Parameter entry: The drink to persist.
-    /// - Throws: A persistence, capture or callback error before the drink commits, including duplicate identity.
-    ///   Split-store staging remains recoverable if the history save fails. Once the drink commits,
-    ///   deferred Health activation is success, not a reason to resubmit. Standalone previews retain
-    ///   the combined-store boundary; unrelated pending edits commit before either save path.
-    /// - Important: Store updates, analytics, and presentation are handled by the caller.
+    /// Only a local history failure keeps the draft open for retry.
     private func persistDrinkEntry(_ entry: DrinkEntry) throws {
         try publishingCommittedChange {
             if let sharedHistoryWrites {
-                _ = try sharedHistoryWrites.create(entry) { stage in
-                    if case .saveDrink = stage { try beforeDrinkSave() }
-                }
-            } else if let appStores, let healthExport {
+                try sharedHistoryWrites.create(entry, beforeSave: beforeDrinkSave)
+            } else if let healthExport {
                 if modelContext.hasChanges { try modelContext.save() }
-                _ = try SeparatedDrinkSave.save(entry, history: appStores.history,
-                    health: appStores.health, client: healthExport.client, beforeCommit: { stage in
-                        if case .saveDrink = stage { try beforeDrinkSave() }
-                    })
+                let history = appStores.map { ModelContext($0.history) } ?? modelContext
+                try healthExport.saveDrink(entry, in: history, beforeSave: beforeDrinkSave)
             } else {
-                try DrinkEntryPersistence.save(
-                    entry,
-                    in: modelContext,
-                    healthClient: healthExport?.client,
-                    beforeSave: beforeDrinkSave
-                )
+                try DrinkEntryPersistence.save(entry, in: modelContext, beforeSave: beforeDrinkSave)
             }
         }
     }

@@ -28,7 +28,7 @@ struct HealthExportTests {
     }
 
     private func save(_ entry: DrinkEntry, in container: ModelContainer, client: TestExportClient) throws {
-        try DrinkEntryPersistence.save(entry, in: ModelContext(container), healthClient: client)
+        try seedCommittedDrink(entry, history: container, health: container, client: client)
     }
 
     private func enable(_ container: ModelContainer, _ enabled: Bool = true) throws {
@@ -43,23 +43,24 @@ struct HealthExportTests {
     }
 
     // GIVEN drinks created before opt-in, with partial grants and during a disabled gap,
+    // WHEN permissions later expand
     // THEN only the originally eligible water export resumes, retaining its backdated logged time.
     @Test func creationBoundaryBackdatingDisabledGapAndNewGrants() async throws {
         let container = try container()
         let client = TestExportClient()
-        try save(entry(), in: container, client: client) // absent preference is off
-        try enable(container)
+        let worker = worker(container, client: client)
+        try worker.saveDrink(entry(), in: ModelContext(container)) // absent preference is off
+        try worker.setEnabled(true)
         client.statuses[.caffeine] = .denied
         client.statuses[.alcohol] = .notDetermined
         let eligible = entry()
-        try save(eligible, in: container, client: client)
-        try enable(container, false)
-        try save(entry(), in: container, client: client)
-        let worker = worker(container, client: client)
+        try worker.saveDrink(eligible, in: ModelContext(container))
+        try worker.setEnabled(false)
+        try worker.saveDrink(entry(), in: ModelContext(container))
         await worker.process()
         #expect(client.writes.isEmpty)
         client.statuses = Dictionary(uniqueKeysWithValues: HealthWriteType.allCases.map { ($0, .authorized) })
-        try enable(container)
+        try worker.setEnabled(true)
         await worker.process()
         #expect(client.writes.count == 1)
         #expect(client.writes.first?.type == .water)
@@ -69,20 +70,22 @@ struct HealthExportTests {
     }
 
     // GIVEN a form or recent submission whose local commit fails before a successful retry,
+    // WHEN the same draft is submitted again
     // THEN rollback leaves no work or success state, and later Health failures cannot undo the saved drink.
     @Test(arguments: [AddDrinkSubmissionMethod.form, .recent])
     func atomicRollbackAndLocalSuccessStayIndependentOfHealth(method: AddDrinkSubmissionMethod) async throws {
         let container = try container()
         let client = TestExportClient()
+        let worker = worker(container, client: client)
         client.failures = [.water: .temporary, .caffeine: .authorization, .alcohol: .invalidPayload]
-        try enable(container)
+        try worker.setEnabled(true)
         let entry = entry()
         let store = WateredStore()
         let analytics = ExportAnalyticsRecorder()
         let handler = DrinkSubmissionHandler(store: store, analytics: analytics)
         #expect(throws: TestFailure.failed) {
             try handler.submit(entry, method: method) {
-                try DrinkEntryPersistence.save($0, in: ModelContext(container), healthClient: client,
+                try worker.saveDrink($0, in: ModelContext(container),
                     beforeSave: { throw TestFailure.failed })
             }
         }
@@ -90,15 +93,14 @@ struct HealthExportTests {
         #expect(try ModelContext(container).fetchCount(FetchDescriptor<PersistentDrinkEntry>()) == 0)
         #expect(store.entries.isEmpty)
         #expect(analytics.events.isEmpty)
-        try handler.submit(entry, method: method) { try save($0, in: container, client: client) }
-        let worker = worker(container, client: client)
+        try handler.submit(entry, method: method) { try worker.saveDrink($0, in: ModelContext(container)) }
         await worker.process()
         await worker.process(retryNow: true)
         #expect(store.entries.map(\.id) == [entry.id])
         #expect(analytics.events.count == 1)
         #expect(try records(container).count == 3)
         #expect(client.requestCount == 0)
-        #expect(throws: DrinkEntryPersistence.SaveError.self) { try save(entry, in: container, client: client) }
+        #expect(throws: DrinkEntryPersistence.SaveError.self) { try worker.saveDrink(entry, in: ModelContext(container)) }
         #expect(try records(container).count == 3)
     }
 
@@ -331,6 +333,40 @@ struct HealthExportTests {
         #expect(client.writes.count == 2)
         #expect(client.writes[0] == client.writes[1])
         #expect(try records(container).first?.nextAttemptAt == time.addingTimeInterval(60))
+    }
+
+    // GIVEN a scheduled retry suspended during its permission check
+    // WHEN a second drink commits and wakes the worker
+    // THEN the current retry finishes and the new drink uploads once
+    @Test(.timeLimit(.minutes(1)))
+    func newSaveDuringScheduledAccessDoesNotCancelRetry() async throws {
+        let container = try container()
+        let client = TestExportClient()
+        let clock = SchedulingTestClock()
+        var time = date
+        try enable(container)
+        let first = entry(caffeine: 0, abv: nil)
+        let second = entry(caffeine: 0, abv: nil)
+        try save(first, in: container, client: client)
+        client.failures[.water] = .temporary
+        let worker = HealthExportCoordinator(client: client, now: { time }, jitter: { 1 },
+            beforeSchedulingRead: { clock.didRead() }, sleep: { try await clock.sleep($0) })
+        worker.attach(to: container)
+        worker.setActive(true)
+        defer { worker.setActive(false); client.resume(); clock.advance() }
+        await clock.waitForSleep(1)
+        client.failures = [:]
+        client.suspendAccess = true
+        time = date.addingTimeInterval(30)
+        clock.advance()
+        await client.waitUntilSuspended()
+        try worker.saveDrink(second, in: ModelContext(container))
+        await worker.pendingHandoff?.value
+        #expect(client.writes.map(\.entryID) == [first.id])
+        client.resume()
+        await clock.waitForRead(2)
+        #expect(client.writes.map(\.entryID) == [first.id, first.id, second.id])
+        #expect(try records(container).allSatisfy { $0.status == "succeeded" })
     }
 
     // GIVEN pending work and one or more failures while reading the retry schedule,
@@ -999,14 +1035,25 @@ private final class TestExportClient: HealthExportClient {
     var deletionFailures: [HealthWriteType: HealthExportFailure] = [:]
     var allowsDeletion = false
     var requestCount = 0
+    var suspendAccess = false
     var suspendNext = false
     var maximumConcurrentWrites = 0
     private var concurrent = 0
     private var continuation: CheckedContinuation<Void, Never>?
     private var suspendedObserver: CheckedContinuation<Void, Never>?
-    func authorization(for type: HealthWriteType) -> HealthWriteAuthorization { statuses[type] ?? .unavailable }
+    var knownWriteGrants: Set<HealthWriteType> {
+        Set(statuses.compactMap { $0.value == .authorized ? $0.key : nil })
+    }
+
+    func permissionStatus(for type: HealthWriteType) async -> HealthWriteAuthorization {
+        if suspendAccess {
+            suspendAccess = false
+            await withCheckedContinuation { continuation = $0; suspendedObserver?.resume(); suspendedObserver = nil }
+        }
+        return statuses[type] ?? .unavailable
+    }
     func requestWriteAuthorization() async throws { requestCount += 1 }
-    func save(_ specification: HealthSampleSpecification) async throws {
+    func saveAuthorized(_ specification: HealthSampleSpecification) async throws {
         concurrent += 1
         maximumConcurrentWrites = max(maximumConcurrentWrites, concurrent)
         defer { concurrent -= 1 }
@@ -1045,7 +1092,7 @@ private final class ExportSystemStore: HealthAuthorizationStore, HealthSampleSto
     let appSourcePredicate = NSPredicate(format: "sourceBundleIdentifier == %@", "synthetic-watered")
     var deletions: [(HKObjectType, NSPredicate)] = []
     var matches: [VerifiedHealthDeletion.Match] = []
-    func cleanupAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?) {
+    func writeAccess(for type: HealthWriteType) async -> (allowed: Bool, earliest: Date?) {
         (status == .sharingAuthorized, earliestCleanupDate)
     }
     func deleteVerified(_ target: HealthDeletionTarget) async throws {
@@ -1061,9 +1108,12 @@ private final class ExportSystemStore: HealthAuthorizationStore, HealthSampleSto
     var failure: Error?
     var saved: [HKQuantitySample] = []
     var requests = 0
-    func authorizationStatus(for type: HKObjectType) -> HKAuthorizationStatus { status }
+    func availableForRequest() async -> Bool { isAvailable }
+    func permissionStatus(for type: HealthWriteType) async -> HKAuthorizationStatus? {
+        isAvailable ? status : nil
+    }
     func requestAuthorization(toShare: Set<HKSampleType>, read: Set<HKObjectType>) async throws { requests += 1 }
-    func save(_ sample: HKQuantitySample) async throws {
+    func save(_ sample: HKQuantitySample, type: HealthWriteType) async throws {
         if let failure { throw failure }
         saved.append(sample)
     }

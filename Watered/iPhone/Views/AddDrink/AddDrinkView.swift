@@ -196,6 +196,10 @@ struct AddDrinkView: View {
 
     /// Resolves the selected drink once before handing the entry to the submission boundary.
     private func submitDrink() {
+        #if DEBUG
+        DebugDrinkTiming.begin()
+        defer { DebugDrinkTiming.end() }
+        #endif
         guard let definition = selectedDefinition else {
             isShowingPreparationError = true
             return

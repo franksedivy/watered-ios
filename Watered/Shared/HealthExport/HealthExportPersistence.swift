@@ -10,15 +10,9 @@ enum HealthExportPersistence {
         return preference.isEnabled && owner.owns(preference.ownerID)
     }
 
-    /// Stages frozen per-type export intents alongside a newly inserted drink.
-    /// Reads the committed preference through a fresh context and checks current write grants;
-    /// invalid mappings create invalid records, while unknown, zero and ineligible types add no work.
-    /// Runs synchronously without permission prompts or Health writes. The caller must commit
-    /// the drink and intents together, or roll back the supplied context if capture or saving fails.
-    static func capture(_ entry: DrinkEntry, client: any HealthKitClient, in context: ModelContext) throws {
-        guard client.queueOwner != .unavailable,
-              try isEnabled(in: ModelContext(context.container), owner: client.queueOwner) else { return }
-        let eligible = Set(HealthWriteType.allCases.filter { client.authorization(for: $0) == .authorized })
+    /// Inserts only the types frozen at local creation. Never consults live permissions.
+    nonisolated static func capture(_ entry: DrinkEntry, eligible: Set<HealthWriteType>,
+                                    owner: HealthQueueOwner, in context: ModelContext) throws {
         let results = HealthSampleMapping.resolve(entry, eligibleTypes: eligible)
         for type in HealthWriteType.allCases {
             let job: PersistentHealthExport
@@ -30,7 +24,7 @@ enum HealthExportPersistence {
                 job = PersistentHealthExport(entryID: entry.id, type: type, payload: nil, invalid: true)
             default: continue
             }
-            job.ownerID = client.queueOwner.id
+            job.ownerID = owner.id
             context.insert(job)
         }
     }

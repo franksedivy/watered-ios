@@ -16,6 +16,43 @@ Testing guidance agreed on 6 November 2026. Runner behaviour and test-plan exclu
 
 Domain tests use Swift Testing; UI tests use XCTest. Prefer observable behaviours over tests that mirror implementation. Use deterministic dates, identities and synthetic catalogue fixtures where relevant.
 
+## Signed Health stall checks (#345)
+
+Use signed Debug builds and synthetic drinks. Record the revision, installed build
+and OS separately on iPhone and Watch. Note the iCloud environment and each device’s
+original sync setting. Test one device at a time. Enabled sync can write real samples
+and resume pending work. Use only a consenting test setup and restore settings afterwards.
+
+On iPhone open **Profile → Apple Health**. On Watch open **Today’s Drinks → Apple Health**.
+Capture both app consoles and a main-thread trace in Instruments during foregrounding
+and logging. Use Time Profiler to inspect the main thread for synchronous HealthKit
+waits. Thread labels describe individual log calls and cannot rule out a hang.
+
+1. **Sync off.** Foreground the app, log two distinct drinks, navigate away and
+   check history. Keep one off-state drink through re-enabling to check for backfill.
+2. **Sync on.** Confirm the intended write grants and wait for permission refresh.
+   Repeat with two synthetic drinks. Check Health for one sample per eligible type
+   and none for the off-state drink. Verify the source device and original time.
+3. **Controlled stall.** With sync enabled, tap **Pause next checks** under
+   **Debug · Health checks**. Background and foreground the app without quitting.
+   Wait for `Health test | Holding permission refresh`. The control suspends
+   requests before the system lookup. It does not simulate a HealthKit error.
+   Dismiss the screen, save a drink and look for `Health test | Holding worker access`.
+   Save another, browse history and foreground again while held. On iPhone delete
+   one new drink before resuming. Watch history has no local deletion action.
+4. **Resume.** Return to Apple Health. Wait until both holds have lasted at least
+   30 seconds, using the later console timestamp. The screen timer starts at the
+   first hold. Tap **Resume checks**. Confirm that the retained drinks export once
+   and the deleted drink never exports. Delete only the synthetic drinks on iPhone.
+   For Watch-origin drinks confirm the deletion marker reaches Watch, then verify
+   removal in Health. Relaunch both apps and check for duplicates or reappearing samples.
+
+For each trial retain the two `Drink timing` lines and the hold/release timestamps.
+They measure button-handler entry to local commit and commit to the feedback request.
+Record visible feedback separately. These timings do not measure display rendering
+or physical haptic delivery. Keep test traces private and report only non-personal evidence.
+Use isolated stores for injected local failures. Never damage a device store to test rollback.
+
 ## Compare paired Debug consoles (#269, #279)
 
 Record each installed build, source revision, OS and connection state. Capture both app consoles over the same interval. Start with Today visible and log one synthetic drink on one device. Check the other device for a single new entry without reopening Watered. Check the destination widget or complication separately. Reverse direction, then repeat from an offline Watch, checking local visibility before reconnecting and iPhone visibility afterwards.
@@ -1150,9 +1187,25 @@ after suspension and that an imported drink produces no new work.
 Use `SeparatedDrinkSaveTests` and `SeparatedHealthWorkerTests` with independent
 history and Health stores and a fake Health client.
 
-- Roll back history after staging. Retry the same draft ID, interrupt activation
-  and change grants. Expect one write with the original time and captured quantity.
-  In a separate run, import the failed ID without retrying. Expect no write.
+- In Debug, `Health | Local queue work committed` confirms only the device-local
+  queue save. Each successful HealthKit write logs its measurement type, for
+  example `Health | Water sample saved` or `Health | Caffeine sample saved`.
+  No amount, drink name or identifier is logged. `Health worker | upload acknowledged` confirms the local acknowledgement.
+  Identical worker outcomes can share one line per pass.
+- Hold a permission refresh on iPhone and Watch with sync on and off. Log two
+  drinks, open history and delete one before releasing the refresh. Expect no
+  permission checks from logging and no exports for types granted only later.
+- Hold the worker access check, upload and removal separately. Save two drinks
+  and delete the original before releasing each response. A deletion before
+  submission cancels the write. A late successful write requires verified cleanup.
+- Hold a scheduled retry during its access check and save another drink. Release
+  the check and verify that the original retry and the new upload each finish once.
+- Roll back history, then retry the same draft ID. Expect one entry and only the
+  types eligible when saved. Import the failed ID without retrying in a separate
+  run and expect no write.
+- Fail the local Health queue commit. Expect a saved drink, a separate Health
+  warning and no backfill on restart. Reopen with a durable job and verify one
+  export per eligible type with the original timestamp and quantity.
 - Reopen with an interrupted job and missing replica history. Expect no Health
   activity until a matching row arrives. A deletion marker wins over a visible copy.
 - Fail the marker save, then fail cleanup preparation on retry. Only the second

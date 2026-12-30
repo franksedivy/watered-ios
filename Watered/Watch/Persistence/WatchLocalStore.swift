@@ -108,6 +108,7 @@ final class WatchHealthSession {
     func setActive(_ active: Bool, history: ModelContainer) {
         self.active = active
         if active {
+            authorization.refreshAuthorization()
             retry(history: history)
         } else {
             writes?.setActive(false)
@@ -138,7 +139,7 @@ final class WatchHealthSession {
     /// or attempt a second insert after an error from the shared transaction.
     func save(_ entry: DrinkEntry, history: ModelContainer) throws {
         if let writes {
-            _ = try writes.create(entry)
+            try writes.create(entry)
         } else {
             try WatchLocalStore(container: history).save(entry)
         }
