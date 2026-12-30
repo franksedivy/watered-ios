@@ -1,5 +1,9 @@
 # Continuous Integration
 
+## UI coverage through 1.0
+
+No hosted attempt finished all nine journeys. The ten-minute target applies to the local clean run. At `b93380f` all nine passed in 6m 59s. After Health changes, only the two affected journeys ran at `b6fb4fc` (2m 32s including build and startup, 59.778s in XCTest). See [#256](https://github.com/franksedivy/watered-ios/issues/256) and [#228](https://github.com/franksedivy/watered-ios/issues/228). Record fresh results per candidate.
+
 ## Runs
 
 The `iOS CI` GitHub Actions workflow runs on every branch push. Same-repository
@@ -16,14 +20,10 @@ the test step has a 40-minute limit, and individual test timeouts are bounded.
 
 ## Test scope
 
-As agreed on 9 November 2026, CI executes only `WateredTests` using
-`-only-testing:WateredTests`. All UI tests are temporarily excluded from hosted
-execution during active development. Their source and shared local test plan remain
-intact for contributor-run checks. Reintroduce UI coverage incrementally as the app
-matures, through explicit changes to this selection and its helper checks.
-
-A green CI run proves unit-test coverage only; it does not resolve the outstanding
-UI failures tracked in #155/#138 or replace manual/device review.
+CI builds the Watch app and complication, then executes the iOS unit target
+with `-only-testing:WateredTests`. The shared plan keeps UI tests available for
+contributor-led local runs. Review Xcode Cloud after 1.0. A green hosted run
+leaves UI behaviour and physical-device integration unverified.
 
 ## Environment
 

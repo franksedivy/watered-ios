@@ -13,11 +13,13 @@ Release checklist agreed on 6 November 2026. Signing/upload automation and the d
 
 ## Verify
 
-- [ ] Run the configured unit/UI plan on the candidate revision and inspect results. Record exclusions, failures and any explicitly accepted limitations.
+- [ ] Check the hosted Watch build and unit results, then record the [nine local UI journeys](../Scripts/CI/ui-smoke.txt) separately on the same revision. Include clean build time, exclusions, failures and any explicitly accepted limitations.
 - [ ] Complete applicable [manual/device checks](TESTING.md), including persistence after relaunch and affected accessibility flows.
 - [ ] Confirm the Release build configuration and privacy behaviour: no accidental Debug hooks or production analytics collection.
 - [ ] For HealthKit export, verify the implemented capability, permission text, export behaviour and device evidence against the candidate. Existing implementation and focused checks do not replace final release verification.
 - [ ] Attach exact evidence to the release PR or checklist; distinguish simulator and physical-device coverage.
+
+For paired devices, record each installed build, OS, environment and grants. Check [reminders](TESTING.md#daily-reminders-on-iphone-260), offline logging and [reconnection](TESTING.md#compare-paired-debug-consoles-269-279), [stalled Health checks](TESTING.md#signed-health-stall-checks-345), owner cleanup, widget navigation and spoken feedback. Label Debug-only checks separately from Release inspection.
 
 ## Prepare and approve
 
