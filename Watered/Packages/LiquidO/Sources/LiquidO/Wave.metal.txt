@@ -1,0 +1,15 @@
+#include <metal_stdlib>
+using namespace metal;
+struct WaveVertex { float4 position [[position]]; };
+vertex WaveVertex waveLines(uint id [[vertex_id]], const device float2 *points [[buffer(0)]], constant float2 &resolution [[buffer(1)]]) {
+    // Reference camera: y=1, z=2.5, vertical FOV=70 degrees; all geometry is at z=0.
+    // Fit the full tank when a narrow viewport would crop the reference camera.
+    float scale=min(resolution.y/(5.0*tan(35.0*M_PI_F/180.0)),resolution.x/4.6);
+    float2 p=(points[id]-float2(0,1))*scale;
+    return {float4(p/(resolution*0.5),0,1)};
+}
+fragment float4 waveInk() { return float4(0.12,0.14,0.16,1); }
+
+vertex WaveVertex screenLines(uint id [[vertex_id]], const device float2 *points [[buffer(0)]]) {
+    return {float4(points[id], 0, 1)};
+}

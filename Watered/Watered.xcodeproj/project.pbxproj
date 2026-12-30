@@ -32,6 +32,7 @@
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
+		313000000000000000000001 /* LiquidO in Frameworks */ = {isa = PBXBuildFile; productRef = 313000000000000000000002 /* LiquidO */; };
 		190000000000000000000003 /* WateredWidget.appex in Embed Widget Extension */ = {isa = PBXBuildFile; fileRef = 190000000000000000000002 /* WateredWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		217000000000000000000003 /* WateredWatchWidget.appex in Embed Watch Complication */ = {isa = PBXBuildFile; fileRef = 217000000000000000000002 /* WateredWatchWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		221000000000000000000001 /* WateredWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 212000000000000000000002 /* WateredWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -333,6 +334,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				313000000000000000000001 /* LiquidO in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -465,6 +467,7 @@
 			);
 			name = Watered;
 			packageProductDependencies = (
+				313000000000000000000002 /* LiquidO */,
 			);
 			productName = Watered;
 			productReference = C1F5F0B52FEE623F00B03450 /* Watered.app */;
@@ -565,6 +568,9 @@
 			minimizedProjectReferenceProxies = 1;
 			preferredProjectObjectVersion = 77;
 			productRefGroup = C1F5F0B62FEE623F00B03450 /* Products */;
+			packageReferences = (
+				313000000000000000000003 /* XCLocalSwiftPackageReference "LiquidO" */,
+			);
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
@@ -1079,6 +1085,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iPhone/Info.plist;
+				INFOPLIST_PREPROCESSOR_DEFINITIONS = "LIQUIDO_DEBUG=1";
 				INFOPLIST_PREFIX_HEADER = "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)/BuildVersion/Version.h";
 				INFOPLIST_PREPROCESS = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
@@ -1327,6 +1334,20 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		313000000000000000000003 /* XCLocalSwiftPackageReference "LiquidO" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/LiquidO;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		313000000000000000000002 /* LiquidO */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LiquidO;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = C1F5F0AD2FEE623F00B03450 /* Project object */;
 }

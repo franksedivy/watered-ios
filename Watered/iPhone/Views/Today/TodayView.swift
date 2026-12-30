@@ -11,6 +11,10 @@ import SwiftUI
 struct TodayView: View {
     @Environment(\.appAnnouncement) private var announcement
 
+    #if DEBUG
+    @AppStorage(TodayLiquidExperiment.key) private var liquidEnabled = false
+    #endif
+
     // MARK: - Inputs
     
     /// The entries for the active day, supplied by the app shell; this view does not mutate history.
@@ -88,6 +92,16 @@ struct TodayView: View {
                 screenBackgroundGradient
                     .ignoresSafeArea()
                 
+                #if DEBUG
+                if liquidEnabled, !entries.isEmpty,
+                   let progress = summary.actualProgressValue, progress.isFinite, progress > 0 {
+                    TodayLiquidExperiment(progress: progress)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                #endif
+
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
                         if let announcement {
