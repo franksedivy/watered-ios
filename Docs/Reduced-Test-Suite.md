@@ -1,5 +1,8 @@
-@ -0,0 +1,59 @@
 # A smaller test suite for Watered
+
+[Review outcome](https://github.com/franksedivy/watered-ios/issues/228) at `b6fb4fc` — 560 included declarations fell to 466 (down 16.8%), including 54 UI methods reduced to nine. Frank accepted the shortfall against 50% to retain regression coverage. At `990105c`, 432 iPhone unit declarations, 33 Watch unit declarations and nine UI journeys total 474. Executed tests are counted separately. See [UI timings](Continuous-Integration.md#ui-coverage-through-10).
+
+## Original proposal
 
 Proposal for [#228](https://github.com/franksedivy/watered-ios/issues/228) · 12 December 2026
 

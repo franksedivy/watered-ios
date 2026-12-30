@@ -1,6 +1,6 @@
 # Architecture
 
-0.7 storage and Watch review against `19bba5e`. This implementation map does not establish distribution or release readiness.
+For 0.8, follow the history commit through [signed stall checks](TESTING.md#signed-health-stall-checks-345). This implementation map does not establish distribution or release readiness.
 
 ## Structure
 
@@ -130,6 +130,8 @@ export views receive the Health container. Explicit Debug recovery reads local
 acknowledgements alongside the separate history container. Isolated launch fixtures
 are seeded in memory and copied into the same split shape; personal stores are not
 opened by those fixtures.
+
+Each device uses its last completed permission snapshot at creation. Unknown grants stay ineligible even if a later check succeeds. Activation and permission refresh share outstanding checks so navigation and repeated saves can continue during a stalled lookup.
 
 Drink saves commit history first. A background context then stores eligible work.
 Recovery still activates blocked jobs from earlier builds. Deletion
@@ -583,14 +585,14 @@ display unit, and time, newest first.
 A retained deletion marker hides all copies of the same drink. Before preferences
 arrive, the screen shows that it is waiting for iCloud history.
 
-Add keeps Today mounted. The Crown steps through shared serving presets in the saved unit. Touch selects an enabled drink beneath the amount when more than one is available. `WatchQuickLog` resolves the bundled
+Add keeps Today mounted. The Crown steps through shared presets plus the selected drink’s default serving. A drink change applies its default until the user adjusts the Crown. Drinks without defaults retain the current amount. A rounded ounce label preserves the serving’s original ml. Touch selects an enabled drink beneath the amount when more than one is available. `WatchQuickLog` resolves the bundled
 catalogue through the shared loader/resolver and retains the entry identity,
 timestamps and captured facts on failure. Changing the amount creates a new draft
 entry. `WatchHealthSession` commits to the same replica before the draft
 reports success, Today reloads, or Add closes with a success haptic.
 A completed draft ignores repeated submissions. HealthKit I/O runs after commit.
 Logging needs the initial synced preferences, but no network for subsequent local
-saves. Cloud delivery and physical offline/reconnect acceptance remain #216 checks.
+saves. Check [offline persistence and reconnection](TESTING.md#watch-quick-logging-213-211) on a signed pair.
 
 Both widget extensions compile the shared `Shared/Resources/WidgetAssets.xcassets` catalog.
 The catalog retains a small Watch-specific bitmap rendition for shared use; the

@@ -16,6 +16,10 @@ Testing guidance agreed on 6 November 2026. Runner behaviour and test-plan exclu
 
 Domain tests use Swift Testing; UI tests use XCTest. Prefer observable behaviours over tests that mirror implementation. Use deterministic dates, identities and synthetic catalogue fixtures where relevant.
 
+## Triage a delayed drink
+
+Check the local history first. If the drink survived relaunch, avoid logging it again. For a missing peer entry, [compare paired consoles](#compare-paired-debug-consoles-269-279). For a missing Health sample, check the logging device’s opt-in and grant at creation, then its pending work. Inspect actual samples before retrying. For a deleted drink, [check the original installation](#owner-only-health-cleanup-293). Widget refresh can lag independently.
+
 ## Signed Health stall checks (#345)
 
 Use signed Debug builds and synthetic drinks. Record the revision, installed build
@@ -202,6 +206,8 @@ In a signed Debug build, open **Profile → Developer Tools → Verify reminders
 
 ## Watch quick logging (#213, #211)
 
+Check single Crown steps and direction changes on hardware. Compare the selected amount with saved history in ml, US fl oz and Imperial fl oz. Record the underlying ml separately from rounded labels.
+
 Run the WateredWatch scheme on a watchOS simulator and verify Today starts with no drinks in both Debug and Release.
 Check that Today reflects saved drinks and the Crown changes the amount only in
 Add. Try Add from both pages, cancel once, then save. Relaunching the simulator
@@ -214,12 +220,14 @@ changed amounts after failure, catalogue failure and repeated-submit protection.
 Existing shared calculation tests remain authoritative; these tests do not model
 CloudKit delivery or execute the watchOS UI.
 
-For #216, reuse one signed physical Watch/iPhone pair: after preferences have synced,
+For release verification, use one signed physical Watch/iPhone pair: after preferences have synced,
 disconnect the Watch, add one still-water amount, verify Today and Today's Drinks,
 and relaunch while offline. Reconnect and verify the same UUID/facts appear once on
-iPhone. Record the candidate revision/build and hosted result. Record both platform builds. Check Crown steps in ml and both ounce units,
-swipe between enabled drinks without changing the amount, cancel without saving,
-then save and check the success haptic. Review large text, Reduce Motion and
+iPhone. Record the revision, both builds and hosted result.
+
+In a fresh draft, select Espresso (30 ml), then Latte (250 ml). Change the amount
+with the Crown and confirm switching drinks retains it. Cancel without saving.
+Open a new draft, save Espresso and check the success haptic. Review large text, Reduce Motion and
 VoiceOver. Injected failures cover draft retry. Physical storage failure remains
 a separate check.
 

@@ -3,21 +3,25 @@ The hydration tracker Apple forgot. Realistic drink textures and playful fluid d
 
 ## Current Status
 
-**Watered 0.7 has passed [release verification](https://github.com/franksedivy/watered-ios/issues/216).** You can now check progress from your Apple Watch face and log drinks offline after the first settings sync. Private iCloud sync keeps your history, goal and display units in step across devices.
+**[Watered 0.8 has passed its release smoke checks](https://github.com/franksedivy/watered-ios/issues/351).** Set three daily reminders on iPhone and choose Apple Health export separately on iPhone and Watch. Each device can export eligible new drinks logged there. On Watch, choose Espresso for 30 ml or turn the Crown to adjust your serving. Imported history never starts an automatic export.
 
-Choose which drinks appear on Watch from the 60-drink catalogue on iPhone. Optional Apple Health export applies only to eligible drinks logged on that iPhone. See the [0.7 release notes](Docs/releases/0.7-release-notes.md) for setup and known limitations.
+Choose Watch drinks from the 60-drink catalogue on iPhone. After the first settings sync, log offline and catch up through private iCloud when connected. See the [release notes](Docs/releases/0.8-release-notes.md).
 
 ## Getting Started
 Use Xcode 27.3 with both iOS and watchOS 27.3 SDKs. See [setup](CONTRIBUTING.md#setup) for destinations and sync environments.
+
+Update both apps together on iOS and watchOS 27.0 or later. Older versions can omit drinks with newer device labels.
 
 1. Open `Watered/Watered.xcodeproj` in Xcode.
 2. Select the `Watered` scheme to build and run.
 3. Use Product > Test to run the test suite.
 
 ## Automated Tests
-GitHub Actions runs unit tests on branch pushes, using a hosted iOS
+GitHub Actions builds the Watch app and extension and runs unit tests on branch pushes, using a hosted iOS
 simulator rather than local simulators. See [Continuous Integration](Docs/Continuous-Integration.md)
 for the pinned toolchain, manual runs, test-result artifacts and coverage limits.
+
+Run the [nine UI journeys](Scripts/CI/ui-smoke.txt) locally in Xcode. Report them separately from hosted results.
 
 ## Contributing
 Changes are managed through pull requests.
@@ -69,6 +73,6 @@ You can also read about the overall progress in my [Design Engineer's diary](htt
 - `0.5` [Drink Catalogue & Apple Health](https://github.com/franksedivy/watered-ios/milestone/5) — [release notes](Docs/releases/0.5-release-notes.md)
 - `0.6` [iOS Widget](https://github.com/franksedivy/watered-ios/milestone/6) — [internal checkpoint notes](Docs/releases/0.6-release-notes.md)
 - `0.7` [Watch App & iCloud sync](https://github.com/franksedivy/watered-ios/milestone/7) — [release notes](Docs/releases/0.7-release-notes.md)
-- `0.8` [Polish And App Foundations](https://github.com/franksedivy/watered-ios/milestone/8)
+- `0.8` [Reminders & Test Suite Refinement](https://github.com/franksedivy/watered-ios/milestone/8) — [release notes](Docs/releases/0.8-release-notes.md)
 - `0.9` [Detailed UI pass](https://github.com/franksedivy/watered-ios/milestone/9)
 - `1.0` [Launch](https://github.com/franksedivy/watered-ios/milestone/10)

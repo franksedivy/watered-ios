@@ -12,16 +12,21 @@ Watered does not send your drink history or Health data to our servers or use it
 for advertising. You can use local drink logging without Apple Health.
 
 “Sync with Apple Health” is optional one-way export. Watered requests permission
-to write water, caffeine and alcoholic beverages separately; it does not read
-Health data. Water is saved estimated water content, not beverage volume or hydration
+to write water, caffeine and alcoholic beverages separately; the normal flow requests no read permission. Cleanup can check samples Watered wrote. Water is saved estimated water content, not beverage volume or hydration
 credit. Caffeine uses saved estimates. Alcohol uses saved volume and strength to
 estimate fractional 14 g standard drinks. Unknown or zero amounts are not sent.
 Samples use the time the drink was logged for, including backdated new entries.
 Apple handles Health data according to your Health and iCloud settings; Watered's
 local exporter does not imply that Health data remains only on this device.
 
+Choose export independently in Profile on iPhone and Today’s Drinks on Watch.
+Only the installation that logged a drink can retry its uploads or clean up its samples.
+An import or replacement installation cannot take over. If the owner is lost or
+a match is ambiguous, review Health manually. Dismissing a warning leaves the
+sample untouched. See [cleanup checks](TESTING.md#owner-only-health-cleanup-293).
+
 Only new entries created while sync and the relevant permission are enabled become
-eligible. Existing history, entries added while disabled and older entries for newly
+eligible. An unknown grant at creation stays ineligible. Existing history, entries added while disabled and older entries for newly
 allowed types are not exported later. Turning sync off pauses pending uploads and
 leaves existing Health data in place; an upload already in progress may finish.
 Turning it back on resumes previously eligible pending work. Change permissions in
@@ -34,8 +39,7 @@ confirmed, with no automatic expiry. Restore permission for blocked cleanup.
 You can remove samples in Health, but that alone does not confirm cleanup to Watered.
 Only matching Watered samples are targeted, never other apps' data.
 
-“Sent to Apple Health” records acknowledgement of a write, not current presence in
-Health. Acknowledged samples removed in Health are not recreated. If Health saves
+The last request time alone cannot confirm a write. Check the sample in Health. Acknowledged samples removed in Health are not recreated. If Health saves
 but Watered stops before acknowledgement, recovery can recreate a sample removed
 in the meantime. Retries do not promise exactly-once or background completion.
 
