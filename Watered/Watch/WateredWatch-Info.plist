@@ -6,6 +6,8 @@
 	<string>Watered checks its own Apple Health samples to verify a match before removing them.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Watered can save water, caffeine and alcohol amounts to Apple Health when you choose to export them from this Watch.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Watered uses device motion to move the water on Today.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

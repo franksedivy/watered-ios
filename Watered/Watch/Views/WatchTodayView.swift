@@ -351,7 +351,7 @@ struct WatchTodayView: View {
 
     // MARK: - Add Drink Actions
 
-    /// Keep Today mounted so the same liquid surface follows the draft in both directions.
+    /// Keep the overview mounted while switching between committed water and the Crown draft.
     private func toggleAdd() {
         page = .overview
         if !isAdding {
@@ -436,7 +436,9 @@ struct WatchTodayView: View {
     /// Full-screen water decoration; unknown hydration omits water and inactive display uses black.
     private var background: some View {
         WatchLiquidBackground(fraction: isAdding ? draft.fillFraction : presentation.liquidFraction, dimmed: dimmed,
-                              variesWaves: isAdding, effect: liquidEffect)
+                              adding: isAdding, visible: page == .overview,
+                              input: TodayWaterInput(progress: presentation.liquidFraction, ids: drinks.map(\.id)),
+                              effect: liquidEffect)
     }
 
     /// Decorative leading-edge marks following system corner geometry and the shared text mask.
@@ -506,6 +508,7 @@ private struct WatchTodayDrinksView: View {
                 }
                 .buttonStyle(.bordered)
                 #if DEBUG
+                TodayRendererPicker()
                 NavigationLink("Health test") {
                     WatchHealthProbeView()
                 }

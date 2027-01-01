@@ -169,6 +169,8 @@ struct WateredTabView: View {
                     displayUnit: displayUnit,
                     onOpenProfile: openProfile,
                     dailyGoal: dailyHydrationGoal,
+                    waterVisible: navigation.selectedTab == .today
+                        && !navigation.isShowingProfileSheet && !navigation.isShowingAddDrinkSheet
                 )
                     .tabItem {
                         Label("Today", systemImage: todayCalendarSymbolName)

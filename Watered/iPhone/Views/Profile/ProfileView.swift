@@ -163,6 +163,7 @@ struct ProfileView: View {
                 #if DEBUG
                 if reminders != nil || healthExport != nil || onDeleteAllDrinks != nil {
                     Section("Developer Tools") {
+                        TodayRendererPicker()
                         if let reminders {
                             NavigationLink("Verify reminders") {
                                 DebugReminderView(controller: reminders)

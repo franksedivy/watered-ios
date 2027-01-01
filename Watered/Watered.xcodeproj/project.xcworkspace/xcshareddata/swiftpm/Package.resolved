@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/franksedivy/liquid-o.git",
       "state" : {
-        "revision" : "4703175f0e1bb29a988cef8e7c540bd6faa8c1c3",
-        "version" : "0.1.0"
+        "revision" : "ad313f8a30a23215243f95e9bfbcab7560fe7515",
+        "version" : "0.2.0"
       }
     }
   ],

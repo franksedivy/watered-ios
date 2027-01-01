@@ -1,5 +1,6 @@
 import SwiftUI
 import Observation
+import LiquidOSurface
 
 // MARK: - Background
 
@@ -7,7 +8,9 @@ import Observation
 struct WatchLiquidBackground: View {
     let fraction: Double?
     let dimmed: Bool
-    var variesWaves = false
+    let adding: Bool
+    let visible: Bool
+    let input: TodayWaterInput
     let effect: WatchLiquidEffect
 
     var body: some View {
@@ -19,7 +22,13 @@ struct WatchLiquidBackground: View {
                                         Color(red: 0.82, green: 0.93, blue: 0.97)],
                                startPoint: .top, endPoint: .bottom)
                 if let fraction {
-                    WatchLiquidSurface(fraction: fraction, variesWaves: variesWaves, effect: effect)
+                    if adding {
+                        WatchLiquidSurface(fraction: fraction, variesWaves: true, effect: effect)
+                    } else {
+                        TodayWaterLayer(input: input, visible: visible) { frame, source, paused in
+                            WatchTodayWater(frame: frame, source: source, paused: paused, effect: effect)
+                        }
+                    }
                 }
             }
         }
@@ -28,9 +37,74 @@ struct WatchLiquidBackground: View {
     }
 }
 
-// MARK: - Animated Surface
+// MARK: - Today
 
-/// Removable visual experiment inspired by the supplied Depth demo.
+/// One simulation produces the screen-space path for both the fill and every glyph.
+private struct WatchTodayWater: View {
+    let frame: TodayWaterFrame
+    let source: TodayMotionSource
+    let paused: Bool
+    let effect: WatchLiquidEffect
+
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var mask = LiquidSurfaceMask()
+    @State private var last: ContinuousClock.Instant?
+
+    var body: some View {
+        let moving = !paused && frame.renderer == .spring
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !moving)) { tick in
+            GeometryReader { proxy in
+                let bounds = proxy.frame(in: .global)
+                (effect.todayPath ?? Path())
+                    .fill(LinearGradient(
+                        colors: contrast == .increased
+                            ? [Color(red: 0.02, green: 0.25, blue: 0.43), Color(red: 0.01, green: 0.16, blue: 0.30)]
+                            : [Color(red: 0.06, green: 0.55, blue: 0.83), Color(red: 0.04, green: 0.35, blue: 0.69)],
+                        startPoint: .top, endPoint: .bottom))
+                    .onChange(of: bounds, initial: true) {
+                        effect.frame = bounds
+                        redraw()
+                    }
+            }
+            .onChange(of: tick.date) {
+                guard moving else { return }
+                let now = ContinuousClock.now
+                defer { last = now }
+                guard let last else { return }
+                let elapsed = last.duration(to: now).components
+                mask.advance(seconds: Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18,
+                             motion: source.sample())
+                redraw()
+            }
+        }
+        .onChange(of: frame, initial: true) { previous, current in
+            if previous.renderer != current.renderer || current.renderer == .static {
+                mask = LiquidSurfaceMask(renderer: current.renderer, seed: current.seed)
+                last = nil
+            }
+            redraw()
+        }
+        .onAppear {
+            mask = LiquidSurfaceMask(renderer: frame.renderer, seed: frame.seed)
+            redraw()
+        }
+        .onChange(of: moving) { last = nil }
+        .onDisappear {
+            last = nil
+            effect.todayPath = nil
+        }
+        .transaction { $0.disablesAnimations = true; $0.animation = nil }
+        .clipped()
+    }
+
+    private func redraw() {
+        effect.todayPath = mask.path(fill: frame.fill ?? 0, size: effect.frame.size)
+    }
+}
+
+// MARK: - Add Drink
+
+/// Crown-driven draft surface, independent of committed Today progress.
 /// Receives only display progress; it owns no hydration, Crown or persistence state.
 struct WatchLiquidSurface: View {
     /// Requested visual fill fraction; normalized by the motion model.
@@ -126,9 +200,11 @@ struct WatchLiquidSurface: View {
 
 // MARK: - Shared Liquid Effect
 
-/// Shared only by the removable surface and text mask: one motion state per frame.
+/// Water and text share one contour per frame. Add Drink keeps its Crown-driven motion.
 @Observable
 final class WatchLiquidEffect {
+    /// Today’s filled region in the vessel’s local coordinates.
+    var todayPath: Path?
     /// Shared simulation state so water and text masks use identical foreground contours.
     var motion = WatchLiquidMotion(level: 0)
     /// Water container bounds in global coordinates; zero until geometry is available.
@@ -159,19 +235,21 @@ private struct WatchLiquidTextMask: ViewModifier {
     /// - Returns: Original content with a decorative, globally aligned submerged overlay.
     func body(content: Content) -> some View {
         content.overlay {
-            if effect.isVisible && effect.frame.width > 0 {
+            if (effect.todayPath != nil || effect.isVisible) && effect.frame.width > 0 {
                 content
                     .foregroundStyle(.white)
                     .mask {
                         GeometryReader { proxy in
                             let localFrame = proxy.frame(in: .global)
-                            LiquidWave(
-                                fraction: effect.motion.level,
-                                phase: effect.motion.phase,
-                                amplitude: effect.motion.rippleAmplitude,
-                                surge: effect.motion.surge
-                            )
-                            .fill(.white)
+                            Group {
+                                if let path = effect.todayPath {
+                                    path.fill(.white)
+                                } else {
+                                    LiquidWave(fraction: effect.motion.level, phase: effect.motion.phase,
+                                               amplitude: effect.motion.rippleAmplitude, surge: effect.motion.surge)
+                                        .fill(.white)
+                                }
+                            }
                             .frame(width: effect.frame.width, height: effect.frame.height)
                             .offset(x: effect.frame.minX - localFrame.minX,
                                     y: effect.frame.minY - localFrame.minY)

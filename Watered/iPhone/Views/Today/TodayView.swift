@@ -6,9 +6,11 @@
 //
 
 import SwiftUI
+import LiquidOSurface
 
 
 struct TodayView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appAnnouncement) private var announcement
 
     // MARK: - Inputs
@@ -26,6 +28,7 @@ struct TodayView: View {
     
     /// The applied goal used by the tracker to derive progress and remaining hydration.
     let dailyGoal: HydrationGoal
+    var waterVisible = true
     private let volumeFormatter = VolumeFormatter()
     private let progressFormatter = ProgressFormatter()
     
@@ -53,10 +56,16 @@ struct TodayView: View {
         )
     }
     
+    private var waterInput: TodayWaterInput {
+        let data = summary
+        return TodayWaterInput(progress: data.actualProgressValue == nil ? nil : data.visualProgressValue,
+                               ids: entries.map(\.id))
+    }
+
     // MARK: - Today Screen State
     
     private var screenBackgroundGradient: LinearGradient {
-        appearance.backgroundGradient(for: todayScreenMode)
+        appearance.backgroundGradient(for: todayScreenMode, scheme: colorScheme)
     }
     
     /// Selects empty state first, then goal reached, then first drink or in progress.
@@ -87,6 +96,14 @@ struct TodayView: View {
             ZStack {
                 screenBackgroundGradient
                     .ignoresSafeArea()
+                TodayWaterLayer(input: waterInput, visible: waterVisible) { frame, source, paused in
+                    if let fill = frame.fill {
+                        LiquidSurfaceView(fill: fill, style: appearance.liquidStyle(for: colorScheme),
+                                          renderer: frame.renderer, seed: frame.seed,
+                                          motion: { source.sample() }, isPaused: paused)
+                    }
+                }
+                .ignoresSafeArea()
                 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
