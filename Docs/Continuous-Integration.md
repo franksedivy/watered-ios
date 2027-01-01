@@ -20,6 +20,13 @@ the test step has a 40-minute limit, and individual test timeouts are bounded.
 
 ## Test scope
 
+The package resolution step uses Watered’s `LIQUIDO_DEPLOY_KEY` Actions secret
+and a read-only deploy key on LiquidO. A temporary Git configuration redirects
+the LiquidO HTTPS URL to SSH for that step. The runner removes the key before
+building. Both builds share the checkout pinned in `Package.resolved`.
+When rotating the key, install a new read-only public key on LiquidO, replace
+the Watered secret, verify a fresh run and revoke the previous deploy key.
+
 CI builds the Watch app and complication, then executes the iOS unit target
 with `-only-testing:WateredTests`. The shared plan keeps UI tests available for
 contributor-led local runs. Review Xcode Cloud after 1.0. A green hosted run

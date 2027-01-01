@@ -59,6 +59,8 @@ xcodebuild test \
   -destination "platform=iOS Simulator,id=$simulator_id" \
   -destination-timeout 120 \
   -derivedDataPath "$RUNNER_TEMP/watered-ios-derived" \
+  -clonedSourcePackagesDirPath "$RUNNER_TEMP/watered-packages" \
+  -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
   -resultBundlePath "$results/Watered.xcresult" \
   -parallel-testing-enabled NO \
   -test-timeouts-enabled YES \
