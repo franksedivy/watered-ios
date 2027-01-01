@@ -1,0 +1,15 @@
+{
+  "originHash" : "a4e9b31b978dfc89e028331134ccecb2dc452e38b07e7896aa70d74d74a3136e",
+  "pins" : [
+    {
+      "identity" : "liquid-o",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/franksedivy/liquid-o.git",
+      "state" : {
+        "revision" : "4703175f0e1bb29a988cef8e7c540bd6faa8c1c3",
+        "version" : "0.1.0"
+      }
+    }
+  ],
+  "version" : 3
+}

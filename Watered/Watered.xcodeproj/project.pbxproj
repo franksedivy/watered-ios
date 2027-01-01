@@ -32,6 +32,8 @@
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
+		036200000000000000000012 /* LiquidOSurface in Frameworks */ = {isa = PBXBuildFile; productRef = 036200000000000000000022 /* LiquidOSurface */; };
+		036200000000000000000011 /* LiquidO in Frameworks */ = {isa = PBXBuildFile; productRef = 036200000000000000000021 /* LiquidO */; };
 		190000000000000000000003 /* WateredWidget.appex in Embed Widget Extension */ = {isa = PBXBuildFile; fileRef = 190000000000000000000002 /* WateredWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		217000000000000000000003 /* WateredWatchWidget.appex in Embed Watch Complication */ = {isa = PBXBuildFile; fileRef = 217000000000000000000002 /* WateredWatchWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		221000000000000000000001 /* WateredWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 212000000000000000000002 /* WateredWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -319,6 +321,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				036200000000000000000012 /* LiquidOSurface in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -333,6 +336,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				036200000000000000000011 /* LiquidO in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -420,6 +424,9 @@
 				240A0000000000000000004B /* Shared */,
 			);
 			name = WateredWatch;
+			packageProductDependencies = (
+				036200000000000000000022 /* LiquidOSurface */,
+			);
 			productName = WateredWatch;
 			productReference = 212000000000000000000002 /* WateredWatch.app */;
 			productType = "com.apple.product-type.application";
@@ -465,6 +472,7 @@
 			);
 			name = Watered;
 			packageProductDependencies = (
+				036200000000000000000021 /* LiquidO */,
 			);
 			productName = Watered;
 			productReference = C1F5F0B52FEE623F00B03450 /* Watered.app */;
@@ -563,6 +571,9 @@
 			);
 			mainGroup = C1F5F0AC2FEE623F00B03450;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				036200000000000000000001 /* XCRemoteSwiftPackageReference "liquid-o" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = C1F5F0B62FEE623F00B03450 /* Products */;
 			projectDirPath = "";
@@ -1327,6 +1338,30 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		036200000000000000000001 /* XCRemoteSwiftPackageReference "liquid-o" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/franksedivy/liquid-o.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.1.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		036200000000000000000021 /* LiquidO */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 036200000000000000000001 /* XCRemoteSwiftPackageReference "liquid-o" */;
+			productName = LiquidO;
+		};
+		036200000000000000000022 /* LiquidOSurface */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 036200000000000000000001 /* XCRemoteSwiftPackageReference "liquid-o" */;
+			productName = LiquidOSurface;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = C1F5F0AD2FEE623F00B03450 /* Project object */;
 }
