@@ -73,6 +73,7 @@ struct TodayWaterLayer<Surface: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #if DEBUG
     @AppStorage(TodayRenderer.preferenceKey) private var renderer = TodayRenderer.spring
+    @State private var missingReason = "motion unavailable"
     #else
     private let renderer = TodayRenderer.spring
     #endif
@@ -98,7 +99,17 @@ struct TodayWaterLayer<Surface: View>: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .onAppear { mounted = true }
-            .onDisappear { mounted = false }
+            .onDisappear {
+                mounted = false
+                #if DEBUG
+                logRenderer("stopped | Today disappeared")
+                #endif
+            }
+            #if DEBUG
+            .onChange(of: diagnostic(current)) { _, message in
+                if let message { logRenderer(message) }
+            }
+            #endif
             .onChange(of: input.membership, initial: true) {
                 if let wave, wave != previous,
                    let data = try? JSONEncoder().encode(wave) {
@@ -116,6 +127,9 @@ struct TodayWaterLayer<Surface: View>: View {
                 availability = .waiting
                 guard moving else { return }
                 guard let session = motion.start() else {
+                    #if DEBUG
+                    missingReason = "device motion unavailable"
+                    #endif
                     availability = .missing
                     return
                 }
@@ -126,9 +140,46 @@ struct TodayWaterLayer<Surface: View>: View {
                     catch { return }
                     guard !Task.isCancelled else { return }
                     let next = stream.observe(timestamp: motion.timestamp)
+                    #if DEBUG
+                    if next == .missing {
+                        missingReason = availability == .ready ? "motion stream stalled" : "no first motion sample"
+                    }
+                    #endif
                     if availability != next { availability = next }
                     if next == .missing { return }
                 }
             }
     }
+
+    #if DEBUG
+    // MARK: - Renderer diagnostics
+
+    /// Log transitions only. Never include hydration values, drink IDs or sensor samples.
+    private func diagnostic(_ frame: TodayWaterFrame) -> String? {
+        guard mounted else { return nil }
+        guard visible else { return "paused | Today covered or offscreen" }
+        guard phase == .active else { return "paused | scene inactive" }
+        let selection = "selected=\(renderer.rawValue)"
+        guard let fill = frame.fill else { return "\(selection) | effective=none | no drawable progress" }
+        if frame.renderer == .spring {
+            let state = availability == .waiting ? "waiting for motion" : "motion active"
+            return "\(selection) | effective=Spring | \(state)"
+        }
+        let reason: String
+        if renderer == .still { reason = "manual selection" }
+        else if reduceMotion { reason = "Reduce Motion" }
+        else if fill == 0 || fill == 1 { reason = "no moving waterline" }
+        else { reason = missingReason }
+        return "\(selection) | effective=Static | \(reason)"
+    }
+
+    private func logRenderer(_ message: String) {
+        #if os(watchOS)
+        let platform = "Watch"
+        #else
+        let platform = "iPhone"
+        #endif
+        wateredLog("\(platform) | Today renderer | \(message)")
+    }
+    #endif
 }
