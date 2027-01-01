@@ -80,6 +80,8 @@ test "$(grep -c -- '^-only-testing:' "$CASE_ROOT/arguments.txt")" -eq 1
 grep -Fq -- '-testPlan' "$CASE_ROOT/arguments.txt"
 grep -Fxq -- 'Watered' "$CASE_ROOT/arguments.txt"
 grep -Fxq -- 'CODE_SIGNING_ALLOWED=NO' "$CASE_ROOT/arguments.txt"
+grep -Fxq -- '-onlyUsePackageVersionsFromResolvedFile' "$CASE_ROOT/arguments.txt"
+grep -Fxq -- "$CASE_ROOT/watered-packages" "$CASE_ROOT/arguments.txt"
 grep -Fxq -- 'platform=iOS Simulator,id=11111111-1111-1111-1111-111111111111' \
   "$CASE_ROOT/arguments.txt"
 
@@ -135,6 +137,9 @@ abort 'Results must survive failures' unless upload['if'] == 'always()'
 abort 'Unbounded retention' unless upload['with']['retention-days'] == 7
 checkout = actions.find { |step| step['uses'].start_with?('actions/checkout@') }
 abort 'Credentials must not persist' unless checkout['with']['persist-credentials'] == false
+key_steps = job['steps'].select { |step| step.to_s.include?('secrets.LIQUIDO_DEPLOY_KEY') }
+abort 'Limit LiquidO credentials to resolution' unless key_steps.map { |s| s['name'] } == ['Resolve pinned LiquidO package']
+abort 'Never expose the key to the whole job' if job['env'].key?('LIQUIDO_DEPLOY_KEY')
 RUBY
 
 printf '%s\n' '9 headless CI helper/configuration checks passed. No real Apple tools were used.'

@@ -10,6 +10,25 @@ The iPhone scheme embeds the Watch app. For Watch-only runs select `WateredWatch
 
 Use synthetic data for testing. Before working with older development stores, read [Development Drink Data](Docs/Development-Drink-Data.md); do not delete data as an automatic setup step.
 
+### LiquidO
+
+Use an account with read access to [LiquidO](https://github.com/franksedivy/liquid-o) when resolving packages in Xcode. Watered uses the remote package directly. The iPhone app links `LiquidO`, Watch links only `LiquidOSurface`, and neither widget needs a package product. Keep Maker, local overrides and vendored sources out of the Watered checkout.
+
+For an upgrade, select the reviewed exact version in Xcode and commit the project change together with `Watered/Watered.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`. Check the resolved revision against the tag and coordinate the version with Maker. To roll back, restore both files from the same known-good revision. Verify either change with a clean build of both apps and widgets, including Release and hosted CI.
+
+To check the surface without changing Today, use this temporary preview in either app target. Import the defining module explicitly, including on iPhone. The fixed fill requires no drink data, sensors, runtime network or editor connection. Remove the preview before committing.
+
+```swift
+#if DEBUG
+import SwiftUI
+import LiquidOSurface
+
+#Preview("LiquidO · Static") {
+    LiquidSurfaceView(fill: 0.5)
+}
+#endif
+```
+
 ## Change workflow
 
 The README establishes focused branches from `main`, one issue or coherent change per PR, relevant verification, screenshots or recordings for UI changes, and documentation updates alongside behaviour changes.

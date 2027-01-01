@@ -39,6 +39,26 @@ jobs:
           bash Scripts/CI/test-run-ios-tests.sh 2>&1 |
             tee "$RUNNER_TEMP/watered-ios-ci/helper-checks.log"
 
+      - name: Resolve pinned LiquidO package
+        timeout-minutes: 5
+        env:
+          LIQUIDO_DEPLOY_KEY: ${{ secrets.LIQUIDO_DEPLOY_KEY }}
+        run: |
+          set -eu
+          umask 077
+          auth=$(mktemp -d "$RUNNER_TEMP/liquido.XXXXXX")
+          trap 'rm -rf "$auth"' EXIT
+          printf '%s\n' "${LIQUIDO_DEPLOY_KEY:?Missing LiquidO deploy key}" > "$auth/key"
+          unset LIQUIDO_DEPLOY_KEY
+          # GitHub's published Ed25519 host key from https://api.github.com/meta.
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$auth/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i '$auth/key' -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile='$auth/known_hosts'"
+          export GIT_CONFIG_GLOBAL="$auth/gitconfig"
+          git config --global url."git@github.com:franksedivy/liquid-o.git".insteadOf https://github.com/franksedivy/liquid-o.git
+          xcodebuild -resolvePackageDependencies -project Watered/Watered.xcodeproj \
+            -scheme Watered -scmProvider system -onlyUsePackageVersionsFromResolvedFile \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/watered-packages"
+
       - name: Inspect simulator runtime compatibility
         run: |
           xcrun simctl list runtimes available --json \
@@ -64,6 +84,8 @@ jobs:
             -scheme WateredWatch -configuration Debug \
             -destination 'generic/platform=watchOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/watered-watch-derived" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/watered-packages" \
+            -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/watered-ios-ci/watch-build.log"
 
       - name: Run unit tests
