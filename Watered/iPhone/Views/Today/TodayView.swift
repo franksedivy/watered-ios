@@ -11,7 +11,6 @@ import LiquidOSurface
 
 struct TodayView: View {
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.appAnnouncement) private var announcement
 
     // MARK: - Inputs
     
@@ -106,16 +105,11 @@ struct TodayView: View {
                 .ignoresSafeArea()
                 
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 24) {
-                        if let announcement {
-                            AppAnnouncementView(announcement: announcement)
-                        }
-                        todayContentSection
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, appearance.screenHorizontalPadding)
-                    .padding(.top, 16)
-                    .padding(.bottom, 120)
+                    todayContentSection
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, appearance.screenHorizontalPadding)
+                        .padding(.top, 16)
+                        .padding(.bottom, 120)
                 }
             }
             .navigationTitle("Today")

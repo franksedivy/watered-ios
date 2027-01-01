@@ -7,16 +7,9 @@ struct AppAnnouncement: Equatable, Sendable {
     let systemImage: String
 }
 
-private struct AppAnnouncementKey: EnvironmentKey {
-    static let defaultValue: AppAnnouncement? = nil
-}
-
 extension EnvironmentValues {
-    /// Optional announcement supplied by the app shell and presented below Today’s heading.
-    var appAnnouncement: AppAnnouncement? {
-        get { self[AppAnnouncementKey.self] }
-        set { self[AppAnnouncementKey.self] = newValue }
-    }
+    /// Tracks the development store independently of transient sync messages.
+    @Entry var usesDevelopmentHistory = false
 }
 
 /// Floating notification-style card with wrapping text and one combined accessibility label.

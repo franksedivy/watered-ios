@@ -23,6 +23,7 @@ struct ProfileView: View {
 
     /// Closes Profile through the parent's existing goal-commit-on-dismiss boundary.
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.usesDevelopmentHistory) private var usesDevelopmentHistory
     
     var entries: [DrinkEntry] = []
     var catalogueResult: Result<DrinkCatalogue, Error> = Result { try DrinkCatalogueLoader().load() }
@@ -109,6 +110,17 @@ struct ProfileView: View {
     var body: some View {
         NavigationStack {
             Form {
+                #if DEBUG
+                if usesDevelopmentHistory {
+                    AppAnnouncementView(announcement: AppAnnouncement(
+                        title: "iCloud Development",
+                        message: "Local history was copied to the sync store. Your original database was kept.",
+                        systemImage: "icloud"
+                    ))
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                }
+                #endif
                 Section("Display units") {
                     Picker("Volume unit", selection: $displayUnit) {
                         ForEach(LiquidUnit.allCases) { liquidUnit in

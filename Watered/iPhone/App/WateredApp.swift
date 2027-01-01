@@ -175,7 +175,7 @@ struct WateredApp: App {
                 WateredRootView(analytics: analytics, catalogueResult: catalogueResult)
                 #endif
             }
-            .environment(\.appAnnouncement, announcement)
+            .environment(\.usesDevelopmentHistory, usesDevelopmentHistory)
             .environment(sharedHistoryWrites)
             .environment(stores)
             .environment(widgetPublication)
@@ -189,23 +189,5 @@ struct WateredApp: App {
             }
         }
         .modelContainer(stores.history)
-    }
-
-    // MARK: - Sync Announcement
-
-    private var announcement: AppAnnouncement? {
-        if sharedHistoryWrites?.isImporting == true {
-            return AppAnnouncement(title: "Fetching drinks from iCloud",
-                message: "You can keep logging drinks while Watered syncs.",
-                systemImage: "icloud.and.arrow.down")
-        }
-        #if DEBUG
-        if usesDevelopmentHistory {
-            return AppAnnouncement(title: "iCloud Development",
-                message: "Local history was copied to the sync store. Your original database was kept.",
-                systemImage: "icloud")
-        }
-        #endif
-        return nil
     }
 }

@@ -1476,7 +1476,7 @@ device-local Health store. Later ordinary
 Debug launches reuse the published store. The existing Development container
 can also import earlier synthetic drinks.
 
-Confirm **iCloud Development** appears on Today, then check one of your
+Open the cloud button on Today and confirm **iCloud Development** appears at the top of Profile. Check one of your
 existing drinks in Stats and in the Development private database. The card
 means the local copy opened for sync. CloudKit Console confirms upload.
 
